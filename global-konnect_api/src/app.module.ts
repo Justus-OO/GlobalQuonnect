@@ -1,25 +1,36 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { ConfigModule } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
-// Import your flat feature modules
-import { AuthModule } from './auth/auth.module';
-import { UsersModule } from './users/users.module';
-import { JobsModule } from './jobs/jobs.module';
-import { ApplicationsModule } from './applications/applications.module';
-import { ChatModule } from './chat/chat.module';
-import { AdminModule } from './admin/admin.module';
-import { ConfigModule } from './config/config.module';
+import { AppController } from './app.controller.js';
+import { AppService } from './app.service.js';
+import { AdminModule } from './admin/admin.module.js';
+import { ApplicationsModule } from './applications/applications.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { ChatModule } from './chat/chat.module.js';
+import { JobsModule } from './jobs/jobs.module.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
-    AuthModule,
-    UsersModule,
-    JobsModule,
-    ApplicationsModule,
-    ChatModule,
+    // Global config setup
+    ConfigModule.forRoot({ isGlobal: true }),
+
+    // Database connection
+    TypeOrmModule.forRoot({
+      type: 'postgres',
+      url: process.env.DATABASE_URL,
+      autoLoadEntities: true,
+      synchronize: true, // Set to false in production!
+    }),
+
+    // Feature modules
     AdminModule,
-    ConfigModule,
+    ApplicationsModule,
+    AuthModule,
+    ChatModule,
+    JobsModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,51 +1,94 @@
+import React from 'react';
+import clsx from 'clsx';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, UserCircle, Search, MessageSquare, Briefcase } from 'lucide-react';
-import clsx from 'clsx'; // Utility for merging classes cleanly
+import { 
+  LayoutDashboard, 
+  MessageSquare, 
+  Plus, 
+  Briefcase, 
+  UserCircle,
+  FileText,
+  Bookmark,
+  LineChart,
+  Settings
+} from 'lucide-react';
 
-// Create an array of our navigation items so it's easy to manage
-const navItems = [
-  { name: 'Dashboard', path: '/app/dashboard', icon: LayoutDashboard },
-  { name: 'My Profile', path: '/app/profile', icon: UserCircle },
-  { name: 'Search Jobs', path: '/app/search', icon: Search },
+const mainNavItems = [
+  { name: 'Overview', path: '/app/dashboard', icon: LayoutDashboard },
+  { name: 'Job Market', path: '/app/search', icon: Briefcase },
+  { name: 'Applications', path: '/app/applications', icon: FileText },
+  { name: 'Saved Roles', path: '/app/saved', icon: Bookmark },
   { name: 'Messages', path: '/app/chat', icon: MessageSquare },
+  { name: 'Analytics', path: '/app/analytics', icon: LineChart },
 ];
+
+const bottomNavItems = [
+  { name: 'Profile', path: '/app/profile', icon: UserCircle },
+  { name: 'Settings', path: '/app/settings', icon: Settings },
+];
+
+const SidebarItem = ({ item }: { item: any }) => {
+  const Icon = item.icon;
+  
+  return (
+    <div className="relative group flex items-center justify-center w-full">
+      <NavLink
+        to={item.path}
+        className={({ isActive }) =>
+          clsx(
+            'flex justify-center p-3 rounded-2xl transition-all duration-300 relative z-10 w-12 h-12 items-center group-hover:scale-105',
+            isActive 
+              ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/30' 
+              : 'text-slate-400 hover:bg-slate-100/80 hover:text-slate-900'
+          )
+        }
+      >
+        <Icon className="w-5 h-5 stroke-[2.5]" />
+      </NavLink>
+
+      <div className="absolute left-16 px-3 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 -translate-x-2 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl flex items-center gap-2">
+        {item.name}
+        <div className="absolute top-1/2 -left-1 -translate-y-1/2 border-y-[4px] border-y-transparent border-r-[5px] border-r-slate-900"></div>
+      </div>
+    </div>
+  );
+};
 
 export default function Sidebar() {
   return (
-    <aside className="w-64 bg-white border-r border-gray-200 hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16 shadow-sm">
-      <nav className="flex-1 px-4 py-6 space-y-1">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.name}
-              to={item.path}
-              className={({ isActive }) =>
-                clsx(
-                  'flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200',
-                  isActive 
-                    ? 'bg-blue-50 text-blue-700 shadow-sm' 
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                )
-              }
-            >
-              <Icon className="w-5 h-5" />
-              {item.name}
-            </NavLink>
-          );
-        })}
-      </nav>
-      
-      {/* Bottom section for extra actions */}
-      <div className="p-4 border-t border-gray-100">
-        <div className="bg-gray-50 rounded-xl p-4 text-center">
-          <Briefcase className="w-6 h-6 text-blue-600 mx-auto mb-2" />
-          <p className="text-xs text-gray-500 font-medium">Ready to hire?</p>
-          <button className="mt-2 w-full text-xs font-semibold text-white bg-slate-900 rounded-lg py-2 hover:bg-slate-800 transition">
-            Post a Job
-          </button>
+    <>
+      {/* 1. The Main Sidebar Navigation */}
+      <aside className="w-20 bg-white/80 backdrop-blur-xl border-r border-slate-200/60 hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16 items-center py-6 z-40">
+        
+        <nav className="flex-1 w-full px-4 space-y-3 custom-scrollbar overflow-y-auto mt-2">
+          {mainNavItems.map((item) => (
+            <SidebarItem key={item.name} item={item} />
+          ))}
+        </nav>
+        
+        <div className="w-10 h-px bg-slate-200 my-4 rounded-full"></div>
+        
+        <nav className="w-full px-4 space-y-3 pb-2">
+          {bottomNavItems.map((item) => (
+            <SidebarItem key={item.name} item={item} />
+          ))}
+        </nav>
+        
+      </aside>
+
+      {/* 2. The Sexy Floating Action Button (FAB) */}
+      <div className="fixed bottom-8 right-8 z-50 group">
+        <button className="flex items-center justify-center w-14 h-14 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-full shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 hover:scale-110 hover:-translate-y-1 transition-all duration-300 relative focus:outline-none focus:ring-4 focus:ring-blue-500/30">
+          <Plus className="w-7 h-7 stroke-[2.5] transition-transform duration-500 group-hover:rotate-90" />
+        </button>
+        
+        {/* FAB Tooltip (Appears on the left) */}
+        <div className="absolute right-16 top-1/2 -translate-y-1/2 px-4 py-2 bg-slate-900 text-white text-sm font-bold rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 translate-x-4 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl flex items-center">
+          New Application
+          {/* Triangle pointing right */}
+          <div className="absolute top-1/2 -right-1.5 -translate-y-1/2 border-y-[5px] border-y-transparent border-l-[6px] border-l-slate-900"></div>
         </div>
       </div>
-    </aside>
+    </>
   );
 }

@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
-import { UsersController } from './users.controller';
-import { UsersService } from './users.service';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { UsersService } from './users.service.js';
+import { User } from './user.entity.js';
 
 @Module({
-  controllers: [UsersController],
+  // This line tells TypeORM to create the repository for this entity
+  imports: [TypeOrmModule.forFeature([User])],
   providers: [UsersService],
-  exports: [UsersService],
+  exports: [UsersService, TypeOrmModule], // Exporting TypeOrmModule so the repository remains available
 })
 export class UsersModule {}
