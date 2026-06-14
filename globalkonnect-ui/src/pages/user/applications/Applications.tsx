@@ -133,7 +133,7 @@ const COLUMNS: AppStatus[] = ['Saved', 'Applied', 'Interviewing', 'Offered'];
 // 2. MAIN COMPONENT
 // ============================================================================
 
-export default function Applications() {
+export default function ApplicationsSearch() {
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedApp, setSelectedApp] = useState<typeof APPLICATIONS_DATA[0] | null>(null);

@@ -16,6 +16,7 @@ import {
 const mainNavItems = [
   { name: 'Overview', path: '/app/dashboard', icon: LayoutDashboard },
   { name: 'Job Market', path: '/app/search', icon: Briefcase },
+    { name: 'Feed', path: '/app/feed', icon: Bookmark },
   { name: 'Applications', path: '/app/applications', icon: FileText },
   { name: 'Saved Roles', path: '/app/saved', icon: Bookmark },
   { name: 'Messages', path: '/app/chat', icon: MessageSquare },

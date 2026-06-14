@@ -19,7 +19,7 @@ export default function Header() {
           
           {/* Job/AI Dashboard Shortcuts - Highlighting your professional focus */}
           <nav className="hidden md:flex items-center space-x-4">
-            <a href="/dashboard" className="text-sm font-medium text-slate-600 hover:text-blue-600 flex items-center gap-1.5 transition">
+            <a href="/app/dashboard" className="text-sm font-medium text-slate-600 hover:text-blue-600 flex items-center gap-1.5 transition">
               <LayoutDashboard className="w-4 h-4" /> Dashboard
             </a>
             <a href="/applications" className="text-sm font-medium text-slate-600 hover:text-blue-600 flex items-center gap-1.5 transition">

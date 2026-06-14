@@ -5,8 +5,10 @@ import Chat from './pages/user/chat/Chat';
 import Dashboard from './pages/user/dashboard/Dashboard';
 import Login from './pages/user/login/Login';
 import Profile from './pages/user/profile/Profile';
-import Applications from './pages/user/applications/Applications';
+import EnterpriseAnalytics from './pages/user/analytics/Analytics';
+import ApplicationsSearch from './pages/user/applications/Applications';
 import Search from './pages/user/search/Search';
+import ProfessionalFeed from './pages/user/feed/Feed';
 
 export default function App() {
   return (
@@ -19,9 +21,12 @@ export default function App() {
           
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="analytics" element={<EnterpriseAnalytics />} />
+            <Route path="feed" element={<ProfessionalFeed />} />
+
           <Route path="search" element={<Search />} />
           <Route path="chat" element={<Chat />} />
-          <Route path="applications" element={<Applications />} />
+          <Route path="applications" element={<ApplicationsSearch />} />
         </Route>
         <Route path="/admin/settings" element={<div className="p-10 text-2xl font-bold">Admin Settings</div>} />
       </Routes>
