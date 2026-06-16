@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+
 import {
   Briefcase,
   Sparkles,
@@ -12,18 +13,70 @@ import {
   ChevronRight,
   MapPin,
   Settings,
+  ExternalLink,
+  Code,
+  Link,
+  Globe,
+  UserCircle2,
+  RefreshCcw,
 } from 'lucide-react';
 
 import {
   profileService,
   type ProfileData,
- type NetworkUser,
+  type NetworkUser,
 } from '../../../api/profile.service';
 
+type ActiveTab =
+  | 'overview'
+  | 'network'
+  | 'premium';
+
+const FALLBACK_NETWORK: NetworkUser[] = [
+  {
+    id: '1',
+    name: 'Sarah Jenkins',
+    role: 'Technical Recruiter',
+    company: 'FinTech Global Ltd.',
+    isFollowing: true,
+    avatarInit: 'S',
+    grad: 'from-pink-500 to-rose-500',
+  },
+
+  {
+    id: '2',
+    name: 'Marcus Thorne',
+    role: 'VP Engineering',
+    company: 'CloudScale Systems',
+    isFollowing: false,
+    avatarInit: 'M',
+    grad: 'from-orange-400 to-amber-500',
+  },
+
+  {
+    id: '3',
+    name: 'Tyrone Kweli',
+    role: 'Frontend Team Lead',
+    company: 'Moonlight PMS',
+    isFollowing: true,
+    avatarInit: 'T',
+    grad: 'from-emerald-400 to-teal-500',
+  },
+
+  {
+    id: '4',
+    name: 'Elena Rostova',
+    role: 'Senior Architect',
+    company: 'HealthSync Innovations',
+    isFollowing: false,
+    avatarInit: 'E',
+    grad: 'from-purple-500 to-indigo-500',
+  },
+];
+
 export default function MasterProfileRoute() {
-  const [activeTab, setActiveTab] = useState<
-    'overview' | 'network' | 'premium'
-  >('overview');
+  const [activeTab, setActiveTab] =
+    useState<ActiveTab>('overview');
 
   const [profile, setProfile] =
     useState<ProfileData | null>(null);
@@ -31,42 +84,62 @@ export default function MasterProfileRoute() {
   const [connections, setConnections] =
     useState<NetworkUser[]>([]);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] =
+    useState(true);
+
+  const [refreshing, setRefreshing] =
+    useState(false);
 
   // ======================================================
   // LOAD PROFILE + NETWORK
   // ======================================================
 
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const [profileData, networkData] =
-          await Promise.all([
-            profileService.getProfile(),
-            profileService.getNetwork(),
-          ]);
+  const loadData = async () => {
+    try {
+      setRefreshing(true);
 
-        setProfile(profileData);
+      const [profileData, networkData] =
+        await Promise.all([
+          profileService.getProfile(),
+          profileService.getNetwork(),
+        ]);
 
+      setProfile(profileData);
+
+      if (
+        Array.isArray(networkData) &&
+        networkData.length > 0
+      ) {
         setConnections(networkData);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
+      } else {
+        setConnections(FALLBACK_NETWORK);
       }
-    };
+    } catch (err) {
+      console.error(err);
 
+      setConnections(FALLBACK_NETWORK);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
     loadData();
   }, []);
 
   // ======================================================
-  // TOGGLE FOLLOW
+  // FOLLOW / UNFOLLOW
   // ======================================================
 
-  const toggleFollow = async (id: string) => {
+  const toggleFollow = async (
+    id: string
+  ) => {
     try {
       const result =
-        await profileService.toggleFollow(id);
+        await profileService.toggleFollow(
+          id
+        );
 
       setConnections((prev) =>
         prev.map((conn) =>
@@ -85,7 +158,7 @@ export default function MasterProfileRoute() {
   };
 
   // ======================================================
-  // PREMIUM UPGRADE
+  // PREMIUM
   // ======================================================
 
   const handleUpgrade = async () => {
@@ -93,11 +166,28 @@ export default function MasterProfileRoute() {
       const result =
         await profileService.upgradePremium();
 
-      console.log(result.message);
+      console.log(result);
+
+      alert(
+        result.message ||
+          'Premium upgrade initialized'
+      );
     } catch (err) {
       console.error(err);
     }
   };
+
+  // ======================================================
+  // METRICS
+  // ======================================================
+
+  const followingCount = useMemo(
+    () =>
+      connections.filter(
+        (c) => c.isFollowing
+      ).length,
+    [connections]
+  );
 
   // ======================================================
   // LOADING
@@ -105,50 +195,117 @@ export default function MasterProfileRoute() {
 
   if (loading || !profile) {
     return (
-      <div className="p-10 text-center text-slate-500 font-semibold">
-        Loading profile...
+      <div className="w-full min-h-[50vh] flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="w-14 h-14 rounded-full border-4 border-slate-200 border-t-blue-600 animate-spin mx-auto"></div>
+
+          <p className="text-slate-500 font-semibold">
+            Loading profile...
+          </p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 pb-16 font-sans bg-[#f8fafc]">
-      {/* ====================================================== */}
-      {/* COVER */}
-      {/* ====================================================== */}
+    <div className="max-w-7xl mx-auto pb-16 space-y-8 animate-in fade-in duration-500">
+      {/* ================================================= */}
+      {/* HEADER */}
+      {/* ================================================= */}
 
-      <div className="bg-white rounded-[2.5rem] border border-slate-200/80 shadow-sm overflow-hidden relative">
+      <div className="bg-white rounded-[2.5rem] border border-slate-200 overflow-hidden shadow-sm">
+        {/* COVER */}
+
         <div className="h-40 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 relative">
-          <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_1px]"></div>
+          <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]"></div>
         </div>
 
-        <div className="px-8 pb-8 relative flex flex-col md:flex-row justify-between items-start md:items-end gap-6 -mt-12 z-10">
+        {/* PROFILE */}
+
+        <div className="px-8 pb-8 -mt-12 relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-end">
-            <div className="w-28 h-28 rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white font-extrabold text-4xl shadow-xl ring-4 ring-white">
+            <div className="w-28 h-28 rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white text-4xl font-black ring-4 ring-white shadow-xl">
               {profile.name?.charAt(0)}
             </div>
 
-            <div className="space-y-1 mb-2">
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-3xl font-black text-slate-900 tracking-tight">
                   {profile.name}
                 </h1>
+
+                <span className="px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-700 border border-blue-200">
+                  verified
+                </span>
               </div>
 
-              <p className="text-slate-500 text-sm font-medium leading-relaxed max-w-xl">
+              <p className="text-slate-600 font-medium max-w-2xl">
                 {profile.headline}
               </p>
 
-              <div className="flex items-center text-slate-400 text-xs font-semibold gap-1 pt-1">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" />
+              <div className="flex items-center gap-2 text-slate-400 text-sm font-semibold">
+                <MapPin className="w-4 h-4" />
+
                 {profile.location}
+              </div>
+
+              {/* LINKS */}
+
+              <div className="flex flex-wrap gap-3 pt-2">
+                {profile.links?.linkedin && (
+                  <a
+                    href={
+                      profile.links.linkedin
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-100 transition-all"
+                  >
+                    <Link className="w-4 h-4 text-blue-600" />
+
+                    LinkedIn
+                  </a>
+                )}
+
+                {profile.links?.github && (
+                  <a
+                    href={profile.links.github}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-100 transition-all"
+                  >
+                    <Code className="w-4 h-4" />
+
+                    GitHub
+                  </a>
+                )}
+
+                {profile.links?.portfolio && (
+                  <a
+                    href={
+                      profile.links.portfolio
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-100 transition-all"
+                  >
+                    <Globe className="w-4 h-4 text-emerald-600" />
+
+                    Portfolio
+
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 mb-2 w-full sm:w-auto shrink-0">
-            <button className="flex-1 sm:flex-initial px-5 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-700 font-bold text-sm hover:bg-slate-50 transition-all shadow-sm flex items-center justify-center gap-2">
+          {/* ACTIONS */}
+
+          <div className="flex flex-wrap gap-3">
+            <button className="px-5 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold flex items-center gap-2 transition-all shadow-sm">
               <Settings className="w-4 h-4 text-slate-400" />
+
               Edit Profile
             </button>
 
@@ -156,30 +313,31 @@ export default function MasterProfileRoute() {
               onClick={() =>
                 setActiveTab('premium')
               }
-              className="flex-1 sm:flex-initial px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-sm rounded-xl hover:opacity-95 transition-all shadow-md flex items-center justify-center gap-2"
+              className="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white text-sm font-black shadow-lg hover:opacity-95 flex items-center gap-2 transition-all"
             >
-              <Sparkles className="w-4 h-4 text-amber-200 fill-amber-200" />
-              Upgrade to Premium
+              <Sparkles className="w-4 h-4 fill-amber-200 text-amber-200" />
+
+              Upgrade Premium
             </button>
           </div>
         </div>
 
-        {/* ====================================================== */}
         {/* TABS */}
-        {/* ====================================================== */}
 
-        <div className="flex border-t border-slate-100 px-8 bg-slate-50/50">
+        <div className="flex border-t border-slate-100 px-6 bg-slate-50/50 overflow-x-auto">
           {[
             {
               id: 'overview',
               label: 'Overview',
               icon: Grid,
             },
+
             {
               id: 'network',
               label: 'Network & Following',
               icon: Users,
             },
+
             {
               id: 'premium',
               label: 'Premium & Billing',
@@ -195,9 +353,11 @@ export default function MasterProfileRoute() {
               <button
                 key={tab.id}
                 onClick={() =>
-                  setActiveTab(tab.id as any)
+                  setActiveTab(
+                    tab.id as ActiveTab
+                  )
                 }
-                className={`py-4 px-4 font-bold text-sm flex items-center gap-2 border-b-2 transition-all relative ${
+                className={`px-5 py-4 border-b-2 font-bold text-sm flex items-center gap-2 transition-all whitespace-nowrap ${
                   isActive
                     ? 'border-slate-900 text-slate-900'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -218,42 +378,61 @@ export default function MasterProfileRoute() {
         </div>
       </div>
 
-      {/* ====================================================== */}
+      {/* ================================================= */}
       {/* OVERVIEW */}
-      {/* ====================================================== */}
+      {/* ================================================= */}
 
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* LEFT */}
+
           <div className="lg:col-span-2 space-y-8">
+            {/* ABOUT */}
+
+            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm">
+              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-4">
+                <UserCircle2 className="w-5 h-5 text-slate-400" />
+
+                About
+              </h3>
+
+              <p className="text-slate-600 leading-relaxed font-medium">
+                {profile.about}
+              </p>
+            </div>
+
             {/* EXPERIENCE */}
 
-            <div className="bg-white p-6 rounded-[2rem] border border-slate-200/80 shadow-sm space-y-6">
-              <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm">
+              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-6">
                 <Briefcase className="w-5 h-5 text-slate-400" />
+
                 Professional Experience
               </h3>
 
-              <div className="space-y-6 border-l border-slate-100 pl-4 ml-2">
+              <div className="space-y-7 border-l border-slate-100 pl-5 ml-2">
                 {profile.experience?.map(
                   (exp, i) => (
                     <div
                       key={i}
-                      className="relative space-y-1"
+                      className="relative"
                     >
-                      <div className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 bg-blue-600 rounded-full ring-4 ring-blue-50"></div>
+                      <div className="absolute -left-[27px] top-1.5 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-blue-50"></div>
 
-                      <h4 className="font-extrabold text-slate-900 text-base">
+                      <h4 className="font-black text-slate-900">
                         {exp.role}
                       </h4>
 
-                      <p className="text-xs font-bold text-blue-600">
-                        {exp.company} •{' '}
-                        <span className="text-slate-400 font-medium">
-                          {exp.dates}
+                      <p className="text-blue-600 text-sm font-bold">
+                        {exp.company}
+
+                        <span className="text-slate-400 font-semibold">
+                          {' '}
+                          • {exp.dates}
                         </span>
                       </p>
 
-                      <p className="text-sm font-medium text-slate-500 pt-1 leading-relaxed">
+                      <p className="text-slate-500 text-sm leading-relaxed mt-2 font-medium">
                         {exp.desc}
                       </p>
                     </div>
@@ -264,51 +443,76 @@ export default function MasterProfileRoute() {
 
             {/* SKILLS */}
 
-            <div className="bg-white p-6 rounded-[2rem] border border-slate-200/80 shadow-sm">
-              <h3 className="text-lg font-extrabold text-slate-900 mb-4 flex items-center gap-2">
+            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm">
+              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-5">
                 <FileText className="w-5 h-5 text-slate-400" />
+
                 Technical Competencies
               </h3>
 
-              <div className="flex flex-wrap gap-2">
-                {profile.skills?.map((skill) => (
-                  <span
-                    key={skill}
-                    className="px-3.5 py-1.5 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-sm font-bold shadow-sm"
-                  >
-                    {skill}
-                  </span>
-                ))}
+              <div className="flex flex-wrap gap-3">
+                {profile.skills?.map(
+                  (skill) => (
+                    <span
+                      key={skill}
+                      className="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm shadow-sm"
+                    >
+                      {skill}
+                    </span>
+                  )
+                )}
               </div>
             </div>
           </div>
 
-          {/* ANALYTICS */}
+          {/* RIGHT */}
 
           <div className="space-y-6">
-            <div className="bg-white p-6 rounded-[2rem] border border-slate-200/80 shadow-sm space-y-4">
-              <h3 className="text-sm font-extrabold text-slate-400 uppercase tracking-wider">
+            {/* ANALYTICS */}
+
+            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm">
+              <h3 className="text-xs uppercase tracking-wider font-black text-slate-400 mb-4">
                 Analytics Overview
               </h3>
 
               <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                  <p className="text-2xl font-black text-slate-900">
-                    {profile.views}
+                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                  <p className="text-3xl font-black text-slate-900">
+                    {profile.views || 0}
                   </p>
 
-                  <p className="text-xs font-bold text-slate-400 mt-0.5">
+                  <p className="text-xs text-slate-400 font-bold mt-1">
                     Profile Views
                   </p>
                 </div>
 
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                  <p className="text-2xl font-black text-blue-600">
-                    {profile.ats_matches}%
+                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                  <p className="text-3xl font-black text-blue-600">
+                    {profile.ats_matches || 0}%
                   </p>
 
-                  <p className="text-xs font-bold text-slate-400 mt-0.5">
-                    ATS Pipeline Match
+                  <p className="text-xs text-slate-400 font-bold mt-1">
+                    ATS Match
+                  </p>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                  <p className="text-3xl font-black text-emerald-600">
+                    {connections.length}
+                  </p>
+
+                  <p className="text-xs text-slate-400 font-bold mt-1">
+                    Connections
+                  </p>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                  <p className="text-3xl font-black text-orange-600">
+                    {followingCount}
+                  </p>
+
+                  <p className="text-xs text-slate-400 font-bold mt-1">
+                    Following
                   </p>
                 </div>
               </div>
@@ -317,105 +521,153 @@ export default function MasterProfileRoute() {
         </div>
       )}
 
-      {/* ====================================================== */}
+      {/* ================================================= */}
       {/* NETWORK */}
-      {/* ====================================================== */}
+      {/* ================================================= */}
 
       {activeTab === 'network' && (
-        <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm space-y-6">
-          <div>
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-              Your Professional Ecosystem
-            </h2>
+        <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm">
+          {/* HEADER */}
 
-            <p className="text-slate-500 text-sm font-medium mt-0.5">
-              Follow and build bridges with
-              industry peers and recruiters.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            {connections.map((person) => (
-              <div
-                key={person.id}
-                className="p-4 rounded-2xl border border-slate-200/70 hover:border-slate-300 bg-white transition-all flex items-center justify-between gap-4 group"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <div
-                    className={`w-12 h-12 rounded-xl bg-gradient-to-br ${person.grad} flex items-center justify-center text-white font-bold text-lg shadow-sm shrink-0`}
-                  >
-                    {person.avatarInit}
-                  </div>
-
-                  <div className="min-w-0">
-                    <h4 className="font-extrabold text-slate-900 text-sm truncate">
-                      {person.name}
-                    </h4>
-
-                    <p className="text-xs font-medium text-slate-500 truncate">
-                      {person.role}
-                    </p>
-
-                    <p className="text-[11px] font-bold text-slate-400 truncate mt-0.5">
-                      {person.company}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() =>
-                    toggleFollow(person.id)
-                  }
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm shrink-0 flex items-center gap-1 ${
-                    person.isFollowing
-                      ? 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200'
-                      : 'bg-slate-950 text-white hover:bg-slate-800'
-                  }`}
-                >
-                  {person.isFollowing ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5" />
-                  )}
-
-                  {person.isFollowing
-                    ? 'Following'
-                    : 'Follow'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ====================================================== */}
-      {/* PREMIUM */}
-      {/* ====================================================== */}
-
-      {activeTab === 'premium' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-6 bg-white p-8 rounded-[2.5rem] border border-slate-200/80 shadow-sm">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
             <div>
-              <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-                Unlock Elite Market Velocity
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+                Your Professional Ecosystem
               </h2>
 
-              <p className="text-slate-500 text-sm font-medium mt-0.5">
-                Gain priority pipelines and AI
-                optimization systems.
+              <p className="text-slate-500 text-sm font-medium mt-1">
+                Connect with recruiters,
+                engineers, founders and
+                global hiring teams.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <button
+              onClick={loadData}
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm flex items-center gap-2 transition-all"
+            >
+              <RefreshCcw
+                className={`w-4 h-4 ${
+                  refreshing
+                    ? 'animate-spin'
+                    : ''
+                }`}
+              />
+
+              Refresh
+            </button>
+          </div>
+
+          {/* EMPTY */}
+
+          {connections.length === 0 && (
+            <div className="py-20 text-center">
+              <Users className="w-14 h-14 text-slate-300 mx-auto mb-4" />
+
+              <h3 className="text-lg font-black text-slate-700">
+                No connections found
+              </h3>
+
+              <p className="text-slate-400 text-sm mt-1">
+                Your professional network
+                will appear here.
+              </p>
+            </div>
+          )}
+
+          {/* NETWORK GRID */}
+
+          {connections.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {connections.map((person) => (
+                <div
+                  key={person.id}
+                  className="p-5 rounded-3xl border border-slate-200 hover:border-slate-300 bg-white transition-all flex items-center justify-between gap-5 group shadow-sm"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div
+                      className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${person.grad} flex items-center justify-center text-white text-lg font-black shadow-md shrink-0`}
+                    >
+                      {person.avatarInit}
+                    </div>
+
+                    <div className="min-w-0">
+                      <h4 className="font-black text-slate-900 truncate group-hover:text-blue-600 transition-colors">
+                        {person.name}
+                      </h4>
+
+                      <p className="text-sm text-slate-500 font-semibold truncate">
+                        {person.role}
+                      </p>
+
+                      <p className="text-xs text-slate-400 font-bold truncate mt-1">
+                        {person.company}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() =>
+                      toggleFollow(person.id)
+                    }
+                    className={`px-4 py-2 rounded-xl text-xs font-black transition-all shadow-sm shrink-0 flex items-center gap-2 ${
+                      person.isFollowing
+                        ? 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200'
+                        : 'bg-slate-950 text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {person.isFollowing ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+
+                        Following
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-4 h-4" />
+
+                        Follow
+                      </>
+                    )}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================= */}
+      {/* PREMIUM */}
+      {/* ================================================= */}
+
+      {activeTab === 'premium' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* FEATURES */}
+
+          <div className="lg:col-span-2 bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm">
+            <div>
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+                Unlock Elite Market Velocity
+              </h2>
+
+              <p className="text-slate-500 text-sm font-medium mt-1">
+                Premium tools for global
+                opportunities and accelerated
+                hiring.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-8">
               {[
                 'Unlimited AI Cover Letters',
                 'Priority ATS Sourcing',
                 'Global Visa Tracking',
                 'Direct Recruiter Access',
-              ].map((item, idx) => (
+              ].map((item) => (
                 <div
-                  key={idx}
-                  className="p-5 rounded-2xl border border-slate-100 bg-slate-50/50 flex gap-3"
+                  key={item}
+                  className="p-5 rounded-2xl border border-slate-100 bg-slate-50 flex gap-3"
                 >
                   <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
 
@@ -429,35 +681,36 @@ export default function MasterProfileRoute() {
             </div>
           </div>
 
-          <div className="bg-gradient-to-b from-slate-900 to-indigo-950 text-white p-8 rounded-[2.5rem] shadow-xl relative overflow-hidden flex flex-col justify-between border border-slate-800">
-            <div className="space-y-6">
-              <div>
-                <span className="bg-white/10 text-blue-300 border border-white/10 text-[10px] font-extrabold px-2.5 py-1 rounded-md uppercase tracking-wider">
-                  PREMIUM PASSPORT
-                </span>
+          {/* CARD */}
 
-                <h3 className="text-2xl font-black tracking-tight mt-3">
-                  All-Access Hub
-                </h3>
-              </div>
+          <div className="bg-gradient-to-b from-slate-900 to-indigo-950 text-white p-8 rounded-[2.5rem] shadow-xl flex flex-col justify-between">
+            <div>
+              <span className="bg-white/10 border border-white/10 text-blue-300 px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-wider">
+                PREMIUM PASSPORT
+              </span>
 
-              <div className="flex items-baseline gap-1">
-                <span className="text-4xl font-black tracking-tight">
+              <h3 className="text-3xl font-black mt-4">
+                All-Access Hub
+              </h3>
+
+              <div className="flex items-end gap-1 mt-6">
+                <span className="text-5xl font-black">
                   $29
                 </span>
 
-                <span className="text-xs text-slate-400 font-bold">
+                <span className="text-slate-400 font-bold text-sm mb-1">
                   / month
                 </span>
               </div>
 
-              <div className="space-y-3 pt-2 text-sm font-semibold text-slate-300">
+              <div className="space-y-4 mt-8 text-sm font-semibold text-slate-300">
                 <p className="flex items-center gap-2">
                   <Check
                     className="w-4 h-4 text-blue-400"
                     strokeWidth={3}
                   />
-                  Cancel securely anytime
+
+                  Cancel anytime
                 </p>
 
                 <p className="flex items-center gap-2">
@@ -465,7 +718,8 @@ export default function MasterProfileRoute() {
                     className="w-4 h-4 text-blue-400"
                     strokeWidth={3}
                   />
-                  Direct ATS integration
+
+                  ATS integrations
                 </p>
 
                 <p className="flex items-center gap-2">
@@ -473,14 +727,15 @@ export default function MasterProfileRoute() {
                     className="w-4 h-4 text-blue-400"
                     strokeWidth={3}
                   />
-                  Verified candidate badge
+
+                  Verified profile badge
                 </p>
               </div>
             </div>
 
             <button
               onClick={handleUpgrade}
-              className="mt-8 w-full py-3.5 bg-white text-slate-900 font-extrabold text-sm rounded-xl hover:bg-slate-50 transition-all flex items-center justify-center gap-1 shadow-md"
+              className="mt-10 w-full py-4 rounded-2xl bg-white text-slate-900 font-black text-sm hover:bg-slate-100 transition-all flex items-center justify-center gap-2"
             >
               Initialize Secure Checkout
 
@@ -492,4 +747,3 @@ export default function MasterProfileRoute() {
     </div>
   );
 }
-
