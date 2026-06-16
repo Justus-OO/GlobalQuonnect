@@ -18,11 +18,11 @@ type Application struct {
 	Location     string         `json:"location"`
 	Salary       string         `json:"salary"`
 	Status       string         `json:"status"`
-	AppliedDate  string         `json:"appliedDate"`
+	AppliedDate  *string        `json:"appliedDate"`
 	LastUpdate   string         `json:"lastUpdate"`
 	MatchScore   int            `json:"matchScore"`
 	LogoGradient string         `json:"logoGradient"`
-	NextStep     *NextStep      `json:"nextStep"` // Pointer to allow null
+	NextStep     *NextStep      `json:"nextStep"`
 	Notes        string         `json:"notes"`
 	History      []HistoryEvent `json:"history"`
 	Documents    []string       `json:"documents"`

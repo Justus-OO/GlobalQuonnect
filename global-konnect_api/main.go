@@ -1,9 +1,11 @@
 package main
 
 import (
+	"global-konnect-api/applications"
 	"global-konnect-api/auth"
 	"global-konnect-api/billing"
 	"global-konnect-api/config"
+	"global-konnect-api/dashboard" // New Dashboard Package
 	"global-konnect-api/feed"
 	"global-konnect-api/jobs"
 	"global-konnect-api/messages"
@@ -13,92 +15,101 @@ import (
 	"global-konnect-api/tracker"
 	"log"
 	"os"
+	"time"
 
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
 
 func main() {
-	// 1. Load environment variables
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found, relying on system environment variables")
 	}
 
-	// 2. Initialize Database
 	config.ConnectDB()
 	defer config.DB.Close()
 
-	// 3. Production Configuration
 	if os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
 	r := gin.Default()
 
-	r.Use(middleware.GlobalErrorHandler())
+	r.Use(cors.New(cors.Config{
+		AllowOrigins:     []string{"http://localhost:5173"},
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: true,
+		MaxAge:           12 * time.Hour,
+	}))
 
-	// Securely trust only the local proxy in production environments
+	r.Use(middleware.GlobalErrorHandler())
 	r.SetTrustedProxies([]string{"127.0.0.1"})
 
-	// 4. Public Health Route
 	r.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "GlobalQuonnect API is healthy"})
+		c.JSON(200, gin.H{"status": "GlobalKonnect API is healthy"})
 	})
-
-	// 5. Public Authentication Routes (No token required)
+	r.GET("/api/start-agent", feed.TriggerAgenticPost)
 	authRoutes := r.Group("/api/auth")
 	{
 		authRoutes.POST("/register", auth.RegisterLocal)
-		authRoutes.POST("/login", auth.LoginLocal) // <-- Login mapped here
+		authRoutes.POST("/login", auth.LoginLocal)
 		authRoutes.POST("/google", auth.GoogleAuth)
 	}
 
-	// 6. Protected Routes (Require a valid JWT token)
 	protectedRoutes := r.Group("/api")
-	protectedRoutes.Use(middleware.RequireAuth) // The Shield
+	protectedRoutes.Use(middleware.RequireAuth)
 	{
-		// React calls this on refresh to restore the user session
+		// Auth & User Session
 		protectedRoutes.GET("/auth/me", auth.GetCurrentUser)
+
+		// Dashboard Analytics
+		protectedRoutes.GET("/dashboard/metrics", dashboard.GetDashboardMetrics)
+
+		// Profile & Resume AI
 		protectedRoutes.GET("/profile", profile.GetMyProfile)
 		protectedRoutes.PUT("/profile", profile.UpdateMyProfile)
+		protectedRoutes.POST("/profile/parse-cv", profile.ParseCV)
+
+		// Network & Billing
 		protectedRoutes.GET("/network", network.GetMyNetwork)
 		protectedRoutes.POST("/network/follow/:target_id", network.ToggleFollow)
 		protectedRoutes.POST("/billing/upgrade", billing.UpgradeToPremium)
+
 		// Messaging & AI Engines
 		protectedRoutes.GET("/messages/conversations", messages.GetConversations)
 		protectedRoutes.GET("/messages/:id", messages.GetChatHistory)
 		protectedRoutes.POST("/messages/:id", messages.SendMessage)
-
-		// AI Drafting Endpoint
 		protectedRoutes.GET("/messages/:id/draft", messages.GetAIDraft)
 
-		// Job Board Engine
+		// Job Board & Application Tracker
 		protectedRoutes.GET("/jobs", jobs.GetJobs)
-		protectedRoutes.POST("/jobs/:id/apply", jobs.ApplyForJob)
+		//protectedRoutes.POST("/jobs/:id/apply", jobs.ApplyForJob)
 		protectedRoutes.POST("/jobs/:id/draft-cover-letter", jobs.DraftCoverLetter)
 
 		protectedRoutes.GET("/tracker/pipeline", tracker.GetPipeline)
 		protectedRoutes.PUT("/tracker/:id/status", tracker.UpdateStatus)
 		protectedRoutes.POST("/tracker/ai-prep", tracker.GenerateAIPrep)
 
+		// Social Feed
 		protectedRoutes.GET("/feed", feed.GetFeed)
 		protectedRoutes.POST("/feed", feed.CreatePost)
 		protectedRoutes.POST("/feed/:id/like", feed.ToggleLike)
 		protectedRoutes.POST("/feed/:id/comment", feed.AddComment)
 		protectedRoutes.POST("/feed/user/:userId/follow", feed.ToggleFollow)
-
-		// 2. Sidebar & AI Drafting
 		protectedRoutes.GET("/feed/sidebar", feed.GetSidebarData)
 		protectedRoutes.POST("/feed/ai-draft", feed.DraftAIPost)
-
-		// 3. Autonomous AI Agent
 		protectedRoutes.POST("/feed/agent/trigger", feed.TriggerAgenticPost)
-
-		// Future endpoints (e.g., creating a job, applying a job)
-		// will be safely nested inside this block.
+		protectedRoutes.POST("/feed/:id/vote", feed.VotePoll)
+		protectedRoutes.GET("/feed/tags", feed.GetFollowedTags)
+		protectedRoutes.POST("/feed/tags/toggle", feed.ToggleFollowTag)
+		protectedRoutes.GET("/messages/connections", messages.GetAvailableConnections)
+		protectedRoutes.POST("/messages/conversations", messages.StartNewConversation)
+		protectedRoutes.POST("/jobs/:id/apply", applications.ApplyForJob)
 	}
 
-	// 7. Start the Server
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"

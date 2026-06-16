@@ -1,6 +1,6 @@
 import React from 'react';
 import clsx from 'clsx';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   MessageSquare, 
@@ -16,7 +16,7 @@ import {
 const mainNavItems = [
   { name: 'Overview', path: '/app/dashboard', icon: LayoutDashboard },
   { name: 'Job Market', path: '/app/search', icon: Briefcase },
-    { name: 'Feed', path: '/app/feed', icon: Bookmark },
+  { name: 'Feed', path: '/app/feed', icon: Bookmark },
   { name: 'Applications', path: '/app/applications', icon: FileText },
   { name: 'Saved Roles', path: '/app/saved', icon: Bookmark },
   { name: 'Messages', path: '/app/chat', icon: MessageSquare },
@@ -30,7 +30,6 @@ const bottomNavItems = [
 
 const SidebarItem = ({ item }: { item: any }) => {
   const Icon = item.icon;
-  
   return (
     <div className="relative group flex items-center justify-center w-full">
       <NavLink
@@ -56,11 +55,12 @@ const SidebarItem = ({ item }: { item: any }) => {
 };
 
 export default function Sidebar() {
+  const navigate = useNavigate();
+
   return (
     <>
       {/* 1. The Main Sidebar Navigation */}
       <aside className="w-20 bg-white/80 backdrop-blur-xl border-r border-slate-200/60 hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16 items-center py-6 z-40">
-        
         <nav className="flex-1 w-full px-4 space-y-3 custom-scrollbar overflow-y-auto mt-2">
           {mainNavItems.map((item) => (
             <SidebarItem key={item.name} item={item} />
@@ -74,19 +74,19 @@ export default function Sidebar() {
             <SidebarItem key={item.name} item={item} />
           ))}
         </nav>
-        
       </aside>
 
       {/* 2. The Sexy Floating Action Button (FAB) */}
       <div className="fixed bottom-8 right-8 z-50 group">
-        <button className="flex items-center justify-center w-14 h-14 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-full shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 hover:scale-110 hover:-translate-y-1 transition-all duration-300 relative focus:outline-none focus:ring-4 focus:ring-blue-500/30">
+        <button 
+          onClick={() => navigate('/app/search')}
+          className="flex items-center justify-center w-14 h-14 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-full shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 hover:scale-110 hover:-translate-y-1 transition-all duration-300 relative focus:outline-none focus:ring-4 focus:ring-blue-500/30"
+        >
           <Plus className="w-7 h-7 stroke-[2.5] transition-transform duration-500 group-hover:rotate-90" />
         </button>
         
-        {/* FAB Tooltip (Appears on the left) */}
         <div className="absolute right-16 top-1/2 -translate-y-1/2 px-4 py-2 bg-slate-900 text-white text-sm font-bold rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 translate-x-4 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl flex items-center">
           New Application
-          {/* Triangle pointing right */}
           <div className="absolute top-1/2 -right-1.5 -translate-y-1/2 border-y-[5px] border-y-transparent border-l-[6px] border-l-slate-900"></div>
         </div>
       </div>

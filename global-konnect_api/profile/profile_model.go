@@ -20,3 +20,13 @@ type Profile struct {
 	Views      int             `json:"views"`
 	ATSMatches int             `json:"ats_matches"`
 }
+type UpdateProfileInput struct {
+	Name       *string          `json:"name" binding:"omitempty,max=100"`
+	Headline   *string          `json:"headline" binding:"omitempty,max=100"`
+	Location   *string          `json:"location" binding:"omitempty,max=100"`
+	About      *string          `json:"about" binding:"omitempty,max=1000"`
+	Skills     *json.RawMessage `json:"skills" binding:"omitempty"`
+	Experience *json.RawMessage `json:"experience" binding:"omitempty"`
+	Education  *json.RawMessage `json:"education" binding:"omitempty"`
+	Links      *json.RawMessage `json:"links" binding:"omitempty"`
+}

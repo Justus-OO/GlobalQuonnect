@@ -16,19 +16,27 @@ import (
 func GetJobs(c *gin.Context) {
 	searchQuery := c.Query("search")
 	locationQuery := c.Query("location")
+	filterQuery := c.Query("filter") // Catch React's filter chips
 
-	// Robust SQL query with basic text matching.
-	// In a massive production app, you'd use pg_trgm or Elasticsearch.
-	query := `
-		SELECT 
-			id, title, company, location, salary, type, work_model, sponsorship, 
-			logo_gradient, culture, about, requirements, benefits,
-			TO_CHAR(created_at, 'Mon DD') AS posted_at
-		FROM jobs
-		WHERE ($1 = '' OR title ILIKE '%' || $1 || '%' OR company ILIKE '%' || $1 || '%')
-		  AND ($2 = '' OR location ILIKE '%' || $2 || '%')
-		ORDER BY created_at DESC
-	`
+	// Build the dynamic WHERE clause
+	whereClause := "WHERE ($1 = '' OR title ILIKE '%' || $1 || '%' OR company ILIKE '%' || $1 || '%') AND ($2 = '' OR location ILIKE '%' || $2 || '%')"
+
+	if filterQuery == "Visa Sponsored" {
+		whereClause += " AND sponsorship = true"
+	} else if filterQuery == "Remote" {
+		whereClause += " AND work_model ILIKE '%Remote%'"
+	}
+
+	// SQL matches your slimmed-down struct exactly
+	query := fmt.Sprintf(`
+       SELECT 
+          id, title, company, location, salary, type, work_model, sponsorship, 
+          logo_gradient, culture, about, requirements, benefits,
+          TO_CHAR(created_at, 'Mon DD') AS posted_at
+       FROM jobs
+       %s
+       ORDER BY created_at DESC
+    `, whereClause)
 
 	rows, err := config.DB.Query(context.Background(), query, searchQuery, locationQuery)
 	if err != nil {
@@ -43,6 +51,7 @@ func GetJobs(c *gin.Context) {
 		var job Job
 		var cultureBytes, reqBytes, benBytes []byte
 
+		// Scan matches the exact 14 columns selected in the query
 		err := rows.Scan(
 			&job.ID, &job.Title, &job.Company, &job.Location, &job.Salary,
 			&job.Type, &job.WorkModel, &job.Sponsorship, &job.LogoGradient,
@@ -58,9 +67,8 @@ func GetJobs(c *gin.Context) {
 		json.Unmarshal(reqBytes, &job.Requirements)
 		json.Unmarshal(benBytes, &job.Benefits)
 
-		// Mocking the Match Score & Analysis to save API calls on the list view
-		// (In production, this could be a pre-calculated table)
-		job.MatchScore = 85 // You can randomize this or base it on logic
+		// Mocking the Match Score & Analysis for now
+		job.MatchScore = 85
 		job.AIAnalysis = AIAnalysis{
 			Strengths: []string{"Strong technical alignment", "Required years of experience"},
 			Gaps:      []string{"Specific domain knowledge"},
