@@ -2,13 +2,21 @@ package applications
 
 import "time"
 
-// ApplicationPayload matches the fields sent from your React ApplyModal form
+// ApplicationPayload EXACTLY matches the JSON sent from React ApplyModal
 type ApplicationPayload struct {
-	FullName      string `json:"fullName" binding:"required"`
-	Email         string `json:"email" binding:"required,email"`
-	Phone         string `json:"phone" binding:"required"`
-	CoverLetter   string `json:"coverLetter"`
-	LeaveVisaToUs bool   `json:"leaveVisaToUs"` // New: Tracks if platform handles visa processing
+	CvText            string `json:"cvText"`
+	CoverLetter       string `json:"coverLetter"`
+	ClTone            string `json:"clTone"`
+	Linkedin          string `json:"linkedin"`
+	Github            string `json:"github"`
+	Portfolio         string `json:"portfolio"`
+	SalaryExpectation string `json:"salaryExpectation"`
+	WorkModel         string `json:"workModel"`
+	InterestReason    string `json:"interestReason"`
+	Visa              string `json:"visa"` // Tracks "yes" or "no"
+	EeoGender         string `json:"eeoGender"`
+	EeoVeteran        string `json:"eeoVeteran"`
+	SubmittedFileName string `json:"submittedFileName"`
 }
 
 // DbApplication represents the internal job_applications row structure
@@ -23,5 +31,5 @@ type DbApplication struct {
 	Notes              string    `json:"notes"`
 	Documents          []string  `json:"documents"`
 	Metadata           string    `json:"metadata"`
-	ApplicationFeePaid float64   `json:"applicationFeePaid"` // New: Ready for billing integrations
+	ApplicationFeePaid float64   `json:"applicationFeePaid"`
 }

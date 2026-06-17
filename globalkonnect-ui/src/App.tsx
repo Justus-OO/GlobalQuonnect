@@ -11,8 +11,12 @@ import Search from './pages/user/search/Search';
 import ProfessionalFeed from './pages/user/feed/Feed';
 import Register from './pages/user/register/Register';
 import EditProfile from './pages/user/profile/EditProfile';
-import AdminSettings from './pages/admin/settings/AdminSettings';
+import JobsManagement from './pages/admin/jobs-management/JobsManagement';
 import ApplicationsPipeline from './pages/user/saved-jobs/ApplicationsPipeline';
+import UsersManagement from './pages/admin/users-management/UsersManagement';
+import AdminSettings from './pages/admin/settings/AdminSettings';
+import SystemReports from './pages/admin/reports/SystemReports';
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -35,7 +39,16 @@ export default function App() {
 
           <Route path="applications" element={<ApplicationsSearch />} />
         </Route>
-        <Route path="/admin/settings" element={<AdminSettings/>} />
+      <Route path="/su" element={<MainLayout />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="jobs" element={<JobsManagement />} />
+          <Route path="settings" element={<AdminSettings />} />
+          <Route path="users" element={<UsersManagement />} />
+          <Route path="reports" element={<SystemReports />} />
+    
+
+
+          </Route>
       </Routes>
     </BrowserRouter>
   );

@@ -13,48 +13,28 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ApplyForJob handles the formal submission processing pipeline with international visa logic
+// ApplyForJob handles the formal submission processing pipeline
 func ApplyForJob(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	userIDStr := fmt.Sprintf("%v", userID)
 	jobID := c.Param("id")
 
-	// =========================================================================
-	// 🐛 RAW PAYLOAD LOGGER
-	// =========================================================================
-	// 1. Read the raw bytes from the request
-	bodyBytes, err := io.ReadAll(c.Request.Body)
-	if err == nil {
-		fmt.Println("================ INCOMING APPLICATION PAYLOAD ================")
-		fmt.Printf("[RAW JSON]: %s\n", string(bodyBytes))
-	} else {
-		fmt.Printf("[BODY READ ERROR]: %v\n", err)
-	}
-
-	// 2. Restore the body so ShouldBindJSON can still read it!
+	// Read and restore payload
+	bodyBytes, _ := io.ReadAll(c.Request.Body)
 	c.Request.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
 
-	// 3. Attempt to bind to your struct
 	var payload ApplicationPayload
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		fmt.Printf("[STRUCT BINDING ERROR]: %v\n", err)
-		fmt.Println("==============================================================")
-
-		// Passing the exact error back to React temporarily so you can see it in the browser console too
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid payload: %v", err)})
 		return
 	}
-
-	fmt.Printf("[SUCCESSFULLY PARSED STRUCT]: %+v\n", payload)
-	fmt.Println("==============================================================")
-	// =========================================================================
 
 	ctx := context.Background()
 
 	// 1. Fetch job specifics along with its visa sponsorship status
 	var jobCompany, jobTitle string
 	var offersSponsorship bool
-	err = config.DB.QueryRow(ctx, "SELECT company, title, sponsorship FROM jobs WHERE id = $1", jobID).Scan(&jobCompany, &jobTitle, &offersSponsorship)
+	err := config.DB.QueryRow(ctx, "SELECT company, title, sponsorship FROM jobs WHERE id = $1", jobID).Scan(&jobCompany, &jobTitle, &offersSponsorship)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "This job position no longer accepts applications."})
 		return
@@ -69,9 +49,16 @@ func ApplyForJob(c *gin.Context) {
 	defer tx.Rollback(ctx)
 
 	metadataBytes, _ := json.Marshal(payload)
-	defaultDocs, _ := json.Marshal([]string{"Resume_Update.pdf"})
 
-	// Appending application fee (0.00 for now) directly into the insert statement
+	// Dynamically grab the file name the user actually selected in React
+	docsArray := []string{}
+	if payload.SubmittedFileName != "" {
+		docsArray = append(docsArray, payload.SubmittedFileName)
+	} else {
+		docsArray = append(docsArray, "Resume_Update.pdf")
+	}
+	defaultDocs, _ := json.Marshal(docsArray)
+
 	initialFee := 0.00
 
 	// 3. Insert into job_applications table
@@ -82,22 +69,25 @@ func ApplyForJob(c *gin.Context) {
        ) VALUES ($1, $2, 'Applied', NOW(), NOW(), 85, $3, $4, $5, $6)
        RETURNING id`
 
-	// Craft custom baseline notes depending on visa selection choice
+	// Note: using payload.Visa == "yes" now
 	customNotes := "Form processed via Advanced Search Dashboard."
-	if offersSponsorship && payload.LeaveVisaToUs {
+	if offersSponsorship && payload.Visa == "yes" {
 		customNotes = "International applicant requesting platform-managed visa processing support."
 	}
 
 	var applicationID string
 	err = tx.QueryRow(ctx, appQuery, jobID, userIDStr, customNotes, defaultDocs, metadataBytes, initialFee).Scan(&applicationID)
+
+	// 🐛 EXTREMELY IMPORTANT LOGGING:
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "You have already submitted an active application for this role."})
+		fmt.Printf("\n[CRITICAL DB INSERT ERROR]: %v\n\n", err) // <--- THIS WILL TELL US IF A COLUMN IS MISSING
+		c.JSON(http.StatusConflict, gin.H{"error": "Database rejected the application. Check Go terminal logs."})
 		return
 	}
 
-	// 4. Seed descriptive timeline log history entries matching choices
+	// 4. Seed descriptive timeline log history entries
 	historyText := fmt.Sprintf("Application submitted for %s role at %s.", jobTitle, jobCompany)
-	if offersSponsorship && payload.LeaveVisaToUs {
+	if offersSponsorship && payload.Visa == "yes" {
 		historyText += " Platform visa concierge routing assigned."
 	} else {
 		historyText += " Regular processing path."
@@ -123,7 +113,7 @@ func ApplyForJob(c *gin.Context) {
 		"success":            true,
 		"message":            "Application processed and routed successfully!",
 		"applicationId":      applicationID,
-		"visaSupportRouting": payload.LeaveVisaToUs,
+		"visaSupportRouting": payload.Visa == "yes",
 		"feeCharged":         initialFee,
 	})
 }

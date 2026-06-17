@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Briefcase, Calendar, MapPin, DollarSign, Clock, CheckCircle2, 
-  Sparkles, Loader2, Heart, Trash2, ShieldAlert, Filter, Search,
-  Inbox, ChevronRight, Zap, Target, BarChart3, Layers, FileSpreadsheet
+  Sparkles, Loader2, Heart, ShieldAlert, Search, MessageSquare,
+  Inbox, ChevronRight, Target, BarChart3, Layers, FileText
 } from 'lucide-react';
 import { trackerService, type Application } from '../../../api/tracker.service';
 import { jobsService, type Job } from '../../../api/jobs.service';
@@ -57,7 +57,8 @@ export default function ApplicationsPipeline() {
     setAiPrepText('');
     try {
       const res = await trackerService.generateAIPrep({ company, role, nextStep: stage });
-      setAiPrepText(res.prepText);
+      // The Go backend sends back { culture: "...", prep_advice: "..." }
+      setAiPrepText(`${res.culture}\n\nTactical Advice: ${res.prep_advice}`);
     } catch (e) {
       setAiPrepText("Focus on production-scale containerization topologies and standard system architectural telemetry for this stage.");
     } finally {
@@ -65,13 +66,31 @@ export default function ApplicationsPipeline() {
     }
   };
 
-  // --- Feature: Inline Status Mutation ---
+  // --- Feature: Inline Status Mutation & Optimistic Spooling ---
   const handleUpdateStage = async (id: string, newStatus: string) => {
     try {
-      await trackerService.updateStatus(id, newStatus);
-      setApplications(prev => prev.map(a => a.id === id ? { ...a, status: newStatus } : a));
+      // 1. Fire to Backend
+      await trackerService.updateStatus(id, newStatus as any);
+      
+      // 2. Optimistically update local state & inject into the activity spool
+      setApplications(prev => prev.map(a => {
+        if (a.id === id) {
+          const newSpoolEvent = { 
+            type: 'system' as const, 
+            text: `Application moved to ${newStatus} stage.`, 
+            date: 'Just now' 
+          };
+          return { 
+            ...a, 
+            status: newStatus as any, 
+            history: [newSpoolEvent, ...(a.history || [])] // Push new event to top of spool
+          };
+        }
+        return a;
+      }));
     } catch (err) {
       console.error("Failed to update track status:", err);
+      alert("Failed to update status. Please try again.");
     }
   };
 
@@ -96,7 +115,6 @@ export default function ApplicationsPipeline() {
       j.company.toLowerCase().includes(query) || j.title.toLowerCase().includes(query)
     );
 
-    // Merge or segment data blocks cleanly based on the active pro filter tab selection
     if (viewMode === 'saved') return matchedBookmarks;
     if (viewMode === 'applied') return matchedApps.filter(a => a.status === 'Applied');
     if (viewMode === 'interviewing') return matchedApps.filter(a => a.status === 'Interviewing');
@@ -142,7 +160,7 @@ export default function ApplicationsPipeline() {
           { label: 'Offers Allocated', value: metrics.offers, icon: CheckCircle2, color: 'text-emerald-500 bg-emerald-50' },
           { label: 'Wishlist Ledger', value: metrics.bookmarks, icon: Heart, color: 'text-rose-500 bg-rose-50' }
         ].map((tile, i) => (
-          <div key={i} className="bg-white border border-slate-200/80 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+          <div key={i} className="bg-white border border-slate-200/80 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-shadow">
             <div>
               <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">{tile.label}</span>
               <span className="text-2xl font-black text-slate-900 tracking-tight block mt-1">{tile.value}</span>
@@ -181,7 +199,9 @@ export default function ApplicationsPipeline() {
         
         {/* LEFT WORKSPACE: HIGH-DENSITY DATAGRID LOG ROW FLUID VIEW */}
         <div className="flex-1 overflow-y-auto h-full space-y-2 pr-1 custom-scrollbar pb-12">
-          {filteredItems.map(item => {
+          {isLoading ? (
+            <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-blue-500" /></div>
+          ) : filteredItems.map(item => {
             const isApp = 'itemType' in item && item.itemType === 'app';
             const isSelected = focusedId === item.id;
             const logoChar = item.company ? item.company.charAt(0) : 'J';
@@ -213,20 +233,25 @@ export default function ApplicationsPipeline() {
                     <p className="text-[11px] font-bold text-slate-400 mt-2 flex items-center gap-1.5 uppercase tracking-wider">
                       <span>{item.company}</span>
                       <span className="text-slate-200">•</span>
-                      <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" /> {item.location.split(',')[0]}</span>
+                      <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" /> {item.location?.split(',')[0] || 'Global'}</span>
                     </p>
                   </div>
                 </div>
 
                 {/* Tracking Ribbon Badges */}
                 <div className="flex items-center gap-3 shrink-0 ml-4">
+                  {isApp && (item as Application).lastUpdate && (
+                     <span className="text-[10px] font-bold text-slate-400 hidden sm:flex items-center gap-1">
+                       <Clock className="w-3 h-3" /> {(item as Application).lastUpdate}
+                     </span>
+                  )}
                   <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase tracking-wide border ${
                     item.status === 'Offered' ? 'bg-green-50 text-green-700 border-green-200' :
                     item.status === 'Interviewing' ? 'bg-orange-50 text-orange-700 border-orange-200' :
                     item.status === 'Saved' ? 'bg-rose-50 text-rose-700 border-rose-200' :
                     'bg-slate-50 text-slate-600 border-slate-200'
                   }`}>
-                    {item.status}
+                    {item.status || 'Active'}
                   </span>
                   <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all" />
                 </div>
@@ -234,7 +259,7 @@ export default function ApplicationsPipeline() {
             );
           })}
 
-          {filteredItems.length === 0 && (
+          {!isLoading && filteredItems.length === 0 && (
             <div className="bg-white border border-slate-200 rounded-3xl p-16 text-center shadow-sm">
               <Inbox className="w-8 h-8 text-slate-200 mx-auto mb-2" />
               <p className="text-slate-400 font-bold text-xs">No ledger tracking indexes fit active selection parameters.</p>
@@ -245,7 +270,7 @@ export default function ApplicationsPipeline() {
         {/* RIGHT WORKSPACE: FLOATING INSIGHT CONTEXT WORKSPACE PANEL CONTAINER */}
         <div className="hidden lg:flex w-[350px] xl:w-[400px] bg-white border border-slate-200 rounded-3xl p-6 h-full overflow-y-auto custom-scrollbar flex-col justify-between shadow-sm animate-in slide-in-from-right-4 duration-300 pb-8">
           {activeSelectionContext ? (
-            <div className="space-y-6 flex-1 flex flex-col justify-between h-full">
+            <div className="space-y-6 flex-1 flex flex-col h-full">
               
               <div className="space-y-5">
                 {/* Meta Profile Card header */}
@@ -264,7 +289,7 @@ export default function ApplicationsPipeline() {
                   <div className="space-y-1.5">
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider">Promote Status Stage</label>
                     <select
-                      value={activeSelectionContext.status}
+                      value={(activeSelectionContext as Application).status}
                       onChange={(e) => handleUpdateStage(activeSelectionContext.id, e.target.value)}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer focus:bg-white focus:border-blue-500 transition-colors"
                     >
@@ -286,7 +311,7 @@ export default function ApplicationsPipeline() {
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" /> Reading profile dimensions...
                     </div>
                   ) : aiPrepText ? (
-                    <p className="text-xs font-semibold text-slate-600 leading-relaxed bg-white border border-slate-200/60 p-3 rounded-xl shadow-inner animate-in fade-in">
+                    <p className="text-xs font-semibold text-slate-600 leading-relaxed bg-white border border-slate-200/60 p-3 rounded-xl shadow-inner animate-in fade-in whitespace-pre-wrap">
                       {aiPrepText}
                     </p>
                   ) : (
@@ -296,7 +321,7 @@ export default function ApplicationsPipeline() {
                         focusedType === 'app' ? (activeSelectionContext as Application).role : (activeSelectionContext as Job).title,
                         focusedType === 'app' ? ((activeSelectionContext as Application).nextStep?.title || 'Initial Evaluation') : 'General Discovery Board'
                       )}
-                      className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black rounded-xl shadow-sm transition-all uppercase tracking-wider flex items-center justify-center gap-1"
+                      className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black rounded-xl shadow-sm transition-all uppercase tracking-wider flex items-center justify-center gap-1 active:scale-95"
                     >
                       <Sparkles className="w-3.5 h-3.5 fill-white text-white" /> Request Tactical Prep
                     </button>
@@ -306,22 +331,70 @@ export default function ApplicationsPipeline() {
                 {/* Macro Parameter Specifications List Grid */}
                 <div className="space-y-2 text-xs font-bold text-slate-600 border-t border-slate-100 pt-4">
                   <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1"><BarChart3 className="w-3.5 h-3.5 text-slate-400" /> Operational Context</h4>
-                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg"><span className="text-slate-400">Salary Budget</span><span className="text-slate-800">{activeSelectionContext.salary || 'Competitive'}</span></div>
-                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg"><span className="text-slate-400">Location Base</span><span className="text-slate-800 truncate max-w-[160px]">{activeSelectionContext.location}</span></div>
-                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg"><span className="text-slate-400">Match Grade</span><span className="text-slate-800">{(activeSelectionContext as any).matchScore || 85}% Alignment</span></div>
+                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg transition-colors"><span className="text-slate-400">Salary Budget</span><span className="text-slate-800">{activeSelectionContext.salary || 'Competitive'}</span></div>
+                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg transition-colors"><span className="text-slate-400">Location Base</span><span className="text-slate-800 truncate max-w-[160px]">{activeSelectionContext.location}</span></div>
+                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg transition-colors"><span className="text-slate-400">Match Grade</span><span className="text-slate-800">{(activeSelectionContext as any).matchScore || 85}% Alignment</span></div>
+                  
+                  {/* Attached Documents Context */}
+                  {focusedType === 'app' && (activeSelectionContext as Application).documents?.length > 0 && (
+                     <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg items-center mt-1 transition-colors">
+                       <span className="text-slate-400 flex items-center gap-1.5"><FileText className="w-3.5 h-3.5" /> Payload Docs</span>
+                       <span className="text-blue-600 underline cursor-pointer truncate max-w-[120px]">{(activeSelectionContext as Application).documents[0]}</span>
+                     </div>
+                  )}
                 </div>
-              </div>
-
-              {/* Bottom Context Footer Shield Assurance block */}
-              <div className="bg-slate-50 border border-slate-200/60 p-3.5 rounded-2xl flex gap-2.5 text-[11px] font-semibold text-slate-400 leading-normal shrink-0 mt-6">
-                <ShieldAlert className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
-                <p>Status mutations execute real-time structural audits syncing cleanly with core tracker layers.</p>
+                
+                {/* --- THE ACTIVITY SPOOL (Timeline) --- */}
+                {focusedType === 'app' && (
+                   <div className="mt-4 pt-6 border-t border-slate-100 pb-8">
+                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-6 flex items-center gap-1">
+                       <Clock className="w-3.5 h-3.5 text-slate-400" /> Activity Spool
+                     </h4>
+                     
+                     {/* Timeline Engine */}
+                     {(activeSelectionContext as Application).history?.length > 0 ? (
+                       <div className="relative pl-4 space-y-5 before:absolute before:inset-0 before:ml-[7px] before:h-full before:w-0.5 before:bg-gradient-to-b before:from-slate-200 before:to-transparent">
+                         {(activeSelectionContext as Application).history.map((event, i) => (
+                           <div key={i} className="relative flex items-start gap-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                              
+                              {/* Timeline Icon Node */}
+                              <div className="absolute -left-[20px] w-5 h-5 rounded-full bg-white border-2 border-slate-200 flex items-center justify-center shrink-0 z-10 mt-0.5 shadow-sm">
+                                {event.type === 'interview' ? <Calendar className="w-2.5 h-2.5 text-amber-500" /> :
+                                 event.type === 'email' ? <MessageSquare className="w-2.5 h-2.5 text-indigo-500" /> :
+                                 <CheckCircle2 className="w-2.5 h-2.5 text-blue-500" />}
+                              </div>
+                              
+                              {/* Event Card */}
+                              <div className="bg-white border border-slate-200/80 p-3 rounded-xl flex-1 shadow-sm hover:border-slate-300 transition-colors">
+                                <p className="text-xs font-bold text-slate-700 leading-snug">{event.text}</p>
+                                <p className="text-[10px] font-bold text-slate-400 mt-1">{event.date}</p>
+                              </div>
+                           </div>
+                         ))}
+                       </div>
+                     ) : (
+                       <div className="text-center p-4 bg-slate-50 border border-slate-100 rounded-xl">
+                         <p className="text-xs font-bold text-slate-400">No activity recorded yet.</p>
+                       </div>
+                     )}
+                   </div>
+                )}
+                
               </div>
 
             </div>
           ) : (
             <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 text-xs font-bold py-12">
+              <Inbox className="w-8 h-8 text-slate-200 mb-2" />
               Select an entry record to load information panels.
+            </div>
+          )}
+          
+          {/* Bottom Context Footer Shield Assurance block */}
+          {activeSelectionContext && (
+            <div className="bg-slate-50 border border-slate-200/60 p-3.5 rounded-2xl flex gap-2.5 text-[11px] font-semibold text-slate-400 leading-normal shrink-0 mt-auto">
+              <ShieldAlert className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
+              <p>Status mutations execute real-time structural audits syncing cleanly with core tracker layers.</p>
             </div>
           )}
         </div>
