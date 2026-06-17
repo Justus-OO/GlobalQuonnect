@@ -13,6 +13,7 @@ import (
 	"global-konnect-api/network"
 	"global-konnect-api/profile"
 	"global-konnect-api/tracker"
+	"global-konnect-api/workers"
 	"log"
 	"os"
 	"time"
@@ -28,7 +29,11 @@ func main() {
 	}
 
 	config.ConnectDB()
+	if err := config.InitSysConfig(); err != nil {
+		log.Fatalf("Fatal: Could not initialize system configs: %v", err)
+	}
 	defer config.DB.Close()
+	workers.StartJobEngine()
 
 	if os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
@@ -52,6 +57,7 @@ func main() {
 		c.JSON(200, gin.H{"status": "GlobalKonnect API is healthy"})
 	})
 	r.GET("/api/start-agent", feed.TriggerAgenticPost)
+	r.GET("/ws", messages.RegisterConnection)
 	authRoutes := r.Group("/api/auth")
 	{
 		authRoutes.POST("/register", auth.RegisterLocal)
@@ -78,6 +84,9 @@ func main() {
 		protectedRoutes.POST("/network/follow/:target_id", network.ToggleFollow)
 		protectedRoutes.POST("/billing/upgrade", billing.UpgradeToPremium)
 
+		protectedRoutes.GET("/network/followers", network.GetMyFollowers) // People following me
+		protectedRoutes.GET("/network/discover", network.GetRecommendations)
+
 		// Messaging & AI Engines
 		protectedRoutes.GET("/messages/conversations", messages.GetConversations)
 		protectedRoutes.GET("/messages/:id", messages.GetChatHistory)
@@ -88,6 +97,7 @@ func main() {
 		protectedRoutes.GET("/jobs", jobs.GetJobs)
 		//protectedRoutes.POST("/jobs/:id/apply", jobs.ApplyForJob)
 		protectedRoutes.POST("/jobs/:id/draft-cover-letter", jobs.DraftCoverLetter)
+		protectedRoutes.GET("/profile/generate-cv", jobs.GenerateCV)
 
 		protectedRoutes.GET("/tracker/pipeline", tracker.GetPipeline)
 		protectedRoutes.PUT("/tracker/:id/status", tracker.UpdateStatus)

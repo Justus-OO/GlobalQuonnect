@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import logoSvg from '../assets/logo.svg';
 import { 
   Bell, Search, ChevronDown, Briefcase, BrainCircuit, LayoutDashboard, 
   User, LogOut, Settings, ToggleRight, UserCircle 
@@ -58,12 +59,17 @@ export default function Header() {
 
   return (
     <>
-      <header className="bg-white/80 backdrop-blur-md border-b border-slate-100 h-16 flex items-center justify-between px-6 sticky top-0 z-20 transition-all">
-        {/* Brand Logo */}
-        <div className="font-bold text-xl tracking-tight text-slate-900 flex items-center gap-1.5">
-          <div className="w-6 h-6 bg-blue-600 rounded-lg shadow-blue-200 shadow-lg"></div>
-          GlobalKonnect
-        </div>
+<header className="bg-white/80 backdrop-blur-md border-b border-slate-100 h-16 flex items-center justify-between px-6 sticky top-0 z-20 transition-all">
+  {/* Brand Logo */}
+  <div className="font-bold text-xl tracking-tight text-slate-900 flex items-center gap-2">
+    {/* 2. Replace the placeholder div with your imported SVG */}
+    <img 
+      src={logoSvg} 
+      alt="GlobalKonnect Logo" 
+      className="w-20 h-20 object-contain" 
+    />
+    GlobalQuonnect
+  </div>
 
         {/* Navigation & Actions */}
         <div className="flex items-center space-x-6">
@@ -140,10 +146,10 @@ export default function Header() {
 
                 {/* Menu Items */}
                 <div className="p-2 space-y-1">
-                  <a href="/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors">
+                  <a href="/app/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors">
                     <UserCircle className="w-4 h-4 text-slate-400" /> My Profile
                   </a>
-                  <a href="/settings" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors">
+                  <a href="/app/settings" className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors">
                     <Settings className="w-4 h-4 text-slate-400" /> Account Settings
                   </a>
                   

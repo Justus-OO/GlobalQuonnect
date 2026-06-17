@@ -4,15 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"global-konnect-api/config"
 	"net/http"
+
+	"global-konnect-api/config"
+	"global-konnect-api/mailer" // Import your new mailer package
 
 	"github.com/gin-gonic/gin"
 )
 
-// UpgradeToPremium handles the mock Stripe checkout success
+// UpgradeRequest maps the JSON payload from the React frontend
+type UpgradeRequest struct {
+	PlanID string `json:"planId" binding:"required"`
+}
+
+// UpgradeToPremium handles plan-based Stripe checkout success and email dispatch
 func UpgradeToPremium(c *gin.Context) {
-	// 1. Securely extract the user ID from the Auth Middleware
+	// 1. Securely extract the user ID
 	userID, exists := c.Get("userID")
 	if !exists {
 		c.AbortWithError(http.StatusUnauthorized, errors.New("Unauthorized"))
@@ -20,26 +27,64 @@ func UpgradeToPremium(c *gin.Context) {
 	}
 	userIDStr := fmt.Sprintf("%v", userID)
 
-	// 2. Execute the database update
-	_, err := config.DB.Exec(context.Background(),
-		"UPDATE users SET is_premium = true WHERE id = $1",
-		userIDStr,
-	)
-
-	// 3. Robust Error Handling
-	if err != nil {
-		// Log the EXACT PostgreSQL error and the affected user ID to your terminal
-		fmt.Printf("[BILLING DB ERROR] Failed to upgrade user %s: %v\n", userIDStr, err)
-
-		// Abort with a clean, secure error message for the React frontend
-		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to process premium upgrade. Please try again."))
+	// 2. Bind the requested plan from the frontend
+	var req UpgradeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "A valid planId is required to upgrade."})
 		return
 	}
 
-	// 4. Send success response
+	// Map the frontend planId to a readable database/email name
+	validPlans := map[string]string{
+		"premium_passport": "Premium Passport",
+		"enterprise_hub":   "Enterprise Hub",
+		"pro_networker":    "Pro Networker",
+	}
+
+	planName, valid := validPlans[req.PlanID]
+	if !valid {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid subscription plan selected."})
+		return
+	}
+
+	// 3. Execute the database update AND retrieve user details in ONE query
+	var fullName, userEmail string
+	query := `
+		UPDATE users 
+		SET is_premium = true, subscription_plan = $1 
+		WHERE id = $2 
+		RETURNING full_name, email
+	`
+
+	err := config.DB.QueryRow(context.Background(), query, planName, userIDStr).Scan(&fullName, &userEmail)
+
+	// 4. Robust Error Handling
+	if err != nil {
+		fmt.Printf("[BILLING DB ERROR] Failed to upgrade user %s: %v\n", userIDStr, err)
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to process premium upgrade. Please contact support."))
+		return
+	}
+
+	// 5. Fire off the Welcome Email asynchronously (Non-Blocking)
+	go func() {
+		emailData := map[string]string{
+			"Name":       fullName,
+			"PlanName":   planName,
+			"ReceiptURL": "https://yourfrontend.com/app/premium/receipts", // Can be dynamic later
+		}
+
+		// Uses the database-backed template we created earlier
+		err := mailer.SendTemplateEmail([]string{userEmail}, "premium_upgrade", emailData)
+		if err != nil {
+			fmt.Printf("[BILLING MAILER FAULT] Failed to send upgrade receipt to %s: %v\n", userEmail, err)
+		}
+	}()
+
+	// 6. Send immediate success response to React
 	c.JSON(http.StatusOK, gin.H{
 		"success":   true,
-		"message":   "Welcome to Premium Passport!",
+		"message":   fmt.Sprintf("Welcome to %s!", planName),
 		"isPremium": true,
+		"plan":      planName,
 	})
 }

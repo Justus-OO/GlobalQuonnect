@@ -3,12 +3,14 @@ import {
   X, Sparkles, Copy, CheckCircle2, RefreshCcw, 
   Settings2, Wand2, Check
 } from 'lucide-react';
+import { jobsService } from '../../api/jobs.service'; // Adjust path if necessary
 
 // ============================================================================
 // 1. TYPES & INTERFACES
 // ============================================================================
 
 interface JobData {
+  id: string; // Added ID to fetch from backend
   company: string;
   title: string;
   [key: string]: any;
@@ -40,27 +42,50 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
   // Manage the text state so it feels like a real editor
   const [content, setContent] = useState('');
 
+  // Function to call the backend and run the loading animation
+  const generateLetter = async (currentTone: string) => {
+    if (!job) return;
+    
+    setIsGenerating(true);
+    setLoadingStep(0);
+    setContent('');
+
+    // Start a visual progression through the AI steps (maxes out at the last step)
+    let step = 0;
+    const progressInterval = setInterval(() => {
+      step++;
+      if (step < AI_STEPS.length) {
+        setLoadingStep(step);
+      }
+    }, 800);
+
+    try {
+      // Hit the Go backend -> Gemini API
+      const response = await jobsService.draftCoverLetter(job.id, currentTone);
+      setContent(response.coverLetter);
+    } catch (error) {
+      console.error("Failed to generate cover letter:", error);
+      setContent("An error occurred while communicating with the AI engine. Please verify your connection and try again.");
+    } finally {
+      clearInterval(progressInterval);
+      setLoadingStep(AI_STEPS.length - 1); // Jump to final step visually
+      // Brief pause to let user see it finished
+      setTimeout(() => {
+        setIsGenerating(false);
+      }, 400);
+    }
+  };
+
+  // Trigger generation on initial mount if opened
   useEffect(() => {
-    if (isOpen && job) {
-      setIsGenerating(true);
-      setLoadingStep(0);
-      setIsCopied(false);
-      
-      // Default content to inject after loading
-      const draft = `Dear Hiring Manager at ${job.company},\n\nI am writing to express my strong interest in the ${job.title} position. With over 5 years of experience specializing in React.js and scalable backend architectures using Node.js and NestJS, I am confident in my ability to contribute to your engineering team.\n\nAt my previous role, I successfully architected distributed systems that handled high-frequency transactions, aligning perfectly with the core challenges you face. Furthermore, my deep understanding of database optimization ensures that I can build resilient systems with zero downtime.\n\nI am drawn to your Engineering Driven culture and am fully prepared to relocate, utilizing the Tier 2 Visa sponsorship and relocation package offered.\n\nThank you for considering my application. I look forward to discussing how my technical background and passion for scalable systems can benefit ${job.company}.\n\nSincerely,\nJustus Onyiego`;
-
-      // Simulate a sophisticated multi-step AI reasoning process
-      const intervals = [
-        setTimeout(() => setLoadingStep(1), 800),
-        setTimeout(() => setLoadingStep(2), 1600),
-        setTimeout(() => setLoadingStep(3), 2400),
-        setTimeout(() => {
-          setContent(draft);
-          setIsGenerating(false);
-        }, 3200)
-      ];
-
-      return () => intervals.forEach(clearTimeout);
+    if (isOpen && job && !content) {
+      generateLetter(tone);
+    }
+    
+    // Reset state if modal closes
+    if (!isOpen) {
+      setContent('');
+      setTone('Professional');
     }
   }, [isOpen, job]);
 
@@ -71,20 +96,16 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
   };
 
   const handleRegenerate = () => {
-    setIsGenerating(true);
-    setLoadingStep(0);
-    setTimeout(() => {
-      setIsGenerating(false);
-    }, 2500);
+    generateLetter(tone);
   };
 
   if (!isOpen || !job) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
       {/* Invisible Backdrop */}
       <div 
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" 
+        className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" 
         onClick={onClose}
       ></div>
       
@@ -112,9 +133,10 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
                   onChange={(e) => setTone(e.target.value)}
                   className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
                 >
-                  <option>Professional</option>
-                  <option>Enthusiastic</option>
-                  <option>Direct & Concise</option>
+                  <option value="Professional">Professional</option>
+                  <option value="Enthusiastic & Passionate">Enthusiastic</option>
+                  <option value="Confident & Aggressive">Direct & Confident</option>
+                  <option value="Highly Technical">Highly Technical</option>
                 </select>
               </div>
               <div className="w-px h-6 bg-slate-200 mx-1"></div>
@@ -159,7 +181,7 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
               {/* Distraction-Free "Paper" Editor */}
               <div className="w-full max-w-2xl bg-white shadow-sm border border-slate-200 rounded-2xl p-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-4">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Draft v1.0</span>
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Draft v1.0 • {tone}</span>
                   <button 
                     onClick={handleCopy}
                     className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition-colors bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200"
@@ -172,7 +194,7 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
                 <textarea 
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  className="w-full h-[45vh] bg-transparent outline-none resize-none text-[15px] leading-loose text-slate-700 font-medium custom-scrollbar"
+                  className="w-full h-[55vh] bg-transparent outline-none resize-none text-[15px] leading-loose text-slate-700 font-medium custom-scrollbar"
                   spellCheck="false"
                 />
               </div>
@@ -185,7 +207,7 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
           <div className="p-5 border-t border-slate-100 bg-white shrink-0 flex justify-between items-center">
             <button 
               onClick={handleRegenerate}
-              className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors flex items-center gap-2 shadow-sm"
+              className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors flex items-center gap-2 shadow-sm active:scale-95"
             >
               <RefreshCcw className="w-4 h-4 text-slate-400" /> Regenerate
             </button>
@@ -206,7 +228,6 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
           </div>
         )}
 
-        {/* Animation Keyframes */}
         <style>{`
           @keyframes progress {
             0% { width: 0%; }

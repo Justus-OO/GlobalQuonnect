@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"global-konnect-api/config"
 	"net/http"
+
+	"global-konnect-api/config"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/genai"
@@ -146,18 +147,19 @@ func SendMessage(c *gin.Context) {
 		return
 	}
 
-	var newMessageID, timestamp string
 	var isAIChat bool
+	var seekerID, recruiterID *string // Pointers to handle potential NULLs safely
 
-	// 1. Check if this is an AI conversation
-	err := config.DB.QueryRow(context.Background(), "SELECT is_ai_chat FROM conversations WHERE id = $1", conversationID).Scan(&isAIChat)
+	// 1. Fetch conversation details to determine recipient
+	err := config.DB.QueryRow(context.Background(), "SELECT is_ai_chat, seeker_id, recruiter_id FROM conversations WHERE id = $1", conversationID).Scan(&isAIChat, &seekerID, &recruiterID)
 	if err != nil {
 		fmt.Printf("[MESSAGES DB ERROR] Failed to check chat type: %v\n", err)
-		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to send message"))
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load conversation context"))
 		return
 	}
 
 	// 2. Insert User's Message
+	var newMessageID, timestamp string
 	query := `INSERT INTO messages (conversation_id, sender_id, content) VALUES ($1, $2, $3) RETURNING id, TO_CHAR(created_at, 'Mon DD, HH12:MI AM')`
 	err = config.DB.QueryRow(context.Background(), query, conversationID, userIDStr, input.Text).Scan(&newMessageID, &timestamp)
 	if err != nil {
@@ -166,44 +168,64 @@ func SendMessage(c *gin.Context) {
 		return
 	}
 
-	// 3. If it's an AI chat, trigger the Bot Response securely
+	// 3. Create Message Payload
+	msgPayload := Message{
+		ID:     newMessageID,
+		Sender: "them", // Sent to WS as "them"
+		Text:   input.Text,
+		Time:   timestamp,
+		Status: "delivered",
+	}
+
+	// 4. Identify recipient for WebSocket broadcast
+	var recipientID string
+	if seekerID != nil && *seekerID != userIDStr {
+		recipientID = *seekerID
+	} else if recruiterID != nil && *recruiterID != userIDStr {
+		recipientID = *recruiterID
+	}
+
+	// 5. Broadcast instantly over WebSocket
+	if recipientID != "" {
+		go Hub.SendToUser(recipientID, WSNotification{
+			Type:           "NEW_MESSAGE",
+			ConversationID: conversationID,
+			Message:        msgPayload,
+		})
+	}
+
+	// 6. If it's an AI chat, trigger the Bot Response securely
 	if isAIChat {
 		go triggerAIBotResponse(conversationID, userIDStr, input.Text) // Runs asynchronously
 	}
 
-	c.JSON(http.StatusOK, Message{
-		ID:     newMessageID,
-		Sender: "me",
-		Text:   input.Text,
-		Time:   timestamp,
-		Status: "delivered",
-	})
+	// Return successful dispatch to sender
+	msgPayload.Sender = "me"
+	c.JSON(http.StatusOK, msgPayload)
 }
 
-// 4. Background AI Bot Reply Engine (Upgraded to true LLM capabilities via Google Gen AI SDK)
+// 4. Background AI Bot Reply Engine
 func triggerAIBotResponse(conversationID string, userID string, userMessage string) {
 	ctx := context.Background()
 
-	// 1. Fetch user context profiles to give the AI agent a deep data layer
 	var name, headline, about, skills string
 	err := config.DB.QueryRow(ctx, `
-		SELECT u.full_name, COALESCE(p.headline, ''), COALESCE(p.about, ''), COALESCE(p.skills::text, '[]')
-		FROM users u
-		LEFT JOIN user_profiles p ON u.id = p.user_id
-		WHERE u.id = $1
-	`, userID).Scan(&name, &headline, &about, &skills)
+       SELECT u.full_name, COALESCE(p.headline, ''), COALESCE(p.about, ''), COALESCE(p.skills::text, '[]')
+       FROM users u
+       LEFT JOIN user_profiles p ON u.id = p.user_id
+       WHERE u.id = $1
+    `, userID).Scan(&name, &headline, &about, &skills)
 	if err != nil {
 		fmt.Printf("[AI ENGINE DB ERROR] Failed to fetch context profile for agent: %v\n", err)
 		return
 	}
 
-	// 2. Extract conversational block context for context-aware long conversations
 	rows, err := config.DB.Query(ctx, `
-		SELECT COALESCE(sender_id::text, 'SYSTEM'), content 
-		FROM messages 
-		WHERE conversation_id = $1 
-		ORDER BY created_at ASC LIMIT 12
-	`, conversationID)
+       SELECT COALESCE(sender_id::text, 'SYSTEM'), content 
+       FROM messages 
+       WHERE conversation_id = $1 
+       ORDER BY created_at ASC LIMIT 12
+    `, conversationID)
 
 	var chatContextHistory string
 	if err == nil {
@@ -219,14 +241,15 @@ func triggerAIBotResponse(conversationID string, userID string, userMessage stri
 		}
 	}
 
-	// 3. Initialize the Google Gen AI Client SDK
-	client, err := genai.NewClient(ctx, nil)
+	apiKey := config.Get("GEMINI_API_KEY", "")
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		APIKey: apiKey,
+	})
 	if err != nil {
 		fmt.Printf("[AI SDK ERROR] Failed to spin up client: %v\n", err)
 		return
 	}
 
-	// 4. Dynamic Agent Directives and System Persona
 	systemInstructions := fmt.Sprintf(`You are GlobalKonnect AI, an elite career-sourcing companion and application assistant.
 You are talking to %s, whose role/headline is: "%s".
 User Profile Summary/Bio: "%s".
@@ -245,14 +268,12 @@ Operational Instructions:
 		}},
 	}}
 
-	// 5. Query the production Gemini model
 	result, err := client.Models.GenerateContent(ctx, "gemini-2.5-flash", contents, nil)
 	if err != nil {
 		fmt.Printf("[AI SDK INFERENCE ENGINE FAULT] %v\n", err)
 		return
 	}
 
-	// 6. Extract inference content safely
 	var generatedResponse string
 	if len(result.Candidates) > 0 && len(result.Candidates[0].Content.Parts) > 0 {
 		generatedResponse = result.Candidates[0].Content.Parts[0].Text
@@ -260,13 +281,29 @@ Operational Instructions:
 		generatedResponse = "I experienced a brief cognitive interruption. Could you please rephrase that?"
 	}
 
-	// 7. Write AI message back into the database thread
-	_, err = config.DB.Exec(ctx,
-		"INSERT INTO messages (conversation_id, sender_id, content) VALUES ($1, NULL, $2)",
-		conversationID, generatedResponse)
+	// Insert AI message into DB
+	var newMsgID, timestamp string
+	err = config.DB.QueryRow(ctx,
+		"INSERT INTO messages (conversation_id, sender_id, content) VALUES ($1, NULL, $2) RETURNING id, TO_CHAR(created_at, 'Mon DD, HH12:MI AM')",
+		conversationID, generatedResponse).Scan(&newMsgID, &timestamp)
+
 	if err != nil {
 		fmt.Printf("[AI AGENT DISPATCH FAULT] Could not write message: %v\n", err)
+		return
 	}
+
+	// 🚀 INSTANT WS PUSH: Send AI response directly to user's active session
+	Hub.SendToUser(userID, WSNotification{
+		Type:           "NEW_MESSAGE",
+		ConversationID: conversationID,
+		Message: Message{
+			ID:     newMsgID,
+			Sender: "them", // Appears as 'them' to the user
+			Text:   generatedResponse,
+			Time:   timestamp,
+			Status: "delivered",
+		},
+	})
 }
 
 // 5. Get Dynamic AI Draft Suggestion
@@ -274,21 +311,22 @@ func GetAIDraft(c *gin.Context) {
 	ctx := context.Background()
 	conversationID := c.Param("id")
 
-	// Pull the last message in this specific stream to contextually draft a recommendation response
 	var lastMessage string
 	err := config.DB.QueryRow(ctx, `
-		SELECT content FROM messages 
-		WHERE conversation_id = $1 
-		ORDER BY created_at DESC LIMIT 1
-	`, conversationID).Scan(&lastMessage)
+       SELECT content FROM messages 
+       WHERE conversation_id = $1 
+       ORDER BY created_at DESC LIMIT 1
+    `, conversationID).Scan(&lastMessage)
 
-	// Fallback to static clean block if no previous conversation context data exists
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"draft": "Yes, I would be very interested in exploring this role further. Let's connect!"})
 		return
 	}
 
-	client, err := genai.NewClient(ctx, nil)
+	apiKey := config.Get("GEMINI_API_KEY", "")
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		APIKey: apiKey,
+	})
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"draft": "Perfect, let's schedule a time to meet."})
 		return
@@ -316,7 +354,6 @@ func GetAvailableConnections(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	userIDStr := fmt.Sprintf("%v", userID)
 
-	// SQL: Finds users you follow/connect with where NO conversation record exists between you two yet
 	query := `
        SELECT u.id, u.full_name, COALESCE(up.headline, 'Professional Member'), 'from-blue-500 to-cyan-500' AS avatar_gradient
        FROM users u
@@ -387,7 +424,6 @@ func StartNewConversation(c *gin.Context) {
 		return
 	}
 
-	// Create a default thread between them
 	var newConvoID string
 	insertQuery := `
         INSERT INTO conversations (seeker_id, recruiter_id, is_ai_chat, status, job_title, job_location, job_salary) 

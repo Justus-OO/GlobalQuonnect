@@ -118,3 +118,109 @@ func ToggleFollow(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "Followed successfully", "isFollowing": true})
 	}
 }
+
+// 3. Get Network Recommendations (People you might know/want to follow)
+func GetRecommendations(c *gin.Context) {
+	userID, exists := c.Get("userID")
+	if !exists {
+		c.AbortWithError(http.StatusUnauthorized, errors.New("Unauthorized"))
+		return
+	}
+	userIDStr := fmt.Sprintf("%v", userID)
+
+	// SQL: Fetch users excluding the current user.
+	// Uses a LEFT JOIN to check if the current user is ALREADY following them.
+	query := `
+       SELECT 
+           u.id, 
+           u.full_name, 
+           COALESCE(p.headline, 'Professional'), 
+           COALESCE(p.experience->0->>'company', 'Independent') AS company,
+           CASE WHEN uf.follower_id IS NOT NULL THEN TRUE ELSE FALSE END as is_following
+       FROM users u
+       LEFT JOIN user_profiles p ON u.id = p.user_id
+       LEFT JOIN user_follows uf ON uf.following_id = u.id AND uf.follower_id = $1
+       WHERE u.id != $1
+       ORDER BY RANDOM() -- Randomize suggestions for now
+       LIMIT 10
+    `
+
+	rows, err := config.DB.Query(context.Background(), query, userIDStr)
+	if err != nil {
+		fmt.Printf("[NETWORK DB ERROR] Discovery query failed: %v\n", err)
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to fetch recommendations"))
+		return
+	}
+	defer rows.Close()
+
+	var connections []Connection
+	for rows.Next() {
+		var conn Connection
+		err := rows.Scan(&conn.ID, &conn.Name, &conn.Role, &conn.Company, &conn.IsFollowing)
+		if err == nil {
+			if len(conn.Name) > 0 {
+				conn.AvatarInit = string(conn.Name[0])
+			}
+			conn.Grad = "from-emerald-400 to-teal-500" // Distinct color for recommendations
+			connections = append(connections, conn)
+		}
+	}
+
+	if connections == nil {
+		connections = []Connection{}
+	}
+	c.JSON(http.StatusOK, connections)
+}
+
+// 4. Get My Followers (People following me)
+func GetMyFollowers(c *gin.Context) {
+	userID, exists := c.Get("userID")
+	if !exists {
+		c.AbortWithError(http.StatusUnauthorized, errors.New("Unauthorized"))
+		return
+	}
+	userIDStr := fmt.Sprintf("%v", userID)
+
+	// SQL: Find users who follow ME (following_id = me),
+	// and check if I am following THEM back (LEFT JOIN).
+	query := `
+       SELECT 
+           u.id, 
+           u.full_name, 
+           COALESCE(p.headline, 'Professional'), 
+           COALESCE(p.experience->0->>'company', 'Independent') AS company,
+           CASE WHEN my_follows.follower_id IS NOT NULL THEN TRUE ELSE FALSE END as is_following_back
+       FROM user_follows uf
+       JOIN users u ON u.id = uf.follower_id
+       LEFT JOIN user_profiles p ON u.id = p.user_id
+       -- Check if I follow them back
+       LEFT JOIN user_follows my_follows ON my_follows.following_id = u.id AND my_follows.follower_id = $1
+       WHERE uf.following_id = $1
+    `
+
+	rows, err := config.DB.Query(context.Background(), query, userIDStr)
+	if err != nil {
+		fmt.Printf("[NETWORK DB ERROR] Followers query failed: %v\n", err)
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to fetch followers"))
+		return
+	}
+	defer rows.Close()
+
+	var connections []Connection
+	for rows.Next() {
+		var conn Connection
+		err := rows.Scan(&conn.ID, &conn.Name, &conn.Role, &conn.Company, &conn.IsFollowing)
+		if err == nil {
+			if len(conn.Name) > 0 {
+				conn.AvatarInit = string(conn.Name[0])
+			}
+			conn.Grad = "from-purple-500 to-indigo-500"
+			connections = append(connections, conn)
+		}
+	}
+
+	if connections == nil {
+		connections = []Connection{}
+	}
+	c.JSON(http.StatusOK, connections)
+}

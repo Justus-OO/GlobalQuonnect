@@ -23,4 +23,11 @@ type Job struct {
 	Requirements []string   `json:"requirements"`
 	Benefits     []string   `json:"benefits"`
 	AIAnalysis   AIAnalysis `json:"aiAnalysis"`
+
+	// NEW: Routing, Source, & Deadline attributes mapped to your database
+	Deadline          string `json:"deadline"`
+	IsActive          bool   `json:"isActive"`
+	ApplicationMethod string `json:"applicationMethod"` // 'INTERNAL', 'EMAIL', or 'EXTERNAL'
+	ApplyTarget       string `json:"applyTarget"`       // URL for External, Email address for Email
+	Source            string `json:"source"`            // 'INTERNAL' or 'REMOTIVE'
 }

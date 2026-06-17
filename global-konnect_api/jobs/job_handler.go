@@ -5,20 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"global-konnect-api/config"
 	"net/http"
+
+	"global-konnect-api/config"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/genai"
 )
 
-// 1. Fetch & Filter Jobs
+// 1. Fetch & Filter Jobs (Blazing fast, 100% database-driven)
 func GetJobs(c *gin.Context) {
 	searchQuery := c.Query("search")
 	locationQuery := c.Query("location")
-	filterQuery := c.Query("filter") // Catch React's filter chips
+	filterQuery := c.Query("filter")
 
-	// Build the dynamic WHERE clause
 	whereClause := "WHERE ($1 = '' OR title ILIKE '%' || $1 || '%' OR company ILIKE '%' || $1 || '%') AND ($2 = '' OR location ILIKE '%' || $2 || '%')"
 
 	if filterQuery == "Visa Sponsored" {
@@ -27,15 +27,20 @@ func GetJobs(c *gin.Context) {
 		whereClause += " AND work_model ILIKE '%Remote%'"
 	}
 
-	// SQL matches your slimmed-down struct exactly
+	// Powerful SQL query handling deadlines, routing, and JSON arrays safely
 	query := fmt.Sprintf(`
        SELECT 
-          id, title, company, location, salary, type, work_model, sponsorship, 
+          id::text, title, company, location, salary, type, work_model, sponsorship, 
           logo_gradient, culture, about, requirements, benefits,
-          TO_CHAR(created_at, 'Mon DD') AS posted_at
+          TO_CHAR(created_at, 'Mon DD') AS posted_at,
+          COALESCE(TO_CHAR(deadline, 'Mon DD, YYYY'), 'Open') AS deadline_str,
+          COALESCE(deadline > CURRENT_TIMESTAMP, true) AS is_active,
+          COALESCE(application_method, 'INTERNAL') AS method,
+          COALESCE(apply_target, '') AS target,
+          COALESCE(source, 'INTERNAL') AS source
        FROM jobs
        %s
-       ORDER BY created_at DESC
+       ORDER BY created_at DESC LIMIT 50
     `, whereClause)
 
 	rows, err := config.DB.Query(context.Background(), query, searchQuery, locationQuery)
@@ -51,28 +56,36 @@ func GetJobs(c *gin.Context) {
 		var job Job
 		var cultureBytes, reqBytes, benBytes []byte
 
-		// Scan matches the exact 14 columns selected in the query
 		err := rows.Scan(
 			&job.ID, &job.Title, &job.Company, &job.Location, &job.Salary,
 			&job.Type, &job.WorkModel, &job.Sponsorship, &job.LogoGradient,
 			&cultureBytes, &job.About, &reqBytes, &benBytes, &job.PostedAt,
+			&job.Deadline, &job.IsActive, &job.ApplicationMethod, &job.ApplyTarget, &job.Source,
 		)
 		if err != nil {
 			fmt.Printf("[JOB BOARD ROW ERROR]: %v\n", err)
 			continue
 		}
 
-		// Unmarshal JSONB arrays securely
 		json.Unmarshal(cultureBytes, &job.Culture)
 		json.Unmarshal(reqBytes, &job.Requirements)
 		json.Unmarshal(benBytes, &job.Benefits)
 
-		// Mocking the Match Score & Analysis for now
-		job.MatchScore = 85
-		job.AIAnalysis = AIAnalysis{
-			Strengths: []string{"Strong technical alignment", "Required years of experience"},
-			Gaps:      []string{"Specific domain knowledge"},
-			Summary:   "Solid overall fit. Highlight your adaptable tech stack in the interview.",
+		// Dynamic AI Analysis based on source
+		if job.Source == "REMOTIVE" {
+			job.MatchScore = 85
+			job.AIAnalysis = AIAnalysis{
+				Strengths: []string{"Remote work alignment"},
+				Gaps:      []string{"Verify timezone requirements"},
+				Summary:   "External listing. Perfect for flexible remote workers.",
+			}
+		} else {
+			job.MatchScore = 95
+			job.AIAnalysis = AIAnalysis{
+				Strengths: []string{"Strong technical alignment", "Direct network connection"},
+				Gaps:      []string{"Specific domain knowledge"},
+				Summary:   "Solid overall fit directly from the GlobalKonnect network.",
+			}
 		}
 
 		jobsList = append(jobsList, job)
@@ -84,84 +97,51 @@ func GetJobs(c *gin.Context) {
 	c.JSON(http.StatusOK, jobsList)
 }
 
-// 2. Apply for a Job (Upgraded to capture form data)
-func ApplyForJob(c *gin.Context) {
-	userID, _ := c.Get("userID")
-	userIDStr := fmt.Sprintf("%v", userID)
-	jobID := c.Param("id")
-
-	// Capture the form data sent from React
-	var formData map[string]interface{}
-	if err := c.ShouldBindJSON(&formData); err != nil {
-		c.AbortWithError(http.StatusBadRequest, errors.New("Invalid application data"))
-		return
-	}
-
-	// Convert form data to JSONB for PostgreSQL
-	metadataBytes, _ := json.Marshal(formData)
-
-	_, err := config.DB.Exec(context.Background(),
-		"INSERT INTO job_applications (job_id, user_id, metadata) VALUES ($1, $2, $3)",
-		jobID, userIDStr, metadataBytes)
-
-	if err != nil {
-		fmt.Printf("[JOB BOARD DB ERROR] Application failed: %v\n", err)
-		c.AbortWithError(http.StatusBadRequest, errors.New("You have already applied for this job."))
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Application submitted successfully!"})
-}
-
-// 3. AI Cover Letter Generator (The Magic Engine)
+// 3. AI Cover Letter Generator
 func DraftCoverLetter(c *gin.Context) {
 	ctx := context.Background()
 	userID, _ := c.Get("userID")
 	userIDStr := fmt.Sprintf("%v", userID)
 	jobID := c.Param("id")
 
-	// A. Capture the Tone from React Frontend
 	var input struct {
 		Tone string `json:"tone"`
 	}
 
-	// Default to 'Professional' if the payload is empty or fails
 	tone := "Professional"
 	if err := c.ShouldBindJSON(&input); err == nil && input.Tone != "" {
 		tone = input.Tone
 	}
 
-	// B. Fetch User Profile
 	var name, about, skills string
 	err := config.DB.QueryRow(ctx, `
-		SELECT u.full_name, COALESCE(p.about, 'Dedicated professional'), COALESCE(p.skills::text, '[]')
-		FROM users u LEFT JOIN user_profiles p ON u.id = p.user_id WHERE u.id = $1
-	`, userIDStr).Scan(&name, &about, &skills)
+       SELECT u.full_name, COALESCE(p.about, 'Dedicated professional'), COALESCE(p.skills::text, '[]')
+       FROM users u LEFT JOIN user_profiles p ON u.id = p.user_id WHERE u.id = $1
+    `, userIDStr).Scan(&name, &about, &skills)
 
 	if err != nil {
-		fmt.Printf("[COVER LETTER DB ERROR] User fetch failed: %v\n", err)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load user profile"))
 		return
 	}
 
-	// C. Fetch Job Details
 	var title, company, requirements string
 	err = config.DB.QueryRow(ctx, "SELECT title, company, requirements::text FROM jobs WHERE id = $1", jobID).Scan(&title, &company, &requirements)
 	if err != nil {
-		fmt.Printf("[COVER LETTER DB ERROR] Job fetch failed: %v\n", err)
 		c.AbortWithError(http.StatusNotFound, errors.New("Job not found"))
 		return
 	}
 
-	// D. Spin up Gemini
-	client, err := genai.NewClient(ctx, nil)
+	apiKey := config.Get("GEMINI_API_KEY", "")
+	fmt.Printf("[DEBUG] Loaded API Key: %s (Length: %d)\n", apiKey, len(apiKey))
+	if len(apiKey) < 10 {
+		fmt.Println("[ERROR] API Key is suspiciously short!")
+	}
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
 	if err != nil {
-		fmt.Printf("[AI SDK ERROR] Client creation failed: %v\n", err)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine offline"))
 		return
 	}
 
-	// E. The Humanized, Anti-Robotic Prompt
 	prompt := fmt.Sprintf(`You are an elite career coach ghostwriting a cover letter for %s.
 They are applying for the "%s" position at "%s".
 
@@ -169,26 +149,95 @@ User's Bio: %s
 User's Skills: %s
 Job Requirements: %s
 
-CRITICAL INSTRUCTIONS FOR HUMANIZATION:
+CRITICAL INSTRUCTIONS:
 1. Tone: The letter MUST be strictly written in a %s tone.
-2. Anti-Cliché Rule: Absolutely DO NOT use generic AI openers like "I am writing to express my interest in..." or "I am thrilled to apply for...". Start immediately with a strong, confident hook about their value.
-3. Show, Don't Tell: Weave the user's specific skills naturally into the narrative against the job requirements. Do not just list skills.
-4. Format: Write exactly 3 concise, impactful paragraphs. Make it sound like a real human wrote it quickly and confidently.
-5. Output ONLY the final cover letter text. Do not include subject lines or placeholders like [Your Address] or [Company Address].`,
+2. Anti-Cliché Rule: Start immediately with a strong, confident hook about their value.
+3. Show, Don't Tell: Weave the user's specific skills naturally against the job requirements.
+4. Output ONLY the final cover letter text.`,
 		name, title, company, about, skills, requirements, tone)
 
 	contents := []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}
-
-	// F. Execute Inference
 	result, err := client.Models.GenerateContent(ctx, "gemini-2.5-flash", contents, nil)
 
 	if err != nil || len(result.Candidates) == 0 {
-		fmt.Printf("[AI SDK ERROR] Inference failed: %v\n", err)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to generate cover letter"))
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"coverLetter": result.Candidates[0].Content.Parts[0].Text,
+	})
+}
+
+// 4. Generate AI Resume (CV)
+func GenerateCV(c *gin.Context) {
+	ctx := context.Background()
+	userID, exists := c.Get("userID")
+	if !exists {
+		c.AbortWithError(http.StatusUnauthorized, errors.New("Unauthorized"))
+		return
+	}
+	userIDStr := fmt.Sprintf("%v", userID)
+
+	var name, headline, location, about, skills, experience, education, links string
+	query := `
+       SELECT u.full_name, 
+              COALESCE(p.headline, ''), COALESCE(p.location, ''), COALESCE(p.about, ''), 
+              COALESCE(p.skills::text, '[]'), COALESCE(p.experience::text, '[]'), 
+              COALESCE(p.education::text, '[]'), COALESCE(p.links::text, '{}')
+       FROM users u
+       LEFT JOIN user_profiles p ON u.id = p.user_id
+       WHERE u.id = $1
+    `
+
+	err := config.DB.QueryRow(ctx, query, userIDStr).Scan(
+		&name, &headline, &location, &about,
+		&skills, &experience, &education, &links,
+	)
+
+	if err != nil {
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load user profile for CV generation"))
+		return
+	}
+
+	apiKey := config.Get("GEMINI_API_KEY", "")
+	fmt.Printf("[DEBUG] Loaded API Key: %s (Length: %d)\n", apiKey, len(apiKey))
+	if len(apiKey) < 10 {
+		fmt.Println("[ERROR] API Key is suspiciously short!")
+	}
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
+	if err != nil {
+		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine offline"))
+		return
+	}
+
+	prompt := fmt.Sprintf(`You are an expert executive resume writer. Format this data into a highly readable Markdown CV.
+
+Candidate Name: %s
+Headline: %s
+Location: %s
+About: %s
+Skills: %s
+Experience: %s
+Education: %s
+
+CRITICAL INSTRUCTIONS:
+1. Format using elegant Markdown.
+2. If the Experience or Education arrays are empty '[]', DO NOT mention those sections.
+3. Fix grammar to make it action-oriented.
+4. Output ONLY the Markdown content.`,
+		name, headline, location, about, skills, experience, education)
+
+	contents := []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}
+	result, err := client.Models.GenerateContent(ctx, "gemini-2.5-flash", contents, nil)
+
+	if err != nil || len(result.Candidates) == 0 {
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to generate CV"))
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"cvText":  result.Candidates[0].Content.Parts[0].Text,
 	})
 }

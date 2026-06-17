@@ -1,31 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, UploadCloud, Sparkles, ChevronRight, Send, Check, 
   Briefcase, FileText, Globe, AlertCircle, Save, CheckCircle2,
-  FileCheck2, Loader2, Link, Code, Building, ShieldCheck
+  Loader2, Link, Code, Building, PenTool, ExternalLink
 } from 'lucide-react';
+import { jobsService, type Job, type ApplyResponse } from '../../api/jobs.service';
 
 // ============================================================================
 // 1. TYPES & INTERFACES
 // ============================================================================
 
-interface JobData {
-  company: string;
-  title: string;
-  location?: string;
-  salary?: string;
-  [key: string]: any;
-}
-
 interface ApplyModalProps {
   isOpen: boolean;
   onClose: () => void;
-  job: JobData | null;
+  job: Job | null;
 }
 
 const STEPS = [
   { id: 1, title: 'Resume' },
-  { id: 2, title: 'Experience' },
+  { id: 2, title: 'Cover Letter' },
   { id: 3, title: 'Screening' },
   { id: 4, title: 'Compliance' },
   { id: 5, title: 'Review' },
@@ -40,43 +33,127 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDone, setIsDone] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [applyResult, setApplyResult] = useState<ApplyResponse | null>(null);
 
-  // Simulated Form State
+  // Form & File State
   const [file, setFile] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
+  const [isGeneratingCV, setIsGeneratingCV] = useState(false);
+  const [isGeneratingCL, setIsGeneratingCL] = useState(false);
+  
   const [formData, setFormData] = useState({
-    linkedin: '', github: '', portfolio: '', 
-    salaryExpectation: '', workModel: '', interestReason: '',
-    visa: '', notice: '', eeoGender: '', eeoVeteran: ''
+    cvText: '',
+    coverLetter: '',
+    clTone: 'Professional',
+    linkedin: 'linkedin.com/in/justus-onyiego', 
+    github: 'github.com/justus-dev', 
+    portfolio: '', 
+    salaryExpectation: '', 
+    workModel: '', 
+    interestReason: '',
+    visa: '', 
+    eeoGender: '', 
+    eeoVeteran: ''
   });
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  // The system remembers the last uploaded CV
+  const recentCV = "Justus_CV_Tech_V3.pdf";
+  const aiGeneratedCVName = "GlobalKonnect_AI_Generated_CV.md";
 
   useEffect(() => {
     if (isOpen) {
       setStep(1);
-      setFile(null);
+      // Auto-select the recent CV to save the user a click
+      setFile(recentCV);
       setIsDone(false);
-      setFormData({ 
-        linkedin: '', github: '', portfolio: '', 
+      setApplyResult(null);
+      setFormData(prev => ({ 
+        ...prev,
+        cvText: '', coverLetter: '', clTone: 'Professional',
         salaryExpectation: '', workModel: '', interestReason: '',
-        visa: '', notice: '', eeoGender: '', eeoVeteran: '' 
-      });
+        visa: '', eeoGender: '', eeoVeteran: '' 
+      }));
     }
   }, [isOpen]);
 
   if (!isOpen || !job) return null;
 
-  // --- Handlers ---
-  const handleFileUpload = () => {
+  // --- API Handlers ---
+
+  const handleManualFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const uploadedFile = e.target.files?.[0];
+    if (!uploadedFile) return;
+
     setIsParsing(true);
+    // Simulate standard file upload & parsing delay
     setTimeout(() => {
-      setFile('Justus_Onyiego_CV_2026.pdf');
+      setFile(uploadedFile.name);
       setIsParsing(false);
-      setFormData(prev => ({
-        ...prev,
-        linkedin: 'linkedin.com/in/justus-onyiego',
-        github: 'github.com/justus-dev'
-      }));
     }, 1500);
+  };
+
+  const handleGenerateAICV = async () => {
+    setIsGeneratingCV(true);
+    setFile(null); // Clear selection while generating
+    try {
+      const response = await jobsService.generateCV();
+      if (response.success) {
+        setFile(aiGeneratedCVName);
+        setFormData(prev => ({ ...prev, cvText: response.cvText }));
+      }
+    } catch (error) {
+      console.error("Failed to generate CV", error);
+      alert("Failed to generate AI CV. Please try uploading manually.");
+      setFile(recentCV); // Revert to recent CV on failure
+    } finally {
+      setIsGeneratingCV(false);
+    }
+  };
+
+  const handleGenerateCoverLetter = async () => {
+    if (!job) return;
+    setIsGeneratingCL(true);
+    try {
+      const response = await jobsService.draftCoverLetter(job.id, formData.clTone);
+      setFormData(prev => ({ ...prev, coverLetter: response.coverLetter }));
+    } catch (error) {
+      console.error("Failed to draft cover letter", error);
+      alert("AI Engine offline. Please write your cover letter manually.");
+    } finally {
+      setIsGeneratingCL(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!job) return;
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        ...formData,
+        submittedFileName: file
+      };
+      
+      const response = await jobsService.applyForJob(job.id, payload);
+      setApplyResult(response);
+      setIsDone(true);
+
+      // If it's an external job, open the application portal in a new tab securely
+      if (response.isExternal && response.applyTarget) {
+        window.open(response.applyTarget, '_blank', 'noopener,noreferrer');
+      }
+
+      // Auto-close after a few seconds if internal
+      if (!response.isExternal) {
+        setTimeout(() => onClose(), 3000);
+      }
+    } catch (error: any) {
+      console.error("Application failed", error);
+      alert(error.response?.data?.error || "Failed to submit application.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleSaveDraft = () => {
@@ -84,76 +161,103 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
     setTimeout(() => setIsSaved(false), 2000);
   };
 
-  const handleSubmit = () => {
-    setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setIsDone(true);
-      setTimeout(() => onClose(), 2000);
-    }, 1500);
-  };
-
   // --- Step Content ---
   const renderStepContent = () => {
-    if (isDone) {
+    if (isDone && applyResult) {
       return (
         <div className="flex flex-col items-center justify-center py-16 text-center animate-in zoom-in duration-500">
           <div className="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mb-5 shadow-inner ring-4 ring-emerald-50">
             <Check className="w-10 h-10" strokeWidth={3} />
           </div>
-          <h3 className="text-2xl font-extrabold text-slate-900 tracking-tight">Application Sent!</h3>
-          <p className="text-slate-500 mt-2 max-w-xs text-sm">
-            Your profile is a 98% match. Keep an eye on your inbox for next steps.
+          <h3 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+            {applyResult.isExternal ? 'Redirecting...' : 'Application Sent!'}
+          </h3>
+          <p className="text-slate-500 mt-2 max-w-sm text-sm leading-relaxed">
+            {applyResult.isExternal 
+              ? `We are securely routing you to ${job.company}'s external portal to complete your application.` 
+              : `Your profile is a ${job.matchScore}% match. Keep an eye on your inbox for next steps from ${job.company}.`}
           </p>
+          
+          {applyResult.isExternal && (
+            <button onClick={() => window.open(applyResult.applyTarget, '_blank')} className="mt-6 px-6 py-2.5 bg-blue-600 text-white font-bold rounded-xl shadow-md hover:bg-blue-700 flex items-center gap-2">
+              Open Portal <ExternalLink className="w-4 h-4" />
+            </button>
+          )}
         </div>
       );
     }
 
     switch (step) {
       case 1:
+        const isLocalUploadSelected = file && file !== recentCV && file !== aiGeneratedCVName;
+        
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
             <div>
-              <h3 className="text-lg font-extrabold text-slate-900 mb-1">Upload your Resume</h3>
-              <p className="text-sm font-medium text-slate-500">We'll auto-fill the rest of your application.</p>
+              <h3 className="text-lg font-extrabold text-slate-900 mb-1">Resume Selection</h3>
+              <p className="text-sm font-medium text-slate-500">Choose how you want to present your experience to {job.company}.</p>
             </div>
 
-            {!file ? (
+            <input type="file" className="hidden" ref={fileInputRef} onChange={handleManualFileUpload} accept=".pdf,.doc,.docx" />
+
+            <div className="space-y-3">
+              {/* Option 1: Recent CV */}
               <div 
-                onClick={!isParsing ? handleFileUpload : undefined}
-                className={`border-2 border-dashed rounded-2xl p-8 flex flex-col items-center justify-center transition-all ${isParsing ? 'border-indigo-300 bg-indigo-50 cursor-wait' : 'border-slate-300 bg-slate-50 hover:bg-blue-50 hover:border-blue-400 cursor-pointer group'}`}
+                onClick={() => setFile(recentCV)}
+                className={`p-4 border-2 rounded-2xl flex items-center justify-between cursor-pointer transition-all ${file === recentCV ? 'border-blue-600 bg-blue-50' : 'border-slate-200 hover:border-slate-300 bg-white'}`}
               >
-                {isParsing ? (
-                  <>
-                    <Loader2 className="w-10 h-10 text-indigo-500 animate-spin mb-3" />
-                    <p className="text-sm font-bold text-indigo-900">Parsing document...</p>
-                  </>
-                ) : (
-                  <>
-                    <div className="w-14 h-14 bg-white shadow-sm rounded-full flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                      <UploadCloud className="w-6 h-6 text-blue-600" />
-                    </div>
-                    <p className="text-sm font-bold text-slate-700">Click or drag & drop</p>
-                    <p className="text-xs font-medium text-slate-500 mt-1">PDF, DOCX up to 10MB</p>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex justify-between items-center animate-in zoom-in-95">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-white rounded-lg shadow-sm flex items-center justify-center">
-                    <FileCheck2 className="w-5 h-5 text-emerald-600" />
+                <div className="flex items-center gap-4">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${file === recentCV ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 text-slate-500'}`}>
+                    <FileText className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-emerald-900">{file}</p>
-                    <p className="text-xs font-semibold text-emerald-700/70 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> Parsed successfully
+                    <p className={`text-sm font-bold ${file === recentCV ? 'text-blue-900' : 'text-slate-700'}`}>Use Recent CV</p>
+                    <p className="text-xs font-medium text-slate-500 mt-0.5">{recentCV}</p>
+                  </div>
+                </div>
+                {file === recentCV && <CheckCircle2 className="w-6 h-6 text-blue-600 animate-in zoom-in" />}
+              </div>
+
+              {/* Option 2: Upload New Local File */}
+              <div 
+                onClick={() => !isParsing && fileInputRef.current?.click()}
+                className={`p-4 border-2 rounded-2xl flex items-center justify-between cursor-pointer transition-all ${isParsing ? 'border-slate-200 bg-slate-50 opacity-70' : isLocalUploadSelected ? 'border-blue-600 bg-blue-50' : 'border-slate-200 hover:border-slate-300 bg-white'}`}
+              >
+                <div className="flex items-center gap-4">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isLocalUploadSelected ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 text-slate-500'}`}>
+                    {isParsing ? <Loader2 className="w-5 h-5 animate-spin" /> : <UploadCloud className="w-5 h-5" />}
+                  </div>
+                  <div>
+                    <p className={`text-sm font-bold ${isLocalUploadSelected ? 'text-blue-900' : 'text-slate-700'}`}>
+                      {isParsing ? 'Uploading File...' : 'Upload New File'}
+                    </p>
+                    <p className="text-xs font-medium text-slate-500 mt-0.5">
+                      {isLocalUploadSelected ? file : 'PDF or DOCX (Max 5MB)'}
                     </p>
                   </div>
                 </div>
-                <button onClick={() => setFile(null)} className="text-xs font-bold text-emerald-700 hover:text-emerald-900">Replace</button>
+                {isLocalUploadSelected && !isParsing && <CheckCircle2 className="w-6 h-6 text-blue-600 animate-in zoom-in" />}
               </div>
-            )}
+
+              {/* Option 3: Auto-Generate AI CV */}
+              <div 
+                onClick={() => !isGeneratingCV && handleGenerateAICV()}
+                className={`p-4 border-2 rounded-2xl flex items-center justify-between cursor-pointer transition-all ${isGeneratingCV ? 'border-indigo-200 bg-indigo-50 opacity-70' : file === aiGeneratedCVName ? 'border-indigo-600 bg-indigo-50/80' : 'border-indigo-100 hover:border-indigo-300 bg-gradient-to-r from-indigo-50/30 to-purple-50/30'}`}
+              >
+                <div className="flex items-center gap-4">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${file === aiGeneratedCVName ? 'bg-indigo-600 text-white shadow-md' : 'bg-indigo-100 text-indigo-600'}`}>
+                    {isGeneratingCV ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
+                  </div>
+                  <div>
+                    <p className={`text-sm font-bold ${file === aiGeneratedCVName ? 'text-indigo-900' : 'text-indigo-900'}`}>
+                      {isGeneratingCV ? 'Drafting Custom CV...' : 'Auto-Generate AI CV'}
+                    </p>
+                    <p className="text-xs font-medium text-indigo-700/70 mt-0.5">Built instantly from your profile data</p>
+                  </div>
+                </div>
+                {file === aiGeneratedCVName && !isGeneratingCV && <CheckCircle2 className="w-6 h-6 text-indigo-600 animate-in zoom-in" />}
+              </div>
+            </div>
           </div>
         );
 
@@ -161,22 +265,40 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
             <div>
-              <h3 className="text-lg font-extrabold text-slate-900 mb-1">Professional Links</h3>
-              <p className="text-sm font-medium text-slate-500">Extracted from your resume. Please verify.</p>
+              <h3 className="text-lg font-extrabold text-slate-900 mb-1">Cover Letter</h3>
+              <p className="text-sm font-medium text-slate-500">Stand out. Have our AI ghostwrite a highly-targeted letter for this specific role.</p>
             </div>
+            
             <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5"><Link className="w-3.5 h-3.5 text-blue-600" /> LinkedIn</label>
-                <input type="text" value={formData.linkedin} onChange={(e) => setFormData({...formData, linkedin: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm font-medium text-slate-900" />
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <select 
+                  value={formData.clTone} 
+                  onChange={(e) => setFormData({...formData, clTone: e.target.value})} 
+                  className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm font-medium text-slate-700 flex-1 focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+                >
+                  <option value="Professional">Professional Tone</option>
+                  <option value="Confident & Aggressive">Confident & Aggressive</option>
+                  <option value="Enthusiastic & Passionate">Enthusiastic</option>
+                  <option value="Highly Technical">Highly Technical</option>
+                </select>
+                
+                <button 
+                  onClick={handleGenerateCoverLetter}
+                  disabled={isGeneratingCL}
+                  className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 disabled:opacity-70 shrink-0 shadow-md active:scale-95"
+                >
+                  {isGeneratingCL ? <Loader2 className="w-4 h-4 animate-spin" /> : <PenTool className="w-4 h-4" />}
+                  {isGeneratingCL ? 'Drafting...' : 'Generate with AI'}
+                </button>
               </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5"><Code className="w-3.5 h-3.5 text-slate-900" /> GitHub</label>
-                <input type="text" value={formData.github} onChange={(e) => setFormData({...formData, github: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm font-medium text-slate-900" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5"><Globe className="w-3.5 h-3.5 text-emerald-600" /> Portfolio</label>
-                <input type="text" placeholder="https://" value={formData.portfolio} onChange={(e) => setFormData({...formData, portfolio: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm font-medium text-slate-900" />
-              </div>
+
+              <textarea 
+                rows={8} 
+                placeholder="Your cover letter will appear here..."
+                value={formData.coverLetter} 
+                onChange={(e) => setFormData({...formData, coverLetter: e.target.value})} 
+                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-sm font-medium text-slate-700 resize-none custom-scrollbar leading-relaxed shadow-inner" 
+              />
             </div>
           </div>
         );
@@ -191,13 +313,13 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
             <div className="space-y-5">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">Target Salary Expectations</label>
-                <input type="text" placeholder="e.g. £90,000 / year" value={formData.salaryExpectation} onChange={(e) => setFormData({...formData, salaryExpectation: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm font-medium text-slate-900" />
+                <input type="text" placeholder="e.g. $120,000 / year" value={formData.salaryExpectation} onChange={(e) => setFormData({...formData, salaryExpectation: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm font-medium text-slate-900" />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-2">Preferred Work Model</label>
                 <div className="grid grid-cols-3 gap-2">
                   {['Remote', 'Hybrid', 'On-site'].map((model) => (
-                    <div key={model} onClick={() => setFormData({...formData, workModel: model})} className={`p-2 rounded-lg border-2 cursor-pointer transition-all text-center ${formData.workModel === model ? 'border-blue-600 bg-blue-50 text-blue-900' : 'border-slate-200 hover:border-slate-300 bg-white text-slate-600'}`}>
+                    <div key={model} onClick={() => setFormData({...formData, workModel: model})} className={`p-2 rounded-lg border-2 cursor-pointer transition-all text-center ${formData.workModel === model ? 'border-blue-600 bg-blue-50 text-blue-900 shadow-sm' : 'border-slate-200 hover:border-slate-300 bg-white text-slate-600'}`}>
                       <span className="font-bold text-xs">{model}</span>
                     </div>
                   ))}
@@ -220,11 +342,11 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
             </div>
             <div className="space-y-5">
               <div className="grid grid-cols-2 gap-3">
-                <div onClick={() => setFormData({...formData, visa: 'yes'})} className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${formData.visa === 'yes' ? 'border-blue-600 bg-blue-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                <div onClick={() => setFormData({...formData, visa: 'yes'})} className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${formData.visa === 'yes' ? 'border-blue-600 bg-blue-50 shadow-sm' : 'border-slate-200 hover:border-slate-300'}`}>
                   <span className={`font-bold text-sm block mb-1 ${formData.visa === 'yes' ? 'text-blue-900' : 'text-slate-700'}`}>Need Visa</span>
                   <span className="text-[10px] text-slate-500 leading-tight block">Sponsorship required</span>
                 </div>
-                <div onClick={() => setFormData({...formData, visa: 'no'})} className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${formData.visa === 'no' ? 'border-blue-600 bg-blue-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                <div onClick={() => setFormData({...formData, visa: 'no'})} className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${formData.visa === 'no' ? 'border-blue-600 bg-blue-50 shadow-sm' : 'border-slate-200 hover:border-slate-300'}`}>
                   <span className={`font-bold text-sm block mb-1 ${formData.visa === 'no' ? 'text-blue-900' : 'text-slate-700'}`}>No Visa</span>
                   <span className="text-[10px] text-slate-500 leading-tight block">Legally authorized</span>
                 </div>
@@ -232,13 +354,13 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">Gender (Optional)</label>
-                  <select value={formData.eeoGender} onChange={(e) => setFormData({...formData, eeoGender: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-xs font-medium">
+                  <select value={formData.eeoGender} onChange={(e) => setFormData({...formData, eeoGender: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-xs font-medium focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all">
                     <option value="">Select</option><option>Male</option><option>Female</option><option>Prefer not to say</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">Veteran (Optional)</label>
-                  <select value={formData.eeoVeteran} onChange={(e) => setFormData({...formData, eeoVeteran: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-xs font-medium">
+                  <select value={formData.eeoVeteran} onChange={(e) => setFormData({...formData, eeoVeteran: e.target.value})} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-xs font-medium focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all">
                     <option value="">Select</option><option>Yes</option><option>No</option><option>Prefer not to say</option>
                   </select>
                 </div>
@@ -252,21 +374,21 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
           <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
             <div>
               <h3 className="text-lg font-extrabold text-slate-900 mb-1">Review Application</h3>
-              <p className="text-sm font-medium text-slate-500">Please review your details.</p>
+              <p className="text-sm font-medium text-slate-500">Please review your details before submitting.</p>
             </div>
             <div className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
               <div className="p-3 flex items-center gap-3">
                 <FileText className="w-4 h-4 text-slate-400" />
                 <div>
-                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Resume</p>
-                  <p className="text-sm font-bold text-slate-900">{file || 'Missing'}</p>
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Resume Selection</p>
+                  <p className="text-sm font-bold text-slate-900">{file || 'Not Attached'}</p>
                 </div>
               </div>
               <div className="p-3 flex items-center gap-3 bg-white">
-                <Globe className="w-4 h-4 text-slate-400" />
+                <PenTool className="w-4 h-4 text-slate-400" />
                 <div>
-                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Links</p>
-                  <p className="text-sm font-bold text-slate-900">{formData.linkedin || 'None'} • {formData.github || 'None'}</p>
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Cover Letter</p>
+                  <p className="text-sm font-bold text-slate-900">{formData.coverLetter ? `Attached (${formData.clTone})` : 'Not Attached'}</p>
                 </div>
               </div>
               <div className="p-3 flex items-center gap-3">
@@ -284,6 +406,15 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
                 </div>
               </div>
             </div>
+            
+            {job.applicationMethod === 'EXTERNAL' && (
+              <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 flex gap-2">
+                <ExternalLink className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-xs font-semibold text-amber-800">
+                  Clicking submit will redirect you to {job.company}'s external application portal to finish the process.
+                </p>
+              </div>
+            )}
           </div>
         );
       default:
@@ -292,7 +423,7 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       {/* Backdrop */}
       <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" onClick={onClose}></div>
       
@@ -327,7 +458,7 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
         )}
 
         {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:px-10 md:py-8">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:px-10 md:py-8 bg-white">
           {renderStepContent()}
         </div>
 
@@ -341,13 +472,13 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
             
             <div className="flex gap-3">
               {step > 1 && (
-                <button onClick={() => setStep(step - 1)} className="px-5 py-2 border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-white shadow-sm transition-colors">
+                <button onClick={() => setStep(step - 1)} className="px-5 py-2 border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-white shadow-sm transition-colors active:scale-95">
                   Back
                 </button>
               )}
               
               {step < 5 ? (
-                <button onClick={() => setStep(step + 1)} disabled={step === 1 && !file} className="px-6 py-2 bg-slate-900 text-white text-sm font-bold rounded-xl shadow-md hover:bg-slate-800 disabled:opacity-50 transition-all flex items-center gap-1.5">
+                <button onClick={() => setStep(step + 1)} disabled={step === 1 && !file} className="px-6 py-2 bg-slate-900 text-white text-sm font-bold rounded-xl shadow-md hover:bg-slate-800 disabled:opacity-50 transition-all flex items-center gap-1.5 active:scale-95">
                   Next <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (
