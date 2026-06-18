@@ -12,6 +12,7 @@ import (
 	"global-konnect-api/middleware"
 	"global-konnect-api/network"
 	"global-konnect-api/profile"
+	"global-konnect-api/recruiter"
 	"global-konnect-api/tracker"
 	"global-konnect-api/workers"
 	"log"
@@ -58,11 +59,15 @@ func main() {
 	})
 	r.GET("/api/start-agent", feed.TriggerAgenticPost)
 	r.GET("/ws", messages.RegisterConnection)
+
 	authRoutes := r.Group("/api/auth")
 	{
 		authRoutes.POST("/register", auth.RegisterLocal)
 		authRoutes.POST("/login", auth.LoginLocal)
 		authRoutes.POST("/google", auth.GoogleAuth)
+		authRoutes.POST("/verify-email", auth.VerifyEmail)
+		authRoutes.POST("/request-reset", auth.RequestPasswordReset)
+		authRoutes.POST("/reset-password", auth.ResetPassword)
 	}
 
 	protectedRoutes := r.Group("/api")
@@ -95,7 +100,6 @@ func main() {
 
 		// Job Board & Application Tracker
 		protectedRoutes.GET("/jobs", jobs.GetJobs)
-		//protectedRoutes.POST("/jobs/:id/apply", jobs.ApplyForJob)
 		protectedRoutes.POST("/jobs/:id/draft-cover-letter", jobs.DraftCoverLetter)
 		protectedRoutes.GET("/profile/generate-cv", jobs.GenerateCV)
 
@@ -118,6 +122,39 @@ func main() {
 		protectedRoutes.GET("/messages/connections", messages.GetAvailableConnections)
 		protectedRoutes.POST("/messages/conversations", messages.StartNewConversation)
 		protectedRoutes.POST("/jobs/:id/apply", applications.ApplyForJob)
+	}
+
+	// ==========================================
+	// RECRUITER ROUTES
+	// ==========================================
+	recruiterRoutes := r.Group("/api/recruiter")
+	recruiterRoutes.Use(middleware.RequireAuth, middleware.RequireRole("RECRUITER"))
+	{
+		// 1. Manage Jobs
+		recruiterRoutes.GET("/jobs", recruiter.GetCompanyJobs)
+		recruiterRoutes.POST("/jobs", recruiter.CreateRequisition)
+		recruiterRoutes.PUT("/jobs/:id", recruiter.UpdateJob)
+		recruiterRoutes.POST("/jobs/bulk-status", recruiter.BulkUpdateJobStatus)
+		recruiterRoutes.POST("/jobs/bulk-delete", recruiter.BulkDeleteJobs)
+		recruiterRoutes.POST("/jobs/:id/duplicate", recruiter.DuplicateJob)
+
+		recruiterRoutes.GET("/talent/search", recruiter.SearchTalent)
+		recruiterRoutes.POST("/talent/:id/save", recruiter.ToggleSaveCandidate)
+		recruiterRoutes.POST("/talent/:id/invite", recruiter.InviteCandidate)
+
+		recruiterRoutes.GET("/dashboard", recruiter.GetDashboardSnapshot)
+
+		recruiterRoutes.GET("/billing/overview", recruiter.GetBillingOverview)
+		recruiterRoutes.GET("/billing/invoices", recruiter.GetInvoices)
+		recruiterRoutes.GET("/billing/compliance", recruiter.GetComplianceInfo)
+		recruiterRoutes.PUT("/billing/compliance", recruiter.UpdateComplianceInfo)
+		recruiterRoutes.GET("/billing/methods", recruiter.GetPaymentMethods)
+
+		// 2. ATS & Pipeline
+		recruiterRoutes.GET("/ats/dropdown", recruiter.GetATSJobDropdown)
+		recruiterRoutes.GET("/ats/jobs/:jobId/applicants", recruiter.GetJobApplicants)
+		recruiterRoutes.PUT("/ats/applicants/:id/stage", recruiter.UpdateApplicantStage)
+		recruiterRoutes.GET("/ats/applicants/:id/resume", recruiter.GetApplicantResume)
 	}
 
 	port := os.Getenv("PORT")

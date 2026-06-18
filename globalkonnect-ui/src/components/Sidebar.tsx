@@ -1,6 +1,6 @@
 import React from 'react';
 import clsx from 'clsx';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   MessageSquare, 
@@ -10,10 +10,18 @@ import {
   FileText,
   Bookmark,
   LineChart,
-  Settings
+  Settings,
+  Users,
+  ShieldAlert,
+  CreditCard,
+  LifeBuoy,
+  Sliders,
+  FileBarChart,
+  Activity
 } from 'lucide-react';
 
-const mainNavItems = [
+// --- USER NAVIGATION (/app) ---
+const userNavItems = [
   { name: 'Overview', path: '/app/dashboard', icon: LayoutDashboard },
   { name: 'Job Market', path: '/app/search', icon: Briefcase },
   { name: 'Feed', path: '/app/feed', icon: Bookmark },
@@ -23,9 +31,26 @@ const mainNavItems = [
   { name: 'Analytics', path: '/app/analytics', icon: LineChart },
 ];
 
-const bottomNavItems = [
+const userBottomNavItems = [
   { name: 'Profile', path: '/app/profile', icon: UserCircle },
-  { name: 'Settings', path: '/app/settings', icon: Settings },
+  { name: 'Edit Profile', path: '/app/edit', icon: Settings },
+];
+
+// --- ADMIN NAVIGATION (/su) ---
+const adminNavItems = [
+  { name: 'Dashboard', path: '/su/dashboard', icon: LayoutDashboard }, // Assuming you'll want a default admin dash
+  { name: 'Users', path: '/su/users', icon: Users },
+  { name: 'Jobs', path: '/su/jobs', icon: Briefcase },
+  { name: 'Moderation', path: '/su/content-moderation', icon: ShieldAlert },
+  { name: 'Billing', path: '/su/billing', icon: CreditCard },
+  { name: 'Support', path: '/su/support', icon: LifeBuoy },
+  { name: 'Platform', path: '/su/platform', icon: Sliders },
+  { name: 'Reports', path: '/su/reports', icon: FileBarChart },
+  { name: 'Health Logs', path: '/su/health-logs', icon: Activity },
+];
+
+const adminBottomNavItems = [
+  { name: 'Settings', path: '/su/settings', icon: Settings },
 ];
 
 const SidebarItem = ({ item }: { item: any }) => {
@@ -56,6 +81,14 @@ const SidebarItem = ({ item }: { item: any }) => {
 
 export default function Sidebar() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Check if we are in the admin routes
+  const isAdmin = location.pathname.startsWith('/su');
+
+  // Dynamically assign items based on the route
+  const mainNavItems = isAdmin ? adminNavItems : userNavItems;
+  const bottomNavItems = isAdmin ? adminBottomNavItems : userBottomNavItems;
 
   return (
     <>
@@ -79,14 +112,14 @@ export default function Sidebar() {
       {/* 2. The Sexy Floating Action Button (FAB) */}
       <div className="fixed bottom-8 right-8 z-50 group">
         <button 
-          onClick={() => navigate('/app/search')}
+          onClick={() => navigate(isAdmin ? '/su/jobs' : '/app/search')}
           className="flex items-center justify-center w-14 h-14 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-full shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 hover:scale-110 hover:-translate-y-1 transition-all duration-300 relative focus:outline-none focus:ring-4 focus:ring-blue-500/30"
         >
           <Plus className="w-7 h-7 stroke-[2.5] transition-transform duration-500 group-hover:rotate-90" />
         </button>
         
         <div className="absolute right-16 top-1/2 -translate-y-1/2 px-4 py-2 bg-slate-900 text-white text-sm font-bold rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 translate-x-4 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl flex items-center">
-          New Application
+          {isAdmin ? 'Manage Jobs' : 'New Application'}
           <div className="absolute top-1/2 -right-1.5 -translate-y-1/2 border-y-[5px] border-y-transparent border-l-[6px] border-l-slate-900"></div>
         </div>
       </div>

@@ -16,6 +16,18 @@ import ApplicationsPipeline from './pages/user/saved-jobs/ApplicationsPipeline';
 import UsersManagement from './pages/admin/users-management/UsersManagement';
 import AdminSettings from './pages/admin/settings/AdminSettings';
 import SystemReports from './pages/admin/reports/SystemReports';
+import SystemHealthLogs from './pages/admin/system-health/SystemHealthLogs';
+import PlatformConfiguration from './pages/admin/platform-management/PlatformConfiguration';
+import ContentModeration from './pages/admin/content-moderation/ContentModeration';
+import BillingManagement from './pages/admin/billing-management/BillingManagement';
+import SupportEscalations from './pages/admin/support/SupportEscalations';
+import AdminDashboard from './pages/admin/dashboard/AdminDashboard';
+import Sourcing from './pages/user/sourcing/Sourcing';
+import ManageJobs from './pages/user/manage-jobs/ManageJobs';
+import RecruiterBilling from './pages/user/billing/RecruiterBilling';
+import RecruiterDashboard from './pages/user/dashboard/RecruiterDashboard';
+import ApplicantsATS from './pages/user/applicants/ApplicantsATS';
+
 
 export default function App() {
   return (
@@ -27,7 +39,11 @@ export default function App() {
 
         <Route path="/app" element={<MainLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          
+          <Route path="sourcing" element={<Sourcing />} />
+          <Route path="manage-jobs" element={<ManageJobs />} />
+          <Route path="billing" element={<RecruiterBilling />} />
+          <Route path="recruiter-dashboard" element={<RecruiterDashboard />} />
+          <Route path="applicants" element={<ApplicantsATS />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="profile" element={<Profile />} />
           <Route path="analytics" element={<EnterpriseAnalytics />} />
@@ -36,16 +52,20 @@ export default function App() {
           <Route path="search" element={<Search />} />
           <Route path="chat" element={<Chat />} />
           <Route path="saved" element={<ApplicationsPipeline />} />
-
           <Route path="applications" element={<ApplicationsSearch />} />
         </Route>
       <Route path="/su" element={<MainLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="jobs" element={<JobsManagement />} />
           <Route path="settings" element={<AdminSettings />} />
           <Route path="users" element={<UsersManagement />} />
           <Route path="reports" element={<SystemReports />} />
-    
+          <Route path="health-logs" element={<SystemHealthLogs />} />
+          <Route path="platform" element={<PlatformConfiguration />} />
+          <Route path="content-moderation" element={<ContentModeration />} />
+          <Route path="billing" element={<BillingManagement />} />
+          <Route path="support" element={<SupportEscalations />} />
 
 
           </Route>

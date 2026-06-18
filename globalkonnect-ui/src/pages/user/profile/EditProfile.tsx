@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   ArrowLeft, Wand2, UploadCloud, Plus, Trash2, 
   MapPin, Briefcase, Link2, Save,
-  CheckCircle2, Loader2, Sparkles, User, FileText
+  CheckCircle2, Loader2, Sparkles, User, FileText,X 
 } from 'lucide-react';
 import { profileService, type ProfileData } from '../../../api/profile.service';
 import { useNavigate } from 'react-router-dom';
