@@ -7,6 +7,7 @@ import {
   Layers, Target, Flame, PlayCircle, PauseCircle, Building2, UserPlus, Link as LinkIcon, Download, Bot, ShieldAlert
 } from 'lucide-react';
 import { recruiterJobsService } from '../../../api/recruiter.service';
+import { confirmDialog, notify } from '../../../utils/ui';
 
 // ============================================================================
 // 1. TYPES
@@ -45,25 +46,44 @@ export interface AdminJob {
 // ============================================================================
 
 export default function JobsManagement() {
+  // --- Core States ---
   const [jobs, setJobs] = useState<AdminJob[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   
+  // --- Filter & Selection States ---
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [deptFilter, setDeptFilter] = useState<string>('All');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   
-  // Drawer States
+  // --- Drawer States (Edit/View Job) ---
   const [focusedJob, setFocusedJob] = useState<AdminJob | null>(null);
   const [drawerTab, setDrawerTab] = useState<'pipeline' | 'details' | 'ai'>('pipeline');
   const [isUpdating, setIsUpdating] = useState(false);
+  
+  // --- Tag Management States ---
+  const [isAddingTag, setIsAddingTag] = useState(false);
+  const [newTagInput, setNewTagInput] = useState('');
+
+  // --- Create Modal States ---
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [newJobForm, setNewJobForm] = useState({
+    title: '',
+    department: 'Engineering',
+    location: '',
+    type: 'Full-time',
+    workModel: 'Remote',
+    budget: '',
+    urgency: 'Normal'
+  });
 
   // --- Data Fetching ---
   const fetchJobs = async () => {
     try {
       setIsLoading(true);
       const data = await recruiterJobsService.getCompanyJobs();
-      // Mapping the backend CompanyJob interface to our rich AdminJob UI interface
+      
       const mappedJobs: AdminJob[] = data.map((job: any) => ({
         ...job,
         internalId: job.internalId || `REQ-${job.id.substring(0, 6).toUpperCase()}`,
@@ -76,7 +96,7 @@ export default function JobsManagement() {
         budget: job.salary || 'Not specified',
         tags: job.tags || [],
         funnel: {
-          views: job.metrics?.total ? job.metrics.total * 3 : 0, // Simulated views
+          views: job.metrics?.total ? job.metrics.total * 3 : 0, 
           applied: job.metrics?.total || 0,
           screening: job.metrics?.screening || 0,
           interviewing: job.metrics?.interview || 0,
@@ -131,7 +151,7 @@ export default function JobsManagement() {
     setSelectedIds(newSet);
   };
 
-  // API Actions
+  // --- API Actions ---
   const handleBulkPause = async () => {
     try {
       await recruiterJobsService.bulkUpdateStatus(Array.from(selectedIds), 'Paused');
@@ -143,7 +163,32 @@ export default function JobsManagement() {
   };
 
   const handleBulkDelete = async () => {
-    if (!window.confirm("Are you sure you want to delete the selected jobs?")) return;
+    confirmDialog({
+      title: 'Delete selected jobs',
+      message: `Are you sure you want to delete ${selectedIds.size} selected job(s)? This cannot be undone.`,
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      onConfirm: async () => {
+        try {
+          await recruiterJobsService.bulkDeleteJobs(Array.from(selectedIds));
+          setSelectedIds(new Set());
+          fetchJobs();
+          notify({
+            type: 'success',
+            title: 'Jobs deleted',
+            message: `${selectedIds.size} jobs were deleted successfully.`,
+          });
+        } catch (error) {
+          console.error('Failed to delete jobs:', error);
+          notify({
+            type: 'error',
+            title: 'Delete failed',
+            message: 'Unable to delete selected jobs. Please try again.',
+          });
+        }
+      },
+      onCancel: () => {},
+    });
     try {
       await recruiterJobsService.bulkDeleteJobs(Array.from(selectedIds));
       setSelectedIds(new Set());
@@ -184,6 +229,43 @@ export default function JobsManagement() {
     }
   };
 
+  const handleCreateJob = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsCreating(true);
+    try {
+      // Simulate API payload formatting
+      await recruiterJobsService.createJob({
+        ...newJobForm,
+        status: 'Active',
+        tags: [],
+      });
+      setIsCreateModalOpen(false);
+      setNewJobForm({
+        title: '', department: 'Engineering', location: '', type: 'Full-time', workModel: 'Remote', budget: '', urgency: 'Normal'
+      });
+      fetchJobs();
+    } catch (error) {
+      console.error("Failed to create job:", error);
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  // --- Tag Management ---
+  const handleAddTag = () => {
+    if (!focusedJob || !newTagInput.trim()) return;
+    if (!focusedJob.tags.includes(newTagInput.trim())) {
+      setFocusedJob({ ...focusedJob, tags: [...focusedJob.tags, newTagInput.trim()] });
+    }
+    setNewTagInput('');
+    setIsAddingTag(false);
+  };
+
+  const handleRemoveTag = (idxToRemove: number) => {
+    if (!focusedJob) return;
+    setFocusedJob({ ...focusedJob, tags: focusedJob.tags.filter((_, i) => i !== idxToRemove) });
+  };
+
   // --- Render Helpers ---
   const renderStatusBadge = (status: AdminJob['status']) => {
     const styles = {
@@ -203,7 +285,7 @@ export default function JobsManagement() {
 
   if (isLoading) {
     return (
-      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[#f0fdfa]/30">
+      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[rgba(var(--accent-success-rgb),0.3)]">
         <div className="flex flex-col items-center gap-4 animate-pulse">
           <div className="w-12 h-12 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin"></div>
           <p className="text-sm font-black text-slate-500 tracking-widest uppercase">Loading Requisitions...</p>
@@ -213,7 +295,7 @@ export default function JobsManagement() {
   }
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f0fdfa]/30 font-sans relative">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[rgba(var(--accent-success-rgb),0.3)] font-sans relative">
       
       {/* --- HEADER & SOFT METRICS RIBBON --- */}
       <div className="shrink-0 bg-white border-b border-slate-200 z-10 relative">
@@ -227,7 +309,10 @@ export default function JobsManagement() {
               </h1>
               <p className="text-sm font-bold text-slate-500 mt-2 ml-1">Orchestrate active requisitions and candidate pipelines.</p>
             </div>
-            <button className="px-6 py-3 bg-slate-900 text-white text-sm font-black tracking-wide rounded-2xl shadow-xl shadow-slate-900/20 hover:bg-slate-800 transition-all flex items-center gap-2 hover:-translate-y-0.5 active:translate-y-0">
+            <button 
+              onClick={() => setIsCreateModalOpen(true)}
+              className="px-6 py-3 bg-slate-900 text-white text-sm font-black tracking-wide rounded-2xl shadow-xl shadow-slate-900/20 hover:bg-slate-800 transition-all flex items-center gap-2 hover:-translate-y-0.5 active:translate-y-0"
+            >
               <Plus className="w-5 h-5" /> Publish New Role
             </button>
           </div>
@@ -382,7 +467,7 @@ export default function JobsManagement() {
                   {/* Actions */}
                   <td className="px-6 py-5 text-right">
                     <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button className="p-2.5 bg-white border border-slate-200 text-slate-400 hover:text-blue-600 hover:border-blue-300 rounded-xl shadow-sm transition-all" title="View Details"><Eye className="w-4 h-4" /></button>
+                      <button onClick={(e) => { e.stopPropagation(); setFocusedJob(job); setDrawerTab('details'); }} className="p-2.5 bg-white border border-slate-200 text-slate-400 hover:text-blue-600 hover:border-blue-300 rounded-xl shadow-sm transition-all" title="View Details"><Eye className="w-4 h-4" /></button>
                       <button onClick={(e) => handleDuplicate(job.id, e)} className="p-2.5 bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 hover:border-indigo-300 rounded-xl shadow-sm transition-all" title="Duplicate"><Copy className="w-4 h-4" /></button>
                       <button onClick={(e) => { e.stopPropagation(); setSelectedIds(new Set([job.id])); handleBulkDelete(); }} className="p-2.5 bg-white border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-300 rounded-xl shadow-sm transition-all" title="Delete"><Trash2 className="w-4 h-4" /></button>
                     </div>
@@ -393,6 +478,109 @@ export default function JobsManagement() {
           </table>
         </div>
       </div>
+
+      {/* ============================================================================
+          CREATE NEW ROLE MODAL
+          ============================================================================ */}
+      {isCreateModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+              <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
+                <Plus className="w-5 h-5 text-blue-600" /> Publish New Role
+              </h2>
+              <button onClick={() => setIsCreateModalOpen(false)} className="p-2 text-slate-400 hover:bg-slate-200/50 hover:text-slate-700 rounded-full transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            <form onSubmit={handleCreateJob} className="p-6 space-y-5">
+              <div className="space-y-1.5">
+                <label className="text-xs font-black text-slate-500 uppercase tracking-wider ml-1">Job Title</label>
+                <input 
+                  type="text" required placeholder="e.g. Senior Frontend Engineer"
+                  value={newJobForm.title} onChange={e => setNewJobForm({...newJobForm, title: e.target.value})}
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition-colors"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-5">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-wider ml-1">Department</label>
+                  <input 
+                    type="text" required placeholder="e.g. Engineering"
+                    value={newJobForm.department} onChange={e => setNewJobForm({...newJobForm, department: e.target.value})}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition-colors"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-wider ml-1">Location</label>
+                  <input 
+                    type="text" required placeholder="e.g. Nairobi, Kenya"
+                    value={newJobForm.location} onChange={e => setNewJobForm({...newJobForm, location: e.target.value})}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-5">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-wider ml-1">Job Type</label>
+                  <select 
+                    value={newJobForm.type} onChange={e => setNewJobForm({...newJobForm, type: e.target.value as any})}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    <option value="Full-time">Full-time</option>
+                    <option value="Part-time">Part-time</option>
+                    <option value="Contract">Contract</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-wider ml-1">Work Model</label>
+                  <select 
+                    value={newJobForm.workModel} onChange={e => setNewJobForm({...newJobForm, workModel: e.target.value as any})}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    <option value="Remote">Remote</option>
+                    <option value="Hybrid">Hybrid</option>
+                    <option value="On-site">On-site</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-wider ml-1">Urgency</label>
+                  <select 
+                    value={newJobForm.urgency} onChange={e => setNewJobForm({...newJobForm, urgency: e.target.value as any})}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    <option value="Normal">Normal</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-black text-slate-500 uppercase tracking-wider ml-1">Budget / Salary</label>
+                <div className="relative">
+                  <DollarSign className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                  <input 
+                    type="text" required placeholder="e.g. $120,000 - $150,000"
+                    value={newJobForm.budget} onChange={e => setNewJobForm({...newJobForm, budget: e.target.value})}
+                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 flex justify-end gap-3">
+                <button type="button" onClick={() => setIsCreateModalOpen(false)} className="px-6 py-3 bg-white border border-slate-200 text-slate-600 font-bold rounded-xl hover:bg-slate-50 transition-colors">Cancel</button>
+                <button type="submit" disabled={isCreating} className="px-8 py-3 bg-blue-600 text-white font-black rounded-xl hover:bg-blue-700 shadow-lg shadow-blue-500/30 transition-colors disabled:opacity-50 flex items-center gap-2">
+                  {isCreating ? 'Publishing...' : 'Publish Role'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ============================================================================
           SLIDE-OUT DRAWER (DEEP DIVE / MINI-ATS)
@@ -444,7 +632,7 @@ export default function JobsManagement() {
             </div>
 
             {/* Drawer Content */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-8 bg-[#f8fafc]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-8 bg-[var(--body-bg)]">
               
               {/* TAB: PIPELINE ANALYTICS */}
               {drawerTab === 'pipeline' && (
@@ -555,10 +743,29 @@ export default function JobsManagement() {
                       {focusedJob.tags.map((t, idx) => (
                         <span key={idx} className="px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-bold border border-blue-100 flex items-center gap-1">
                           {t} 
-                          <X className="w-3 h-3 cursor-pointer hover:text-blue-900" onClick={() => setFocusedJob({...focusedJob, tags: focusedJob.tags.filter((_, i) => i !== idx)})} />
+                          <X className="w-3 h-3 cursor-pointer hover:text-blue-900" onClick={() => handleRemoveTag(idx)} />
                         </span>
                       ))}
-                      <button className="px-3 py-1.5 bg-slate-50 text-slate-500 rounded-lg text-xs font-bold border border-slate-200 border-dashed hover:bg-slate-100 flex items-center gap-1"><Plus className="w-3 h-3"/> Add Tag</button>
+                      
+                      {isAddingTag ? (
+                        <div className="flex items-center gap-1 animate-in fade-in">
+                          <input 
+                            autoFocus
+                            type="text"
+                            value={newTagInput}
+                            onChange={(e) => setNewTagInput(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleAddTag()}
+                            placeholder="Type & press Enter"
+                            className="px-3 py-1.5 bg-white border border-blue-300 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500/20"
+                          />
+                          <button onClick={handleAddTag} className="p-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700"><CheckCircle2 className="w-3 h-3" /></button>
+                          <button onClick={() => setIsAddingTag(false)} className="p-1.5 bg-slate-200 text-slate-600 rounded-md hover:bg-slate-300"><X className="w-3 h-3" /></button>
+                        </div>
+                      ) : (
+                        <button onClick={() => setIsAddingTag(true)} className="px-3 py-1.5 bg-slate-50 text-slate-500 rounded-lg text-xs font-bold border border-slate-200 border-dashed hover:bg-slate-100 flex items-center gap-1">
+                          <Plus className="w-3 h-3"/> Add Tag
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

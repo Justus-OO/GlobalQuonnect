@@ -63,7 +63,7 @@ export default function EnterpriseAnalytics() {
   const [hoveredBar, setHoveredBar] = useState<number | null>(null);
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 pb-12 font-sans bg-[#f8fafc]">
+    <div className="w-full space-y-8 animate-in fade-in duration-500 pb-12 font-sans bg-[var(--body-bg)]">
       
       {/* --- 1. PREMIUM HEADER --- */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">

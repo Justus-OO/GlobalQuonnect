@@ -122,7 +122,7 @@ export default function RecruiterBilling() {
 
   if (isLoading || !overview) {
     return (
-      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[#f8fafc]">
+      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[var(--body-bg)]">
         <div className="flex flex-col items-center gap-4 animate-pulse">
           <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
           <p className="text-sm font-black text-slate-500 tracking-widest uppercase">Loading Billing Portal...</p>
@@ -135,7 +135,7 @@ export default function RecruiterBilling() {
   const aiUsagePercent = Math.min((overview.aiUsage.used / Math.max(overview.aiUsage.limit, 1)) * 100, 100);
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f8fafc] font-sans animate-in fade-in duration-500">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans animate-in fade-in duration-500">
       
       {/* --- HEADER & KPIs --- */}
       <div className="shrink-0 bg-white border-b border-slate-200 z-10 relative">
@@ -209,14 +209,14 @@ export default function RecruiterBilling() {
         </div>
 
         {/* RIGHT PANE: WORKSPACE */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[#f8fafc]">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[var(--body-bg)]">
           
           {/* TAB 1: PLAN OVERVIEW */}
           {activeTab === 'overview' && !isUpgrading && (
-            <div className="space-y-6 max-w-5xl animate-in slide-in-from-bottom-4 fade-in duration-300">
+            <div className="space-y-6 w-full animate-in slide-in-from-bottom-4 fade-in duration-300">
               
               {/* Active Subscription Card */}
-              <div className="bg-gradient-to-br from-slate-900 via-[#0f172a] to-indigo-950 rounded-3xl p-8 lg:p-10 shadow-xl shadow-indigo-900/10 text-white relative overflow-hidden group">
+              <div className="bg-gradient-to-br from-slate-900 via-[var(--color-slate-800)] to-indigo-950 rounded-3xl p-8 lg:p-10 shadow-xl shadow-indigo-900/10 text-white relative overflow-hidden group">
                 <ShieldCheck className="absolute -right-10 -top-10 w-64 h-64 text-white/5 pointer-events-none group-hover:scale-110 transition-transform duration-700" />
                 <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-blue-400 via-indigo-500 to-purple-500"></div>
                 
@@ -339,7 +339,7 @@ export default function RecruiterBilling() {
 
           {/* TAB 2: PAYMENT METHODS */}
           {activeTab === 'methods' && (
-            <div className="space-y-6 max-w-4xl animate-in slide-in-from-bottom-4 fade-in duration-300">
+            <div className="space-y-6 w-full animate-in slide-in-from-bottom-4 fade-in duration-300">
               
               <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden transition-all">
                 <div className="p-6 md:p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
@@ -455,7 +455,7 @@ export default function RecruiterBilling() {
 
           {/* TAB 3: BILLING HISTORY */}
           {activeTab === 'history' && (
-            <div className="max-w-5xl animate-in slide-in-from-bottom-4 fade-in duration-300">
+            <div className="w-full animate-in slide-in-from-bottom-4 fade-in duration-300">
               <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
                 <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
                   <h3 className="text-sm font-black text-slate-900 flex items-center gap-2"><History className="w-4 h-4 text-emerald-600" /> Complete Invoice Ledger</h3>
@@ -507,7 +507,7 @@ export default function RecruiterBilling() {
 
           {/* TAB 4: TAX & COMPLIANCE */}
           {activeTab === 'compliance' && compliance && (
-            <div className="max-w-4xl space-y-6 animate-in slide-in-from-bottom-4 fade-in duration-300">
+            <div className="w-full space-y-6 animate-in slide-in-from-bottom-4 fade-in duration-300">
               <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
                 <div className="p-6 md:p-8 border-b border-slate-100 bg-slate-50/50 flex justify-between items-start">
                   <div>

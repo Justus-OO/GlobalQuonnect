@@ -27,11 +27,22 @@ func GetJobs(c *gin.Context) {
 		whereClause += " AND work_model ILIKE '%Remote%'"
 	}
 
-	// Powerful SQL query handling deadlines, routing, and JSON arrays safely
+	// Powerful SQL query handling deadlines, routing, and NULL values safely
 	query := fmt.Sprintf(`
        SELECT 
-          id::text, title, company, location, salary, type, work_model, sponsorship, 
-          logo_gradient, culture, about, requirements, benefits,
+          id::text, 
+          COALESCE(title, 'Untitled Role') AS title, 
+          COALESCE(company, 'Confidential Company') AS company, 
+          COALESCE(location, 'Location N/A') AS location, 
+          COALESCE(salary, 'Competitive') AS salary, 
+          COALESCE(type, 'Full-time') AS type, 
+          COALESCE(work_model, 'Flexible') AS work_model, 
+          COALESCE(sponsorship, false) AS sponsorship, 
+          COALESCE(logo_gradient, 'from-slate-400 to-slate-500') AS logo_gradient, 
+          culture, 
+          COALESCE(about, '') AS about, 
+          requirements, 
+          benefits,
           TO_CHAR(created_at, 'Mon DD') AS posted_at,
           COALESCE(TO_CHAR(deadline, 'Mon DD, YYYY'), 'Open') AS deadline_str,
           COALESCE(deadline > CURRENT_TIMESTAMP, true) AS is_active,

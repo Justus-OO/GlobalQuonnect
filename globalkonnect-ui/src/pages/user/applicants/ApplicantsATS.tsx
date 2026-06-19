@@ -8,6 +8,7 @@ import {
   ArrowRight, GripVertical, Plus
 } from 'lucide-react';
 import { recruiterATSService, type Applicant, type ATSJobOption } from '../../../api/recruiter.service';
+import { notify } from '../../../utils/ui';
 
 // ============================================================================
 // 1. TYPES & CONSTANTS
@@ -118,7 +119,7 @@ export default function ApplicantsATS() {
       setTargetStage('');
     } catch (error) {
       console.error("Failed to update stage:", error);
-      alert("Failed to update candidate stage. Reverting.");
+      notify({ type: 'error', title: 'Update failed', message: 'Failed to update candidate stage. Reverting.' });
       setApplicants(previousState); // Revert on failure
     } finally {
       setIsUpdatingStage(false);
@@ -132,11 +133,11 @@ export default function ApplicantsATS() {
       if (response.url) {
         window.open(response.url, '_blank');
       } else {
-        alert("Resume not found for this candidate.");
+        notify({ type: 'warning', title: 'Not found', message: 'Resume not found for this candidate.' });
       }
     } catch (error) {
       console.error("Failed to load resume:", error);
-      alert("Error retrieving resume. It may not have been attached.");
+      notify({ type: 'error', title: 'Load failed', message: 'Error retrieving resume. It may not have been attached.' });
     } finally {
       setIsDownloading(false);
     }
@@ -170,7 +171,7 @@ export default function ApplicantsATS() {
 
   if (isLoadingJobs) {
     return (
-      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[#f0fdfa]/30">
+      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[rgba(var(--accent-success-rgb),0.3)]">
         <div className="flex flex-col items-center gap-4 animate-pulse">
           <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
           <p className="text-sm font-black text-slate-500 tracking-widest uppercase">Initializing Pipeline...</p>
@@ -180,7 +181,7 @@ export default function ApplicantsATS() {
   }
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f0fdfa]/30 font-sans relative">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[rgba(var(--accent-success-rgb),0.3)] font-sans relative">
       
       {/* --- HEADER & ACTIVE JOB CONTEXT --- */}
       <div className="shrink-0 bg-white border-b border-slate-200 z-10 relative">
@@ -275,7 +276,7 @@ export default function ApplicantsATS() {
         </div>
 
         {/* RIGHT PANE: KANBAN BOARD */}
-        <div className="flex-1 overflow-x-auto overflow-y-hidden p-6 custom-scrollbar bg-[#f8fafc] relative">
+        <div className="flex-1 overflow-x-auto overflow-y-hidden p-6 custom-scrollbar bg-[var(--body-bg)] relative">
           
           {isLoadingApplicants && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/50 backdrop-blur-sm">
@@ -445,7 +446,7 @@ export default function ApplicantsATS() {
             </div>
 
             {/* Drawer Content */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:p-8 bg-[#f8fafc]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:p-8 bg-[var(--body-bg)]">
               
               {/* TAB: AI EVALUATION */}
               {drawerTab === 'ai' && (

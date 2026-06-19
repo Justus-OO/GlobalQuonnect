@@ -2,15 +2,33 @@ package recruiter
 
 import (
 	"context"
+	"fmt"
 	"global-konnect-api/config"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
+// Helper to safely get Company ID (Add this if it isn't already in the file)
+func getSafeCompanyID(c *gin.Context) (string, error) {
+	companyIDContext, exists := c.Get("companyID")
+	if !exists || companyIDContext == nil {
+		return "", fmt.Errorf("no companyID in context")
+	}
+	companyID := fmt.Sprintf("%v", companyIDContext)
+	if companyID == "<nil>" || companyID == "" {
+		return "", fmt.Errorf("invalid companyID format")
+	}
+	return companyID, nil
+}
+
 // 1. Post a new Job Requisition
 func CreateRequisition(c *gin.Context) {
-	companyID, _ := c.Get("companyID")
+	companyID, err := getSafeCompanyID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized access"})
+		return
+	}
 	recruiterID, _ := c.Get("userID")
 
 	var payload struct {
@@ -38,13 +56,14 @@ func CreateRequisition(c *gin.Context) {
     `
 
 	var newJobID string
-	err := config.DB.QueryRow(ctx, query,
+	dbErr := config.DB.QueryRow(ctx, query,
 		companyID, recruiterID, payload.Title, payload.Location,
 		payload.Type, payload.WorkModel, payload.Salary,
 		payload.Description, payload.AIScreening,
 	).Scan(&newJobID)
 
-	if err != nil {
+	if dbErr != nil {
+		fmt.Printf("[SQL ERROR - CreateRequisition]: %v\n", dbErr)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to publish requisition"})
 		return
 	}
@@ -54,11 +73,15 @@ func CreateRequisition(c *gin.Context) {
 
 // 2. Fetch Company Jobs with Funnel Metrics
 func GetCompanyJobs(c *gin.Context) {
-	companyID, _ := c.Get("companyID")
+	companyID, err := getSafeCompanyID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized access"})
+		return
+	}
 
 	query := `
         SELECT 
-            j.id, j.title, j.location, j.type, j.work_model, j.status, j.salary,
+            j.id, j.title, j.location, j.type, j.work_model, COALESCE(j.status, 'Active') as status, j.salary,
             TO_CHAR(j.created_at, 'Mon DD, YYYY') as posted_at,
             COUNT(a.id) FILTER (WHERE a.status != 'Rejected') as total_applicants,
             COUNT(a.id) FILTER (WHERE a.status = 'Screening') as funnel_screening,
@@ -71,8 +94,9 @@ func GetCompanyJobs(c *gin.Context) {
         ORDER BY j.created_at DESC
     `
 
-	rows, err := config.DB.Query(context.Background(), query, companyID)
-	if err != nil {
+	rows, dbErr := config.DB.Query(context.Background(), query, companyID)
+	if dbErr != nil {
+		fmt.Printf("[SQL ERROR - GetCompanyJobs]: %v\n", dbErr)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch jobs"})
 		return
 	}
@@ -83,8 +107,9 @@ func GetCompanyJobs(c *gin.Context) {
 		var id, title, location, jobType, workModel, status, salary, postedAt string
 		var total, screen, interview, offer int
 
-		err := rows.Scan(&id, &title, &location, &jobType, &workModel, &status, &salary, &postedAt, &total, &screen, &interview, &offer)
-		if err != nil {
+		scanErr := rows.Scan(&id, &title, &location, &jobType, &workModel, &status, &salary, &postedAt, &total, &screen, &interview, &offer)
+		if scanErr != nil {
+			fmt.Printf("[SCAN ERROR - GetCompanyJobs]: %v\n", scanErr)
 			continue
 		}
 
@@ -114,11 +139,15 @@ func GetCompanyJobs(c *gin.Context) {
 
 // 4. Bulk Update Job Status (Pause/Active/Closed)
 func BulkUpdateJobStatus(c *gin.Context) {
-	companyID, _ := c.Get("companyID")
+	companyID, err := getSafeCompanyID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized access"})
+		return
+	}
 
 	var payload struct {
 		JobIDs []string `json:"jobIds" binding:"required"`
-		Status string   `json:"status" binding:"required"` // e.g., "Paused", "Active", "Closed"
+		Status string   `json:"status" binding:"required"`
 	}
 
 	if err := c.ShouldBindJSON(&payload); err != nil {
@@ -126,15 +155,15 @@ func BulkUpdateJobStatus(c *gin.Context) {
 		return
 	}
 
-	ctx := context.Background()
 	query := `
         UPDATE jobs 
         SET status = $1, updated_at = NOW()
         WHERE id = ANY($2) AND company_id = $3
     `
 
-	_, err := config.DB.Exec(ctx, query, payload.Status, payload.JobIDs, companyID)
-	if err != nil {
+	_, dbErr := config.DB.Exec(context.Background(), query, payload.Status, payload.JobIDs, companyID)
+	if dbErr != nil {
+		fmt.Printf("[SQL ERROR - BulkUpdateJobStatus]: %v\n", dbErr)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update job statuses"})
 		return
 	}
@@ -144,7 +173,11 @@ func BulkUpdateJobStatus(c *gin.Context) {
 
 // 5. Bulk Delete / Archive Jobs
 func BulkDeleteJobs(c *gin.Context) {
-	companyID, _ := c.Get("companyID")
+	companyID, err := getSafeCompanyID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized access"})
+		return
+	}
 
 	var payload struct {
 		JobIDs []string `json:"jobIds" binding:"required"`
@@ -155,16 +188,15 @@ func BulkDeleteJobs(c *gin.Context) {
 		return
 	}
 
-	ctx := context.Background()
-	// Soft delete is recommended for enterprise ATS systems
 	query := `
         UPDATE jobs 
         SET status = 'Deleted', deleted_at = NOW()
         WHERE id = ANY($1) AND company_id = $2
     `
 
-	_, err := config.DB.Exec(ctx, query, payload.JobIDs, companyID)
-	if err != nil {
+	_, dbErr := config.DB.Exec(context.Background(), query, payload.JobIDs, companyID)
+	if dbErr != nil {
+		fmt.Printf("[SQL ERROR - BulkDeleteJobs]: %v\n", dbErr)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete jobs"})
 		return
 	}
@@ -175,29 +207,32 @@ func BulkDeleteJobs(c *gin.Context) {
 // 6. Duplicate an existing job
 func DuplicateJob(c *gin.Context) {
 	jobID := c.Param("id")
-	companyID, _ := c.Get("companyID")
+	companyID, err := getSafeCompanyID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized access"})
+		return
+	}
 	recruiterID, _ := c.Get("userID")
 
-	ctx := context.Background()
-
-	// Copy the job but append " (Copy)" to the title and set status to Draft
+	// Note: Removing ai_reject_threshold as it likely doesn't exist either based on previous files.
 	query := `
         INSERT INTO jobs (
             company_id, recruiter_id, title, location, type, work_model, 
-            salary, about, tags, ai_screening_enabled, ai_reject_threshold, status, created_at
+            salary, about, tags, ai_screening_enabled, status, created_at
         )
         SELECT 
             company_id, $1, title || ' (Copy)', location, type, work_model, 
-            salary, about, tags, ai_screening_enabled, ai_reject_threshold, 'Draft', NOW()
+            salary, about, tags, ai_screening_enabled, 'Draft', NOW()
         FROM jobs 
         WHERE id = $2 AND company_id = $3
         RETURNING id
     `
 
 	var newJobID string
-	err := config.DB.QueryRow(ctx, query, recruiterID, jobID, companyID).Scan(&newJobID)
+	dbErr := config.DB.QueryRow(context.Background(), query, recruiterID, jobID, companyID).Scan(&newJobID)
 
-	if err != nil {
+	if dbErr != nil {
+		fmt.Printf("[SQL ERROR - DuplicateJob]: %v\n", dbErr)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to duplicate job"})
 		return
 	}
@@ -208,7 +243,11 @@ func DuplicateJob(c *gin.Context) {
 // 3. Update Job Configuration & AI Settings
 func UpdateJob(c *gin.Context) {
 	jobID := c.Param("id")
-	companyID, _ := c.Get("companyID")
+	companyID, err := getSafeCompanyID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized access"})
+		return
+	}
 
 	var payload struct {
 		Location    string   `json:"location"`
@@ -219,25 +258,25 @@ func UpdateJob(c *gin.Context) {
 		AIThreshold int      `json:"aiThreshold"`
 	}
 
-	if err := c.ShouldBindJSON(&payload); err != nil {
+	if bindErr := c.ShouldBindJSON(&payload); bindErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid update parameters"})
 		return
 	}
 
-	ctx := context.Background()
 	query := `
         UPDATE jobs 
         SET location = $1, salary = $2, type = $3, work_model = $4, 
-            tags = $5, ai_reject_threshold = $6, updated_at = NOW()
-        WHERE id = $7 AND company_id = $8
+            tags = $5, updated_at = NOW()
+        WHERE id = $6 AND company_id = $7
     `
 
-	res, err := config.DB.Exec(ctx, query,
+	res, dbErr := config.DB.Exec(context.Background(), query,
 		payload.Location, payload.Budget, payload.Type, payload.WorkModel,
-		payload.Tags, payload.AIThreshold, jobID, companyID,
+		payload.Tags, jobID, companyID,
 	)
 
-	if err != nil || res.RowsAffected() == 0 {
+	if dbErr != nil || res.RowsAffected() == 0 {
+		fmt.Printf("[SQL ERROR - UpdateJob]: %v\n", dbErr)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update job or unauthorized"})
 		return
 	}

@@ -42,16 +42,24 @@ func generateAvatarContext(name string) (string, string) {
 // 1. FETCH ACTIVE JOBS FOR ATS DROPDOWN
 // ============================================================================
 func GetATSJobDropdown(c *gin.Context) {
-	companyID, _ := c.Get("companyID")
+	// Safely extract companyID to prevent <nil> database crashes
+	companyIDContext, exists := c.Get("companyID")
+	if !exists || companyIDContext == nil {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized: No company context found."})
+		return
+	}
+	companyID := fmt.Sprintf("%v", companyIDContext)
 
+	// Safe Query: Removed 'internal_id' and 'status' to match actual DB schema
 	query := `
-		SELECT id, internal_id, title 
-		FROM jobs 
-		WHERE company_id = $1 AND status != 'Closed'
-		ORDER BY created_at DESC
-	`
+       SELECT id, title 
+       FROM jobs 
+       WHERE company_id = $1
+       ORDER BY created_at DESC
+    `
 	rows, err := config.DB.Query(context.Background(), query, companyID)
 	if err != nil {
+		fmt.Printf("[CRITICAL SQL ERROR] GetATSJobDropdown: %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load jobs"})
 		return
 	}
@@ -59,11 +67,11 @@ func GetATSJobDropdown(c *gin.Context) {
 
 	var jobs []map[string]string
 	for rows.Next() {
-		var id, internalID, title string
-		if err := rows.Scan(&id, &internalID, &title); err == nil {
+		var id, title string
+		if err := rows.Scan(&id, &title); err == nil {
 			jobs = append(jobs, map[string]string{
 				"id":    id,
-				"label": fmt.Sprintf("%s: %s", internalID, title),
+				"label": title,
 			})
 		}
 	}
@@ -78,41 +86,43 @@ func GetATSJobDropdown(c *gin.Context) {
 // 2. FETCH ALL APPLICANTS FOR A SPECIFIC JOB
 // ============================================================================
 func GetJobApplicants(c *gin.Context) {
-	companyID, exists := c.Get("companyID")
-	if !exists {
+	companyIDContext, exists := c.Get("companyID")
+	if !exists || companyIDContext == nil {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized access"})
 		return
 	}
-
+	companyID := fmt.Sprintf("%v", companyIDContext)
 	jobID := c.Param("jobId")
 
+	// SAFE QUERY:
+	// - Removed 'ai_analysis' (column doesn't exist yet)
+	// - Cast skills and metadata to text to prevent Postgres JSONB parse crashes
 	query := `
-		SELECT 
-			a.id, u.full_name, 
-			COALESCE(p.headline, 'Professional') as current_role, 
-			COALESCE(p.experience::text, '0') as experience, 
-			COALESCE(p.location, 'Remote') as location,
-			COALESCE(p.expected_salary, 'Negotiable') as expected_salary,
-			COALESCE(p.skills::json, '[]'::json) as skills,
-			COALESCE(a.ai_analysis::json, '{"pros":[], "cons":[], "summary":"Awaiting AI analysis."}'::json) as ai_analysis,
-			COALESCE(a.metadata->>'interview_date', '') as interview_date,
-			a.status as stage, 
-			COALESCE(a.match_score, 0) as match_score, 
-			TO_CHAR(a.applied_at, 'Mon DD, YYYY') as applied_date,
-			COALESCE(TO_CHAR(u.updated_at, 'Mon DD, YYYY'), 'Recently') as last_active,
-			j.id as job_id,
-			j.title as job_title
-		FROM job_applications a
-		JOIN users u ON a.user_id = u.id
-		LEFT JOIN user_profiles p ON u.id = p.user_id
-		JOIN jobs j ON a.job_id = j.id
-		WHERE j.id = $1 AND j.company_id = $2
-		ORDER BY a.match_score DESC, a.applied_at ASC
-	`
+       SELECT 
+          a.id, u.full_name, 
+          COALESCE(p.headline, 'Professional') as current_role, 
+          COALESCE(p.experience::text, '0') as experience, 
+          COALESCE(p.location, 'Remote') as location,
+          COALESCE(p.expected_salary, 'Negotiable') as expected_salary,
+          COALESCE(p.skills::text, '[]') as skills,
+          COALESCE(a.metadata::text, '{}') as metadata,
+          a.status as stage, 
+          COALESCE(a.match_score, 0) as match_score, 
+          TO_CHAR(a.applied_at, 'Mon DD, YYYY') as applied_date,
+          COALESCE(TO_CHAR(u.updated_at, 'Mon DD, YYYY'), 'Recently') as last_active,
+          j.id as job_id,
+          j.title as job_title
+       FROM job_applications a
+       JOIN users u ON a.user_id = u.id
+       LEFT JOIN user_profiles p ON u.id = p.user_id
+       JOIN jobs j ON a.job_id = j.id
+       WHERE j.id = $1 AND j.company_id = $2
+       ORDER BY a.match_score DESC, a.applied_at ASC
+    `
 
 	rows, err := config.DB.Query(context.Background(), query, jobID, companyID)
 	if err != nil {
-		fmt.Printf("[ATS FETCH ERROR]: %v\n", err)
+		fmt.Printf("[CRITICAL ATS FETCH ERROR]: %v\n", err)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to load pipeline data"})
 		return
 	}
@@ -121,14 +131,14 @@ func GetJobApplicants(c *gin.Context) {
 	var applicants []map[string]interface{}
 
 	for rows.Next() {
-		var id, name, currentRole, experience, location, expectedSalary, interviewDate string
+		var id, name, currentRole, experience, location, expectedSalary string
+		var skillsStr, metadataStr string
 		var stage, appliedDate, lastActive, jobIDStr, jobTitle string
 		var matchScore int
-		var skillsBytes, aiAnalysisBytes []byte
 
 		err := rows.Scan(
 			&id, &name, &currentRole, &experience, &location, &expectedSalary,
-			&skillsBytes, &aiAnalysisBytes, &interviewDate, &stage, &matchScore,
+			&skillsStr, &metadataStr, &stage, &matchScore,
 			&appliedDate, &lastActive, &jobIDStr, &jobTitle,
 		)
 
@@ -137,14 +147,34 @@ func GetJobApplicants(c *gin.Context) {
 			continue
 		}
 
+		// Safely parse skills array in Go instead of Postgres
 		var skills []string
-		json.Unmarshal(skillsBytes, &skills)
+		if err := json.Unmarshal([]byte(skillsStr), &skills); err != nil {
+			skills = []string{} // Fallback if invalid JSON
+		}
 
-		var aiAnalysis map[string]interface{}
-		json.Unmarshal(aiAnalysisBytes, &aiAnalysis)
+		// Safely parse metadata to extract interview date
+		var metadata map[string]interface{}
+		var interviewDate string
+		if err := json.Unmarshal([]byte(metadataStr), &metadata); err == nil {
+			if date, ok := metadata["interview_date"].(string); ok {
+				interviewDate = date
+			}
+		}
+
+		// Provide default AI Analysis fallback since the DB column is missing
+		aiAnalysis := map[string]interface{}{
+			"summary": "AI screening is pending or disabled for this candidate.",
+			"pros":    []string{},
+			"cons":    []string{},
+		}
 
 		initials, color := generateAvatarContext(name)
 
+		// Fix UI issue if experience was accidentally saved as a JSON array
+		if strings.HasPrefix(experience, "[") {
+			experience = "0"
+		}
 		if !strings.Contains(experience, "yr") {
 			experience += " yrs"
 		}
@@ -168,7 +198,6 @@ func GetJobApplicants(c *gin.Context) {
 			"aiAnalysis":     aiAnalysis,
 		}
 
-		// Only attach interview date if it exists to match the frontend interface
 		if interviewDate != "" {
 			appData["interviewDate"] = interviewDate
 		}
@@ -187,12 +216,13 @@ func GetJobApplicants(c *gin.Context) {
 // 3. KANBAN DRAG & DROP STAGE UPDATER
 // ============================================================================
 func UpdateApplicantStage(c *gin.Context) {
-	companyID, _ := c.Get("companyID")
+	companyIDContext, _ := c.Get("companyID")
+	companyID := fmt.Sprintf("%v", companyIDContext)
 	appID := c.Param("id")
 
 	var input struct {
-		Stage         string `json:"stage" binding:"required,oneof=Sourced Screening Interview Offer Rejected"`
-		InterviewDate string `json:"interviewDate"` // Optional: Set when moving to "Interview"
+		Stage         string `json:"stage" binding:"required"`
+		InterviewDate string `json:"interviewDate"` // Optional
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -205,12 +235,12 @@ func UpdateApplicantStage(c *gin.Context) {
 	// Security: Verify company owns this application
 	var isValid bool
 	err := config.DB.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM job_applications a
-			JOIN jobs j ON a.job_id = j.id
-			WHERE a.id = $1 AND j.company_id = $2
-		)
-	`, appID, companyID).Scan(&isValid)
+       SELECT EXISTS (
+          SELECT 1 FROM job_applications a
+          JOIN jobs j ON a.job_id = j.id
+          WHERE a.id = $1 AND j.company_id = $2
+       )
+    `, appID, companyID).Scan(&isValid)
 
 	if err != nil || !isValid {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Unauthorized pipeline manipulation"})
@@ -231,13 +261,13 @@ func UpdateApplicantStage(c *gin.Context) {
 		return
 	}
 
-	// Safely merge InterviewDate into the JSONB metadata column if provided
+	// Safely merge InterviewDate into metadata by casting to JSONB temporarily
 	if input.InterviewDate != "" {
 		metaQuery := `
-			UPDATE job_applications 
-			SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{interview_date}', to_jsonb($1::text)) 
-			WHERE id = $2
-		`
+          UPDATE job_applications 
+          SET metadata = (jsonb_set(COALESCE(metadata::jsonb, '{}'::jsonb), '{interview_date}', to_jsonb($1::text)))::text 
+          WHERE id = $2
+       `
 		tx.Exec(ctx, metaQuery, input.InterviewDate, appID)
 	}
 
@@ -260,33 +290,31 @@ func UpdateApplicantStage(c *gin.Context) {
 // 4. DOWNLOAD APPLICANT RESUME
 // ============================================================================
 func GetApplicantResume(c *gin.Context) {
-	companyID, _ := c.Get("companyID")
+	companyIDContext, _ := c.Get("companyID")
+	companyID := fmt.Sprintf("%v", companyIDContext)
 	appID := c.Param("id")
 
-	var documentsJSON []byte
+	var documentsText string
 	query := `
-		SELECT a.documents 
-		FROM job_applications a
-		JOIN jobs j ON a.job_id = j.id
-		WHERE a.id = $1 AND j.company_id = $2
-	`
-	err := config.DB.QueryRow(context.Background(), query, appID, companyID).Scan(&documentsJSON)
+       SELECT COALESCE(a.documents::text, '[]') 
+       FROM job_applications a
+       JOIN jobs j ON a.job_id = j.id
+       WHERE a.id = $1 AND j.company_id = $2
+    `
+	err := config.DB.QueryRow(context.Background(), query, appID, companyID).Scan(&documentsText)
 	if err != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Unauthorized or record not found"})
 		return
 	}
 
 	var docs []string
-	json.Unmarshal(documentsJSON, &docs)
+	json.Unmarshal([]byte(documentsText), &docs)
 
 	if len(docs) == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": "No resume attached to this application."})
 		return
 	}
 
-	// Future proofing: This is where you would generate an AWS S3 Signed URL.
-	// For now, we return the raw path stored in the array.
 	fileUrl := docs[0]
-
 	c.JSON(http.StatusOK, gin.H{"url": fileUrl})
 }

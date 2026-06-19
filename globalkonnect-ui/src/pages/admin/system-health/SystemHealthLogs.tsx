@@ -104,7 +104,7 @@ export default function SystemHealthLogs() {
   };
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f8fafc] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans">
       
       {/* --- HEADER & KPIs --- */}
       <div className="shrink-0 p-6 lg:px-8 border-b border-slate-200 bg-white z-10">
@@ -171,7 +171,7 @@ export default function SystemHealthLogs() {
       </div>
 
       {/* --- SCROLLABLE CONTENT AREA --- */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[#f8fafc]">
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[var(--body-bg)]">
         
         {/* TAB 1: ADMIN AUDIT TRAIL */}
         {activeTab === 'audit' && (
@@ -271,7 +271,7 @@ export default function SystemHealthLogs() {
 
         {/* TAB 3: RAW SYSTEM LOGS (TERMINAL UI) */}
         {activeTab === 'logs' && (
-          <div className="bg-[#0f172a] rounded-3xl shadow-2xl overflow-hidden border border-slate-800 flex flex-col h-full min-h-[600px]">
+          <div className="bg-[var(--color-slate-800)] rounded-3xl shadow-2xl overflow-hidden border border-slate-800 flex flex-col h-full min-h-[600px]">
             
             {/* Terminal Header */}
             <div className="bg-slate-900 p-4 border-b border-slate-800 flex flex-wrap justify-between items-center gap-4 shrink-0">
@@ -290,12 +290,12 @@ export default function SystemHealthLogs() {
                   <input 
                     type="text" placeholder="Grep logs..."
                     value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-48 pl-8 pr-3 py-1.5 bg-[#1e293b] border border-slate-700 rounded-md text-xs font-mono text-slate-300 outline-none focus:border-blue-500 transition-colors placeholder-slate-600"
+                    className="w-48 pl-8 pr-3 py-1.5 bg-[var(--color-slate-200)] border border-slate-700 rounded-md text-xs font-mono text-slate-300 outline-none focus:border-blue-500 transition-colors placeholder-slate-600"
                   />
                 </div>
                 <select 
                   value={logLevelFilter} onChange={(e) => setLogLevelFilter(e.target.value)}
-                  className="bg-[#1e293b] border border-slate-700 text-xs font-mono font-bold text-slate-300 px-2 py-1.5 rounded-md outline-none cursor-pointer"
+                  className="bg-[var(--color-slate-200)] border border-slate-700 text-xs font-mono font-bold text-slate-300 px-2 py-1.5 rounded-md outline-none cursor-pointer"
                 >
                   <option value="ALL">LEVEL: ALL</option>
                   <option value="INFO">INFO</option>
@@ -356,7 +356,7 @@ export default function SystemHealthLogs() {
               <button onClick={() => setFocusedAudit(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[#f8fafc] space-y-6">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[var(--body-bg)] space-y-6">
               
               {/* Context Summary */}
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm grid grid-cols-2 gap-4">
@@ -380,7 +380,7 @@ export default function SystemHealthLogs() {
               {/* Raw JSON Viewer */}
               <div>
                 <h3 className="text-xs font-black text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5"><Terminal className="w-3.5 h-3.5" /> Immutable JSON Payload</h3>
-                <div className="bg-[#0f172a] rounded-xl border border-slate-800 p-4 overflow-x-auto custom-scrollbar">
+                <div className="bg-[var(--color-slate-800)] rounded-xl border border-slate-800 p-4 overflow-x-auto custom-scrollbar">
                   <pre className="text-xs font-mono text-emerald-400">
                     <code>{focusedAudit.payload}</code>
                   </pre>

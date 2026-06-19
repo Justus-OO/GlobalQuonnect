@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { feedService,  type Post, type SidebarData } from '../../../api/feed.service';
 import { authService, type User } from '../../../api/auth.service';
+import { notify } from '../../../utils/ui';
 
 export default function ProfessionalFeed() {
   // --- Data State ---
@@ -168,7 +169,11 @@ const handleVotePoll = async (postId: string, optionIdx: number) => {
       console.error("Failed to submit poll vote to database:", error);
       // Roll back to the previous state if the database rejects the request (e.g., duplicate vote)
       setPosts(previousPosts);
-      alert("Could not save your vote. You may have already voted on this poll.");
+      notify({
+        type: 'error',
+        title: 'Vote failed',
+        message: 'Your vote was not saved. You may have already voted.',
+      });
     }
   };
 
@@ -230,7 +235,11 @@ const handleVotePoll = async (postId: string, optionIdx: number) => {
 
   const handleAiDraft = async () => {
     if (!postInput.trim()) {
-      alert("Please enter a short topic in the text box first (e.g., 'React performance').");
+      notify({
+        type: 'warning',
+        title: 'Enter a prompt',
+        message: 'Please enter a short topic in the text box before drafting.',
+      });
       return;
     }
     
@@ -240,15 +249,19 @@ const handleVotePoll = async (postId: string, optionIdx: number) => {
       setPostInput(response.draft);
     } catch (error) {
       console.error("Failed to draft post:", error);
-      alert("AI drafting failed. Please try again.");
+      notify({
+        type: 'error',
+        title: 'Draft failed',
+        message: 'AI drafting failed. Please try again.',
+      });
     } finally {
       setIsDrafting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] font-sans pb-12">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 grid grid-cols-1 md:grid-cols-12 gap-6 animate-in fade-in duration-500">
+    <div className="min-h-screen bg-[var(--body-bg)] font-sans pb-12">
+      <div className="w-full px-4 sm:px-6 lg:px-8 pt-8 grid grid-cols-1 md:grid-cols-12 gap-6 animate-in fade-in duration-500">
         
         {/* LEFT COLUMN: SHORTCUTS */}
         <div className="hidden md:block md:col-span-4 lg:col-span-3 space-y-6">
@@ -281,7 +294,7 @@ const handleVotePoll = async (postId: string, optionIdx: number) => {
                   placeholder="Share your technical insights or job updates..."
                   value={postInput}
                   onChange={(e) => setPostInput(e.target.value)}
-                  className="w-full bg-[#f8fafc] border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-[15px] font-medium placeholder-slate-400 resize-none custom-scrollbar"
+                  className="w-full bg-[var(--body-bg)] border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-[15px] font-medium placeholder-slate-400 resize-none custom-scrollbar"
                 />
               </div>
             </div>
@@ -387,7 +400,7 @@ const handleVotePoll = async (postId: string, optionIdx: number) => {
 
               {/* Rich Media: Job Card */}
               {post.type === 'job' && post.jobCard && (
-                <div className="mx-5 mb-4 p-4 border border-slate-200 rounded-2xl bg-[#f8fafc] hover:bg-white hover:shadow-md transition-all cursor-pointer group">
+                <div className="mx-5 mb-4 p-4 border border-slate-200 rounded-2xl bg-[var(--body-bg)] hover:bg-white hover:shadow-md transition-all cursor-pointer group">
                   <div className="flex justify-between items-start mb-2">
                     <h4 className="font-extrabold text-lg text-slate-900 group-hover:text-blue-600 transition-colors">{post.jobCard.title}</h4>
                     <span className="bg-emerald-100 text-emerald-700 text-[10px] font-extrabold px-2 py-1 rounded-md flex items-center gap-1 whitespace-nowrap">

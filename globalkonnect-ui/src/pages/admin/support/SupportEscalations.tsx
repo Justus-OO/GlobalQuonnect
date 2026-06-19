@@ -5,6 +5,7 @@ import {
   Building2, Lock, AlertOctagon, Terminal, ArrowRight, X,
   FileText, Zap, ChevronDown, UserCheck, Shield
 } from 'lucide-react';
+import { notify } from '../../../utils/ui';
 
 // ============================================================================
 // 1. TYPES & MOCK DATA
@@ -127,7 +128,7 @@ export default function SupportEscalations() {
     setIsImpersonating(true);
     // Simulate loading the user session
     setTimeout(() => {
-      alert(`SECURITY AUDIT: Successfully securely connected to session for ${focusedTicket?.userId}. Actions are being logged.`);
+      notify({ type: 'info', title: 'Security audit', message: `Successfully connected to session for ${focusedTicket?.userId}. Actions are being logged.` });
     }, 800);
   };
 
@@ -161,7 +162,7 @@ export default function SupportEscalations() {
   };
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f8fafc] font-sans relative">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans relative">
       
       {/* --- ACTIVE IMPERSONATION BANNER --- */}
       {isImpersonating && focusedTicket && (
@@ -320,7 +321,7 @@ export default function SupportEscalations() {
             <div className="flex-1 flex overflow-hidden">
               
               {/* Left Col: Chat Thread */}
-              <div className="flex-1 flex flex-col bg-[#f8fafc] border-r border-slate-100">
+              <div className="flex-1 flex flex-col bg-[var(--body-bg)] border-r border-slate-100">
                 <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
                   {focusedTicket.messages.map((msg) => {
                     const isSystem = msg.sender === 'System';

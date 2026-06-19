@@ -5,6 +5,7 @@ import {
   Inbox, ChevronRight, Target, BarChart3, Layers, FileText
 } from 'lucide-react';
 import { trackerService, type Application } from '../../../api/tracker.service';
+import { notify } from '../../../utils/ui';
 import { jobsService, type Job } from '../../../api/jobs.service';
 
 export default function ApplicationsPipeline() {
@@ -90,7 +91,7 @@ export default function ApplicationsPipeline() {
       }));
     } catch (err) {
       console.error("Failed to update track status:", err);
-      alert("Failed to update status. Please try again.");
+      notify({ type: 'error', title: 'Update failed', message: 'Failed to update status. Please try again.' });
     }
   };
 
@@ -131,7 +132,7 @@ export default function ApplicationsPipeline() {
   }, [focusedId, focusedType, applications, savedJobs]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex flex-col h-[calc(100vh-4rem)] overflow-hidden font-sans antialiased bg-[#f8fafc]">
+    <div className="w-full px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex flex-col h-[calc(100vh-4rem)] overflow-hidden font-sans antialiased bg-[var(--body-bg)]">
       
       {/* 1. COMPACT ENTERPRISE HEADER CONTROL */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm mb-6">

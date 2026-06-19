@@ -1,9 +1,4 @@
-// src/api/auth.service.ts
 import { apiClient } from './client';
-
-// =========================
-// TypeScript Interfaces
-// =========================
 
 export interface LoginCredentials {
   email: string;
@@ -18,8 +13,8 @@ export interface RegisterCredentials {
 }
 
 export interface GoogleAuthPayload {
-  credential: string; // The token from React Google button
-  role?: 'seeker' | 'recruiter'; // Needed if creating a new user
+  credential: string; 
+  role?: 'seeker' | 'recruiter'; 
 }
 
 export interface User {
@@ -35,37 +30,44 @@ export interface User {
 
 export interface AuthResponse {
   message: string;
-  token?: string;   // Returned on login/google
-  user_id?: string; // Returned on register
+  token?: string;   
+  user_id?: string; 
   role?: string;
 }
 
-// =========================
-// Auth Service Methods
-// =========================
-
 export const authService = {
-  // 1. Standard Email/Password Registration
   register: async (data: RegisterCredentials): Promise<AuthResponse> => {
     const response = await apiClient.post<AuthResponse>('/auth/register', data);
     return response.data;
   },
 
-  // 2. Google Sign-In / Sign-Up
   googleAuth: async (data: GoogleAuthPayload): Promise<AuthResponse> => {
     const response = await apiClient.post<AuthResponse>('/auth/google', data);
     return response.data;
   },
 
-  // 3. Standard Email/Password Login
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
     const response = await apiClient.post<AuthResponse>('/auth/login', credentials);
     return response.data;
   },
 
-  // 4. Get Current Logged-In User
   getMe: async (): Promise<{ user: User }> => {
     const response = await apiClient.get<{ user: User }>('/auth/me');
     return response.data;
-  }
+  },
+
+  requestReset: async (data: { email: string }) => {
+    const response = await apiClient.post('/auth/request-reset', data);
+    return response.data;
+  },
+
+  verifyEmail: async (data: { email: string; code: string }) => {
+    const response = await apiClient.post('/auth/verify-email', data);
+    return response.data;
+  },
+
+  resetPassword: async (data: { token: string; new_password: string }) => {
+    const response = await apiClient.post('/auth/reset-password', data);
+    return response.data;
+  },
 };

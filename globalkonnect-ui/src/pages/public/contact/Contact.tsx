@@ -1,7 +1,7 @@
 export default function Contact() {
   return (
     <div className="min-h-screen bg-white flex flex-col items-center justify-center text-center px-6 selection:bg-blue-100 selection:text-blue-900">
-      <div className="max-w-4xl space-y-8 mt-[-10vh]">
+      <div className="w-full space-y-8 mt-[-10vh]">
         <div className="inline-block px-4 py-1.5 rounded-full bg-slate-100 text-sm font-semibold text-slate-800 mb-4">
           GlobalKonnect Public Pages
         </div>
@@ -10,7 +10,7 @@ export default function Contact() {
           Contact
         </h1>
         
-        <p className="text-xl md:text-2xl text-slate-500 max-w-2xl mx-auto leading-relaxed font-medium">
+        <p className="text-xl md:text-2xl text-slate-500 w-full leading-relaxed font-medium">
           This is the public-facing contact page. Build out your premium marketing copy and features here to drive conversions.
         </p>
         

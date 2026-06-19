@@ -120,7 +120,8 @@ export default function EnterpriseDashboard() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-12">
+    // FIX: Removed max-w-7xl and mx-auto, changed to w-full to fill the adaptive MainLayout space
+    <div className="w-full pb-12">
       
       {/* 3-COLUMN MASTER GRID LAYOUT */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

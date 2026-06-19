@@ -89,7 +89,6 @@ func RegisterLocal(c *gin.Context) {
 		return
 	}
 
-	// --- MAILER INTEGRATION: Send Verification Code Asynchronously ---
 	go func(userEmail, userName, code string) {
 		templateData := map[string]interface{}{
 			"FullName":         userName,

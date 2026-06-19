@@ -56,7 +56,7 @@ export default function AdminDashboard() {
   }, []);
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-y-auto custom-scrollbar bg-[#f8fafc] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-y-auto custom-scrollbar bg-[var(--body-bg)] font-sans">
       
       {/* --- TOP NAV / GREETING --- */}
       <div className="bg-white border-b border-slate-200 px-6 lg:px-10 py-6 sticky top-0 z-20 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -86,7 +86,7 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="p-6 lg:p-10 space-y-6 max-w-[1600px] mx-auto">
+      <div className="p-6 lg:p-10 space-y-6 w-full">
 
         {/* --- ROW 1: KPI CARDS --- */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">

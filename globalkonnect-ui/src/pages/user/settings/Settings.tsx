@@ -51,7 +51,7 @@ export default function AccountSettings() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16 font-sans bg-[#f8fafc] animate-in fade-in duration-500 min-h-screen">
+    <div className="w-full px-4 sm:px-6 lg:px-8 pt-8 pb-16 font-sans bg-[var(--body-bg)] animate-in fade-in duration-500 min-h-screen">
       
       {/* --- PAGE HEADER --- */}
       <div className="mb-8 flex items-center justify-between">
@@ -326,7 +326,7 @@ export default function AccountSettings() {
                   {/* LinkedIn Card */}
                   <div className="p-5 border border-slate-200 rounded-2xl flex items-center justify-between bg-white hover:border-slate-300 transition-colors">
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 bg-[#0077b5] text-white rounded-xl flex items-center justify-center shadow-md">
+                      <div className="w-12 h-12 bg-[var(--brand-linkedin)] text-white rounded-xl flex items-center justify-center shadow-md">
                         <Linkedin className="w-5 h-5 fill-current" />
                       </div>
                       <div>

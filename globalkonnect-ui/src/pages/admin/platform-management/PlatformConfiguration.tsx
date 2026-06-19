@@ -259,7 +259,7 @@ export default function PlatformConfiguration() {
   );
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f8fafc] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans">
       
       {/* --- HEADER & KPIs --- */}
       <div className="shrink-0 p-6 lg:px-8 border-b border-slate-200 bg-white z-10">
@@ -331,7 +331,7 @@ export default function PlatformConfiguration() {
               <button onClick={() => setEditingEmail(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 flex flex-col gap-6 bg-[#f8fafc]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 flex flex-col gap-6 bg-[var(--body-bg)]">
               
               {/* Config Block */}
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-2 gap-4">

@@ -147,7 +147,7 @@ export default function ContentModeration() {
   };
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f8fafc] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans">
       
       {/* --- HEADER & THREAT ENGINE --- */}
       <div className="shrink-0 p-6 lg:px-8 border-b border-slate-200 bg-white z-10 relative">
@@ -254,7 +254,7 @@ export default function ContentModeration() {
         </div>
 
         {/* RIGHT PANE: DATA GRIDS */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[#f8fafc]">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[var(--body-bg)]">
           
           {/* TAB 1: USER REPORTS */}
           {activeTab === 'reports' && (
@@ -413,7 +413,7 @@ export default function ContentModeration() {
                   </div>
 
                   {/* Right: Real-time Simulator Terminal */}
-                  <div className="w-full md:w-96 bg-[#0f172a] p-6 md:p-8 flex flex-col border-l border-slate-800">
+                  <div className="w-full md:w-96 bg-[var(--color-slate-800)] p-6 md:p-8 flex flex-col border-l border-slate-800">
                     <h4 className="text-xs font-black text-indigo-400 uppercase tracking-wider mb-4 flex items-center gap-2">
                       <Terminal className="w-4 h-4" /> Pattern Simulator
                     </h4>
@@ -556,7 +556,7 @@ export default function ContentModeration() {
               <button onClick={() => setFocusedReport(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[#f8fafc]">
+            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[var(--body-bg)]">
               <div className="bg-amber-50 border border-amber-200 p-5 rounded-3xl shadow-sm">
                 <div className="flex justify-between items-start mb-3">
                   <h3 className="text-sm font-black text-amber-900 uppercase tracking-wider">The Complaint</h3>
@@ -613,7 +613,7 @@ export default function ContentModeration() {
               <button onClick={() => setFocusedAlert(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[#f8fafc]">
+            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[var(--body-bg)]">
               
               <div className="flex items-center justify-between p-6 bg-slate-900 rounded-3xl border border-slate-800 shadow-xl relative overflow-hidden">
                 <div className="absolute right-0 top-0 w-32 h-32 bg-red-500/10 blur-3xl rounded-full"></div>

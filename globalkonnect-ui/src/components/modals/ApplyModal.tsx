@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, UploadCloud, Sparkles, ChevronRight, Send, Check, 
-  Briefcase, FileText, Globe, AlertCircle, Save, CheckCircle2,
-  Loader2, Link, Code, Building, PenTool, ExternalLink
+  FileText, AlertCircle, Save, CheckCircle2,
+  Loader2, Building, PenTool, ExternalLink
 } from 'lucide-react';
 import { jobsService, type Job, type ApplyResponse } from '../../api/jobs.service';
+import { notify } from '../../utils/ui';
 
 // ============================================================================
 // 1. TYPES & INTERFACES
@@ -105,7 +106,7 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
       }
     } catch (error) {
       console.error("Failed to generate CV", error);
-      alert("Failed to generate AI CV. Please try uploading manually.");
+      notify({ type: 'error', title: 'AI CV failed', message: 'Failed to generate AI CV. Please try uploading manually.' });
       setFile(recentCV); // Revert to recent CV on failure
     } finally {
       setIsGeneratingCV(false);
@@ -120,7 +121,7 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
       setFormData(prev => ({ ...prev, coverLetter: response.coverLetter }));
     } catch (error) {
       console.error("Failed to draft cover letter", error);
-      alert("AI Engine offline. Please write your cover letter manually.");
+      notify({ type: 'error', title: 'Cover letter failed', message: 'AI Engine offline. Please write your cover letter manually.' });
     } finally {
       setIsGeneratingCL(false);
     }
@@ -150,7 +151,7 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
       }
     } catch (error: any) {
       console.error("Application failed", error);
-      alert(error.response?.data?.error || "Failed to submit application.");
+      notify({ type: 'error', title: 'Application failed', message: error.response?.data?.error || 'Failed to submit application.' });
     } finally {
       setIsSubmitting(false);
     }

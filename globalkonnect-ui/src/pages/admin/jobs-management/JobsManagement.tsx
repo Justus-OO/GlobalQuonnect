@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { notify } from '../../../utils/ui';
 import { 
   Briefcase, Search, Filter, Plus, MoreVertical, Edit3, 
   Trash2, Eye, PauseCircle, PlayCircle, Users, Clock, 
@@ -129,7 +130,7 @@ export default function JobsManagement() {
   };
 
   const handleBulkAction = (action: string) => {
-    alert(`Bulk ${action} executed for ${selectedIds.size} jobs.`);
+    notify({ type: 'success', title: 'Bulk action', message: `Bulk ${action} executed for ${selectedIds.size} jobs.` });
     setSelectedIds(new Set());
   };
 
@@ -149,7 +150,7 @@ export default function JobsManagement() {
   };
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f8fafc] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans">
       
       {/* --- HEADER & METRICS --- */}
       <div className="shrink-0 p-6 lg:px-8 border-b border-slate-200 bg-white z-10 relative">
@@ -244,7 +245,7 @@ export default function JobsManagement() {
         </div>
 
         {/* RIGHT PANE: DATA GRID */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[#f8fafc]">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[var(--body-bg)]">
           
           <div className="space-y-4">
             
@@ -407,7 +408,7 @@ export default function JobsManagement() {
             </div>
 
             {/* Drawer Content Workspace */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[#f8fafc]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[var(--body-bg)]">
               
               {/* TAB: OVERVIEW */}
               {drawerTab === 'overview' && (

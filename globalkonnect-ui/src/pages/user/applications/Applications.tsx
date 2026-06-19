@@ -115,10 +115,10 @@ export default function ApplicationsSearch() {
   };
 
   return (
-    <div className="flex flex-col h-full min-h-[850px] animate-in fade-in duration-500 font-sans bg-[#f8fafc] relative overflow-hidden">
+    <div className="flex flex-col h-full min-h-[850px] animate-in fade-in duration-500 font-sans bg-[var(--body-bg)] relative overflow-hidden">
       
       {/* --- PAGE HEADER & METRICS --- */}
-      <div className="px-8 pt-8 pb-4 shrink-0 max-w-[1600px] w-full mx-auto">
+      <div className="px-8 pt-8 pb-4 shrink-0 w-full">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
           <div>
             <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Application Pipeline</h1>
@@ -206,7 +206,7 @@ export default function ApplicationsSearch() {
       </div>
 
       {/* --- MAIN CONTENT AREA --- */}
-      <div className="flex-1 min-h-0 px-8 pb-8 max-w-[1600px] w-full mx-auto relative">
+      <div className="flex-1 min-h-0 px-8 pb-8 w-full relative">
         
         {isLoading ? (
           <div className="h-full flex flex-col items-center justify-center">

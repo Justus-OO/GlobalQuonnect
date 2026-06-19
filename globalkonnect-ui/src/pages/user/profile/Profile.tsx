@@ -26,6 +26,7 @@ import {
   type ProfileData,
   type NetworkUser,
 } from '../../../api/profile.service';
+import { notify, setLoading } from '../../../utils/ui';
 
 type ActiveTab =
   | 'overview'
@@ -163,17 +164,22 @@ export default function MasterProfileRoute() {
 
   const handleUpgrade = async () => {
     try {
-      const result =
-        await profileService.upgradePremium();
-
-      console.log(result);
-
-      alert(
-        result.message ||
-          'Premium upgrade initialized'
-      );
+      setLoading(true);
+      const result = await profileService.upgradePremium();
+      notify({
+        type: 'success',
+        title: 'Premium Upgrade',
+        message: result.message || 'Your premium upgrade is starting now.',
+      });
     } catch (err) {
       console.error(err);
+      notify({
+        type: 'error',
+        title: 'Upgrade failed',
+        message: 'Could not start premium upgrade. Please try again later.',
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -208,7 +214,7 @@ export default function MasterProfileRoute() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto pb-16 space-y-8 animate-in fade-in duration-500">
+    <div className="w-full pb-16 space-y-8 animate-in fade-in duration-500">
       {/* ================================================= */}
       {/* HEADER */}
       {/* ================================================= */}
@@ -217,7 +223,7 @@ export default function MasterProfileRoute() {
         {/* COVER */}
 
         <div className="h-40 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 relative">
-          <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]"></div>
+          <div className="absolute inset-0 opacity-10 bg-[radial-gradient(var(--color-surface)_1px,transparent_1px)] [background-size:16px_16px]"></div>
         </div>
 
         {/* PROFILE */}

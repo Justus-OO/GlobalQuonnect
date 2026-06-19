@@ -8,6 +8,7 @@ import {
   FileText, ExternalLink, MessageSquare, Users, DollarSign 
 } from 'lucide-react';
 import { recruiterSourcingService,type Candidate } from '../../../api/recruiter.service';
+import { notify, promptDialog } from '../../../utils/ui';
 
 const TALENT_POOLS = ['All Candidates', 'Saved Profiles', 'Q3 Engineering Hires', 'High Priority Pipeline', 'Archived'];
 
@@ -108,23 +109,30 @@ export default function Sourcing() {
 
   const handleInviteToJob = async (candidateId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const jobId = prompt("Enter the Job Requisition ID to invite this candidate to:");
-    if (!jobId) return;
-
-    setIsInviting(true);
-    try {
-      await recruiterSourcingService.inviteToJob(candidateId, jobId);
-      alert("Invite sent successfully!");
-    } catch (error) {
-      alert("Failed to send invite. Ensure the Job ID is correct.");
-      console.error(error);
-    } finally {
-      setIsInviting(false);
-    }
+    promptDialog({
+      title: 'Invite to Job',
+      message: 'Enter the Job Requisition ID to invite this candidate to:',
+      placeholder: 'REQ-123456',
+      confirmText: 'Invite',
+      cancelText: 'Cancel',
+      onSubmit: async (jobId) => {
+        setIsInviting(true);
+        try {
+          await recruiterSourcingService.inviteToJob(candidateId, jobId);
+          notify({ type: 'success', title: 'Invite sent', message: 'Invite sent successfully!' });
+        } catch (error) {
+          notify({ type: 'error', title: 'Invite failed', message: 'Failed to send invite. Ensure the Job ID is correct.' });
+          console.error(error);
+        } finally {
+          setIsInviting(false);
+        }
+      },
+      onCancel: () => {},
+    });
   };
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f8fafc] font-sans relative animate-in fade-in duration-500">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans relative animate-in fade-in duration-500">
       
       {/* --- HEADER & KPIs --- */}
       <div className="shrink-0 bg-white border-b border-slate-200 z-10 relative">
@@ -235,7 +243,7 @@ export default function Sourcing() {
         </div>
 
         {/* RIGHT PANE: WORKSPACE */}
-        <div className="flex-1 flex flex-col bg-[#f8fafc] overflow-hidden relative">
+        <div className="flex-1 flex flex-col bg-[var(--body-bg)] overflow-hidden relative">
           
           {/* Toolbar */}
           <div className="shrink-0 p-4 lg:px-8 border-b border-slate-200/60 bg-white/50 backdrop-blur-md flex justify-between items-center z-10">
@@ -330,7 +338,7 @@ export default function Sourcing() {
 
                       {/* Footer Actions */}
                       <div className="mt-5 p-4 border-t border-slate-100 bg-slate-50/50 flex gap-2 shrink-0">
-                        <button onClick={(e) => {e.stopPropagation(); alert('Messaging coming soon');}} className="flex-1 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-black rounded-xl hover:bg-slate-50 transition-colors shadow-sm flex items-center justify-center gap-1.5">
+                        <button onClick={(e) => {e.stopPropagation(); notify({ type: 'info', title: 'Messaging', message: 'Messaging coming soon' });}} className="flex-1 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-black rounded-xl hover:bg-slate-50 transition-colors shadow-sm flex items-center justify-center gap-1.5">
                           <Mail className="w-3.5 h-3.5" /> Message
                         </button>
                         <button onClick={(e) => handleInviteToJob(candidate.id, e)} className="flex-1 py-2 bg-blue-600 text-white text-xs font-black rounded-xl hover:bg-blue-700 transition-colors shadow-sm shadow-blue-500/20 flex items-center justify-center gap-1.5">
@@ -454,7 +462,7 @@ export default function Sourcing() {
             </div>
 
             {/* Drawer Content */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-8 space-y-8 bg-[#f8fafc]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-8 space-y-8 bg-[var(--body-bg)]">
               
               {/* AI Analysis Block */}
               <div className="bg-indigo-900 text-white p-6 rounded-3xl shadow-lg border border-indigo-800 relative overflow-hidden">

@@ -135,7 +135,7 @@ export default function BillingManagement() {
   };
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[#f8fafc] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans">
       
       {/* --- HEADER & KPIs --- */}
       <div className="shrink-0 p-6 lg:px-8 border-b border-slate-200 bg-white z-10 relative">
@@ -258,7 +258,7 @@ export default function BillingManagement() {
         )}
 
         {/* RIGHT PANE: DATA GRID */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[#f8fafc]">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[var(--body-bg)]">
           
           {/* TAB 1: TRANSACTIONS PRO GRID */}
           {activeTab === 'transactions' && (
@@ -423,7 +423,7 @@ export default function BillingManagement() {
 
           {/* TAB 4: WEBHOOK LOGS */}
           {activeTab === 'webhooks' && (
-            <div className="bg-[#0f172a] rounded-2xl shadow-xl overflow-hidden font-mono text-xs max-w-5xl border border-slate-800">
+            <div className="bg-[var(--color-slate-800)] rounded-2xl shadow-xl overflow-hidden font-mono text-xs max-w-5xl border border-slate-800">
               <div className="bg-slate-900 p-4 border-b border-slate-800 flex justify-between items-center">
                 <div className="flex gap-2 items-center">
                   <div className="w-3 h-3 rounded-full bg-red-500"></div>

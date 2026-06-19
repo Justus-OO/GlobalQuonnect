@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { notify } from '../../../utils/ui';
 import { 
   Users, Search, Filter, UserPlus, MoreVertical, Edit3, 
   Trash2, Ban, CheckCircle2, ShieldAlert, Mail, MapPin,
@@ -111,7 +112,7 @@ export default function UsersManagement() {
   };
 
   const handleBulkAction = (action: string) => {
-    alert(`Bulk ${action} executed for ${selectedIds.size} users.`);
+    notify({ type: 'success', title: 'Bulk action', message: `Bulk ${action} executed for ${selectedIds.size} users.` });
     setSelectedIds(new Set());
   };
 

@@ -13,6 +13,7 @@ import (
 	"global-konnect-api/network"
 	"global-konnect-api/profile"
 	"global-konnect-api/recruiter"
+	"global-konnect-api/storage"
 	"global-konnect-api/tracker"
 	"global-konnect-api/workers"
 	"log"
@@ -35,6 +36,10 @@ func main() {
 	}
 	defer config.DB.Close()
 	workers.StartJobEngine()
+
+	if err := storage.InitB2(); err != nil {
+		log.Fatalf("Failed to initialize Backblaze B2: %v", err)
+	}
 
 	if os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
@@ -122,6 +127,8 @@ func main() {
 		protectedRoutes.GET("/messages/connections", messages.GetAvailableConnections)
 		protectedRoutes.POST("/messages/conversations", messages.StartNewConversation)
 		protectedRoutes.POST("/jobs/:id/apply", applications.ApplyForJob)
+
+		protectedRoutes.POST("/request-reset", auth.RequestPasswordReset)
 	}
 
 	// ==========================================

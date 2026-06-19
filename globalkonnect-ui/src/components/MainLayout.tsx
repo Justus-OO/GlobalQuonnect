@@ -16,8 +16,9 @@ export default function MainLayout() {
         
         {/* Right side content area */}
         <main className="flex-1 flex flex-col min-w-0 overflow-y-auto relative">
-          <div className="p-6 flex-1 max-w-7xl mx-auto w-full">
-            {/* The current page content (Dashboard, Profile, etc.) renders exactly here */}
+          
+          {/* 👇 FIX: Removed max-w-7xl and mx-auto */}
+          <div className="p-6 flex-1 w-full">
             <Outlet /> 
           </div>
           

@@ -5,6 +5,7 @@ import {
   CheckCircle2, Loader2, Sparkles, User, FileText,X 
 } from 'lucide-react';
 import { profileService, type ProfileData } from '../../../api/profile.service';
+import { notify } from '../../../utils/ui';
 import { useNavigate } from 'react-router-dom';
 
 const DEFAULT_PROFILE: ProfileData = {
@@ -57,7 +58,7 @@ export default function EditProfile() {
       }));
     } catch (error) {
       console.error("Failed to parse CV", error);
-      alert("AI Parsing failed. Please ensure the file is a readable PDF.");
+      notify({ type: 'error', title: 'Parse failed', message: 'AI Parsing failed. Please ensure the file is a readable PDF.' });
     } finally {
       setIsParsing(false);
       // Reset input so they can upload the same file again if needed
@@ -98,7 +99,7 @@ export default function EditProfile() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 font-sans bg-[#f8fafc] animate-in fade-in duration-500 min-h-screen">
+    <div className="w-full px-4 sm:px-6 lg:px-8 pt-8 pb-24 font-sans bg-[var(--body-bg)] animate-in fade-in duration-500 min-h-screen">
       
       {/* Hidden File Input for AI Resume Parsing */}
       <input 

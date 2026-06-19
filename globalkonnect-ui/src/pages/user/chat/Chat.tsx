@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Search, Phone, Video, MoreVertical, Paperclip, 
-  Smile, Send, Sparkles, Check, CheckCheck, 
-  Briefcase, MapPin, Calendar, FileText, Filter, 
-  Loader2, SquarePen, Users, X, Image as ImageIcon,
-  CheckCircle2, MessageSquareText, ShieldCheck, Zap
+  Search, Phone, Video, MoreVertical, 
+  Send, Sparkles, Check, CheckCheck, 
+  Briefcase, Calendar, Loader2, SquarePen, Users, X, Image as ImageIcon,
+  CheckCircle2, MessageSquareText, ShieldCheck, Zap,
+  Wand2, ArrowRightCircle
 } from 'lucide-react';
 import { messagesService } from '../../../api/messages.service';
 import type { Conversation, Message } from '../../../api/messages.service';
@@ -17,6 +17,10 @@ interface ConnectionUser {
 }
 
 export default function MessagingInterface() {
+  // --- Current User Context ---
+  const userRole = localStorage.getItem('role') || 'seeker';
+  const isRecruiterOrAdmin = userRole === 'recruiter' || userRole === 'admin' || userRole === 'su';
+
   // --- Live Data States ---
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [connections, setConnections] = useState<ConnectionUser[]>([]);
@@ -36,8 +40,15 @@ export default function MessagingInterface() {
   const [aiDraft, setAiDraft] = useState<string>('');
   const [isDraftLoading, setIsDraftLoading] = useState(false);
 
+  // --- Refs ---
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const activeChatIdRef = useRef<string | null>(null);
+
+  // Sync ref with state so WebSocket closures can access the current active chat
+  useEffect(() => {
+    activeChatIdRef.current = activeChatId;
+  }, [activeChatId]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -48,7 +59,7 @@ export default function MessagingInterface() {
     try {
       const data = await messagesService.getConversations();
       setConversations(data || []);
-      if (data && data.length > 0 && (selectFirst || !activeChatId)) {
+      if (data && data.length > 0 && (selectFirst || !activeChatIdRef.current)) {
         setActiveChatId(data[0].id);
       }
     } catch (error) {
@@ -59,7 +70,7 @@ export default function MessagingInterface() {
   useEffect(() => {
     const initializeData = async () => {
       setIsLoading(true);
-      await fetchThreads();
+      await fetchThreads(true);
       try {
         const connData = await messagesService.getAvailableConnections();
         setConnections(connData || []);
@@ -69,18 +80,69 @@ export default function MessagingInterface() {
         setIsLoading(false);
       }
     };
+
     initializeData();
+
+    // --- WEBSOCKET INITIALIZATION ---
+    const token = localStorage.getItem('token');
+    // Determine protocol based on current environment (wss for https, ws for http)
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    // Replace with your actual backend WS endpoint path
+    const wsUrl = `${wsProtocol}//${window.location.host}/api/ws?token=${token}`; 
+
+    try {
+      wsRef.current = new WebSocket(wsUrl);
+
+      wsRef.current.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          
+          if (payload.Type === 'NEW_MESSAGE') {
+            const incomingMessage = payload.Message;
+            const targetConversationId = payload.ConversationID;
+
+            // If the message belongs to the currently open chat, append it instantly
+            if (activeChatIdRef.current === targetConversationId) {
+              setActiveMessages((prev) => [...prev, incomingMessage]);
+              scrollToBottom();
+              
+              // Optionally mark it as read immediately via API here
+              // messagesService.markAsRead(targetConversationId);
+            } 
+            
+            // Regardless of whether it's the active chat, refresh the left sidebar 
+            // to update unread counts and move the conversation to the top
+            fetchThreads(false);
+          }
+        } catch (err) {
+          console.error("Failed to parse incoming WebSocket message:", err);
+        }
+      };
+
+      wsRef.current.onclose = () => {
+        console.warn("WebSocket disconnected. Implement reconnection logic if needed.");
+      };
+
+    } catch (err) {
+      console.error("Failed to initialize WebSocket:", err);
+    }
+
+    return () => {
+      if (wsRef.current) {
+        wsRef.current.close();
+      }
+    };
   }, []);
 
-  // --- Long Polling Configuration ---
+  // --- Active Chat History Fetching ---
   useEffect(() => {
     if (!activeChatId) return;
 
-    const fetchHistory = async (silent = false) => {
+    const fetchHistory = async () => {
       try {
         const data = await messagesService.getChatHistory(activeChatId);
         setActiveMessages(data || []);
-        if (!silent) scrollToBottom();
+        scrollToBottom();
       } catch (error) {
         console.error("Failed to load chat history:", error);
       }
@@ -89,23 +151,19 @@ export default function MessagingInterface() {
     fetchHistory();
     setAiDraft('');
     setAttachedImage(null);
-
-    const pollInterval = setInterval(() => {
-      fetchHistory(true);
-    }, 3000);
-
-    return () => clearInterval(pollInterval);
+    
+    // We no longer need the setInterval polling here! 
+    // The WebSocket will push new messages directly to the activeMessages state.
   }, [activeChatId]);
 
   // --- Image Simulated Attachment Trigger ---
   const handleSimulateAttachment = () => {
-    // Simulated upload payload for cute rich media visuals
     setAttachedImage("https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=600&auto=format&fit=crop");
   };
 
   // --- Context Handlers ---
   const handleSendMessage = async () => {
-    if (!messageInput.trim() && !attachedImage || !activeChatId) return;
+    if ((!messageInput.trim() && !attachedImage) || !activeChatId) return;
     
     const textToSend = messageInput;
     setMessageInput('');
@@ -119,11 +177,13 @@ export default function MessagingInterface() {
       time: 'Just now',
       status: 'delivered'
     };
+    
     setActiveMessages(prev => [...prev, tempMsg]);
     scrollToBottom();
 
     try {
       await messagesService.sendMessage(activeChatId, tempMsg.text);
+      // We don't fetch threads here because the WebSocket will ping us if the server alters the thread
     } catch (error) {
       console.error("Failed to send message:", error);
     }
@@ -154,6 +214,12 @@ export default function MessagingInterface() {
     }
   };
 
+  // --- Recruiter Action Trigger ---
+  const handleInjectGuidance = (template: string) => {
+    setMessageInput(template);
+    // Optionally focus the input ref here if you add one
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -170,29 +236,29 @@ export default function MessagingInterface() {
   
   // Advanced Multi-Segment Thread Filters
   const filteredConversations = conversations.filter(c => {
-    const matchesSearch = c.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          c.company.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = c?.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                          c?.company?.toLowerCase().includes(searchQuery.toLowerCase());
     if (!matchesSearch) return false;
-    if (activeFilter === 'unread') return c.unreadCount > 0;
-    if (activeFilter === 'ai') return c.isAiChat;
+    if (activeFilter === 'unread') return (c?.unreadCount ?? 0) > 0;
+    if (activeFilter === 'ai') return c?.isAiChat;
     return true;
   });
 
   const filteredConnections = connections.filter(conn => 
-    conn.name.toLowerCase().includes(connectionSearch.toLowerCase()) ||
-    conn.role.toLowerCase().includes(connectionSearch.toLowerCase())
+    conn?.name?.toLowerCase().includes(connectionSearch.toLowerCase()) ||
+    conn?.role?.toLowerCase().includes(connectionSearch.toLowerCase())
   );
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-6rem)] min-h-[750px] max-w-[1600px] mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-sm">
+      <div className="flex items-center justify-center h-[calc(100vh-6rem)] min-h-[750px] w-full bg-[var(--body-bg)] rounded-3xl border border-slate-200/80 shadow-sm">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
       </div>
     );
   }
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] max-w-[1600px] mx-auto bg-[#f8fafc] rounded-3xl border border-slate-200/60 shadow-[0_12px_40px_rgba(0,0,0,0.03)] overflow-hidden font-sans antialiased">
+    <div className="flex h-[calc(100vh-4rem)] w-full bg-[var(--body-bg)] rounded-3xl border border-slate-200/60 shadow-[0_12px_40px_rgba(0,0,0,0.03)] overflow-hidden font-sans antialiased">
       
       {/* =====================================================================
           LEFT PANE: ENHANCED CONVERSATION TIMELINES
@@ -269,29 +335,43 @@ export default function MessagingInterface() {
 
                 <div className="relative shrink-0 mt-0.5">
                   <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${chat.avatarGradient || 'from-slate-400 to-slate-500'} flex items-center justify-center text-white font-extrabold text-base shadow-sm`}>
-                    {chat.name.charAt(0)}
+                    {chat?.name?.charAt(0) ?? '?'}
                   </div>
                   {chat.isOnline && (
                     <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-green-500 border-2 border-white rounded-full"></div>
                   )}
                 </div>
 
-                <div className="flex-1 min-w-0">
-                  <div className="flex justify-between items-baseline mb-0.5">
-                    <h3 className={`font-extrabold truncate text-sm flex items-center gap-1.5 ${isSelected ? 'text-blue-600' : 'text-slate-800'}`}>
-                      {chat.name} {chat.isAiChat && <Zap className="w-3 h-3 text-purple-500 fill-purple-500 shrink-0" />}
-                    </h3>
-                    <span className={`text-[11px] font-bold shrink-0 ml-2 ${chat.unreadCount > 0 ? 'text-blue-600' : 'text-slate-400'}`}>
-                      {chat.timestamp}
-                    </span>
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-400 mb-1 truncate uppercase tracking-wider">{chat.company}</p>
-                  <p className={`text-xs truncate leading-relaxed ${chat.unreadCount > 0 ? 'font-black text-slate-900' : 'font-medium text-slate-500'}`}>
-                    {chat.lastMessage}
-                  </p>
-                </div>
+<div className="flex-1 min-w-0">
+  <div className="flex justify-between items-baseline mb-0.5">
+    <h3 className={`font-extrabold truncate text-sm flex items-center gap-1.5 ${isSelected ? 'text-blue-600' : 'text-slate-800'}`}>
+      {chat.name} {chat.isAiChat && <Zap className="w-3 h-3 text-purple-500 fill-purple-500 shrink-0" />}
+    </h3>
+    <span className={`text-[11px] font-bold shrink-0 ml-2 ${(chat?.unreadCount ?? 0) > 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+      {chat.timestamp}
+    </span>
+  </div>
+  
+  {/* --- NEW: Show Linked Job Title if it exists, otherwise fallback to Company --- */}
+  {chat.jobContext?.title ? (
+    <div className="flex items-center gap-1 mb-1">
+      <Briefcase className="w-3 h-3 text-indigo-500" />
+      <p className="text-[10px] font-bold text-indigo-600 truncate uppercase tracking-wider bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100 w-fit">
+        {chat.jobContext.title}
+      </p>
+    </div>
+  ) : (
+    <p className="text-[10px] font-bold text-slate-400 mb-1 truncate uppercase tracking-wider">
+      {chat.company}
+    </p>
+  )}
 
-                {chat.unreadCount > 0 && (
+  <p className={`text-xs truncate leading-relaxed ${(chat?.unreadCount ?? 0) > 0 ? 'font-black text-slate-900' : 'font-medium text-slate-500'}`}>
+    {chat.lastMessage}
+  </p>
+</div>
+
+                {(chat?.unreadCount ?? 0) > 0 && (
                   <div className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 bg-blue-600 text-white text-[10px] font-black rounded-xl flex items-center justify-center shadow-sm">
                     {chat.unreadCount}
                   </div>
@@ -317,7 +397,7 @@ export default function MessagingInterface() {
           <div className="h-[80px] px-8 border-b border-slate-200/60 flex items-center justify-between shrink-0 bg-white/95 backdrop-blur-md z-10">
             <div className="flex items-center gap-4">
               <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${activeChat.avatarGradient || 'from-slate-400 to-slate-500'} flex items-center justify-center text-white font-black text-base shadow-sm`}>
-                {activeChat.name.charAt(0)}
+                {activeChat?.name?.charAt(0) ?? '?'}
               </div>
               <div>
                 <h2 className="text-base font-black text-slate-900 leading-tight flex items-center gap-1.5">
@@ -441,7 +521,7 @@ export default function MessagingInterface() {
                 
                 <textarea 
                   rows={1}
-                  placeholder={`Send direct response code matrix to ${activeChat.name.split(' ')[0]}...`}
+                  placeholder={`Send direct response to ${activeChat?.name?.split(' ')[0] ?? 'User'}...`}
                   value={messageInput}
                   onChange={(e) => setMessageInput(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -490,9 +570,8 @@ export default function MessagingInterface() {
           <div className="relative pt-10 px-6 pb-6 flex flex-col items-center text-center border-b border-slate-100 bg-white overflow-hidden">
             <div className={`absolute top-0 right-0 w-64 h-64 bg-gradient-to-br ${activeChat.avatarGradient || 'from-slate-400 to-slate-500'} opacity-5 blur-3xl -mt-10 -mr-10 rounded-full pointer-events-none`}></div>
             
-            {/* Dynamic avatar generation mapped accurately to Sarah Jenkins layout references */}
             <div className={`w-20 h-20 rounded-2xl bg-gradient-to-br ${activeChat.avatarGradient || 'from-slate-400 to-slate-500'} flex items-center justify-center text-white font-black text-2xl shadow-md mb-4 z-10 border-4 border-white ring-1 ring-slate-100`}>
-              {activeChat.name.charAt(0)}
+              {activeChat?.name?.charAt(0) ?? '?'}
             </div>
             
             <h3 className="text-base font-black text-slate-900 z-10 leading-snug">{activeChat.name}</h3>
@@ -505,8 +584,37 @@ export default function MessagingInterface() {
 
           <div className="p-5 space-y-4">
             
+            {/* --- RECRUITER / ADMIN ACTION PANEL --- */}
+            {isRecruiterOrAdmin && (
+              <div className="bg-blue-50/50 p-4 border border-blue-200/60 rounded-2xl space-y-3 shadow-sm">
+                <h4 className="font-extrabold text-blue-900 text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <Wand2 className="w-3.5 h-3.5 text-blue-600" /> Guidance Toolkit
+                </h4>
+                <div className="grid grid-cols-1 gap-2">
+                  <button 
+                    onClick={() => handleInjectGuidance("Hi! Your profile looks great. Could you please send over an updated copy of your resume for our team to review?")}
+                    className="flex items-center justify-between px-3 py-2 bg-white border border-blue-100 rounded-xl text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700 transition-colors text-left"
+                  >
+                    Request Resume <ArrowRightCircle className="w-3.5 h-3.5 text-blue-400" />
+                  </button>
+                  <button 
+                    onClick={() => handleInjectGuidance("We would love to move you forward to the technical screening phase. Please let me know your availability for next week.")}
+                    className="flex items-center justify-between px-3 py-2 bg-white border border-blue-100 rounded-xl text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700 transition-colors text-left"
+                  >
+                    Schedule Screen <ArrowRightCircle className="w-3.5 h-3.5 text-blue-400" />
+                  </button>
+                  <button 
+                    onClick={() => handleInjectGuidance("Thank you for your time. At this moment we have decided to move forward with other candidates, but we will keep your profile on file.")}
+                    className="flex items-center justify-between px-3 py-2 bg-white border border-blue-100 rounded-xl text-xs font-bold text-slate-700 hover:border-red-300 hover:text-red-600 transition-colors text-left"
+                  >
+                    Send Rejection <ArrowRightCircle className="w-3.5 h-3.5 text-red-400" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Application Data Grid Panel Block */}
-            {activeChat.jobContext?.title && (
+            {activeChat?.jobContext?.title && (
               <div className="bg-slate-50/50 p-4 border border-slate-200/60 rounded-2xl space-y-3.5">
                 <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Briefcase className="w-3.5 h-3.5 text-blue-500" /> Role Sourcing Card
@@ -532,7 +640,7 @@ export default function MessagingInterface() {
             )}
 
             {/* Calendar Scheduling Actions */}
-            {activeChat.jobContext?.nextStep && (
+            {activeChat?.jobContext?.nextStep && (
               <div className="bg-amber-50/50 p-4 rounded-2xl border border-amber-200/60 shadow-sm space-y-3">
                 <h4 className="font-extrabold text-amber-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-amber-600" /> Next Milestone
@@ -596,7 +704,7 @@ export default function MessagingInterface() {
                     className="flex items-center gap-3 p-3 rounded-xl hover:bg-white hover:shadow-sm hover:border-slate-200/60 cursor-pointer transition-all border border-transparent group"
                   >
                     <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${user.avatarGradient} flex items-center justify-center text-white font-extrabold text-sm shadow-sm shrink-0`}>
-                      {user.name.charAt(0)}
+                      {user?.name?.charAt(0) ?? '?'}
                     </div>
                     <div className="flex-1 min-w-0">
                       <h4 className="text-xs font-black text-slate-900 truncate group-hover:text-blue-600 transition-colors">{user.name}</h4>

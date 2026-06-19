@@ -4,6 +4,7 @@ import {
   Bell, Search, ChevronDown, Briefcase, BrainCircuit, LayoutDashboard, 
   User, LogOut, Settings, ToggleRight, UserCircle 
 } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
 import NotificationModal from './NotificationModal';
 import { authService, type User as AuthUser } from '../api/auth.service';
 
@@ -59,7 +60,7 @@ export default function Header() {
 
   return (
     <>
-<header className="bg-white/80 backdrop-blur-md border-b border-slate-100 h-16 flex items-center justify-between px-6 sticky top-0 z-20 transition-all">
+<header className="bg-[var(--color-surface)]/90 backdrop-blur-md border-b border-slate-100 h-16 flex items-center justify-between px-6 sticky top-0 z-50 transition-all">
   {/* Brand Logo */}
   <div className="font-bold text-xl tracking-tight text-slate-900 flex items-center gap-2">
     {/* 2. Replace the placeholder div with your imported SVG */}
@@ -103,6 +104,9 @@ export default function Header() {
               <span className="absolute -top-0.5 -right-0.5 block h-2 w-2 rounded-full bg-blue-500 ring-2 ring-white"></span>
             )}
           </button>
+
+          {/* Theme Toggle */}
+          <ThemeToggle />
 
           {/* Profile User Area with Dropdown */}
           <div className="relative pl-3 border-l border-slate-200" ref={dropdownRef}>

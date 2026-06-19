@@ -9,6 +9,7 @@ import {
 import ApplyModal from '../../../components/modals/ApplyModal';
 import CoverLetterModal from '../../../components/modals/CoverLetterModal';
 import { jobsService, type Job } from '../../../api/jobs.service';
+import { notify, setLoading } from '../../../utils/ui';
 
 export default function AdvancedSearch() {
   // --- Core State ---
@@ -95,6 +96,7 @@ export default function AdvancedSearch() {
 
     if (selectedJob.applicationMethod === 'EXTERNAL') {
       setIsApplying(true);
+      setLoading(true);
       try {
         const response = await jobsService.applyForJob(selectedJob.id, {});
         handleApplicationSuccess(selectedJob.id);
@@ -103,12 +105,21 @@ export default function AdvancedSearch() {
         if (targetUrl) {
           window.open(targetUrl, '_blank', 'noopener,noreferrer');
         } else {
-          alert("No external link provided by the provider.");
+          notify({
+            type: 'warning',
+            title: 'Redirect unavailable',
+            message: 'No external link is available for this listing.',
+          });
         }
       } catch (error) {
-        alert("Failed to process redirect. Please try again.");
+        notify({
+          type: 'error',
+          title: 'Redirect failed',
+          message: 'We could not open the external application link. Please try again.',
+        });
       } finally {
         setIsApplying(false);
+        setLoading(false);
       }
     } else {
       setApplyModalOpen(true);
@@ -125,10 +136,10 @@ export default function AdvancedSearch() {
   }, [selectedJob, userTaxBracket]);
 
   return (
-    <div className="flex flex-col h-[calc(100vh-5rem)] font-sans bg-[#f8fafc] overflow-hidden animate-in fade-in">
+    <div className="flex flex-col h-[calc(100vh-5rem)] font-sans bg-[var(--body-bg)] overflow-hidden animate-in fade-in">
       
       {/* --- Search Action Header --- */}
-      <form onSubmit={handleSearch} className="bg-white p-2.5 rounded-3xl shadow-sm border border-slate-200/80 mb-6 flex flex-col md:flex-row gap-2 items-center shrink-0 max-w-6xl mx-auto w-full">
+      <form onSubmit={handleSearch} className="bg-[var(--color-surface)] p-2.5 rounded-3xl shadow-sm border border-slate-200/80 mb-6 flex flex-col md:flex-row gap-2 items-center shrink-0 w-full">
         <div className="flex-1 flex items-center gap-3 px-4 py-2 border-r border-transparent md:border-slate-200/60 w-full">
           <SearchIcon className="w-5 h-5 text-slate-400 shrink-0" />
           <input 
@@ -155,7 +166,7 @@ export default function AdvancedSearch() {
       </form>
 
       {/* --- Filter Strip Matrices --- */}
-      <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-2 shrink-0 max-w-6xl mx-auto w-full px-2 no-scrollbar">
+      <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-2 shrink-0 w-full px-2 no-scrollbar">
         <button className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-black text-slate-600 hover:bg-slate-50 shrink-0 shadow-sm transition-all">
           <Filter className="w-3.5 h-3.5 text-slate-400" /> Advanced Filter
         </button>
@@ -184,7 +195,7 @@ export default function AdvancedSearch() {
       </div>
 
       {/* --- Core Dual Pane Window Segment split --- */}
-      <div className="flex-1 min-h-0 flex gap-6 w-full max-w-7xl mx-auto px-2 overflow-hidden pb-4">
+      <div className="flex-1 min-h-0 flex gap-6 w-full px-2 overflow-hidden pb-4">
         
         {/* LEFT COMPONENT: LIST STRIP (Width Reduced) */}
         <div className="w-full lg:w-[340px] xl:w-[380px] flex flex-col gap-3 overflow-y-auto pr-1 shrink-0 h-full pb-6 custom-scrollbar">

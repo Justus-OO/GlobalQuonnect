@@ -316,7 +316,7 @@ export default function AdminSettings() {
   );
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col md:flex-row bg-[#f8fafc] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col md:flex-row bg-[var(--body-bg)] font-sans">
       
       {/* --- SIDEBAR TABS --- */}
       <div className="w-full md:w-72 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-4 shrink-0 overflow-x-auto md:overflow-y-auto custom-scrollbar flex md:flex-col gap-2 relative z-10 shadow-[2px_0_10px_rgba(0,0,0,0.02)]">
@@ -347,9 +347,9 @@ export default function AdminSettings() {
       </div>
 
       {/* --- CONTENT AREA --- */}
-      <div className="flex-1 flex flex-col relative overflow-hidden bg-[#f8fafc]">
+      <div className="flex-1 flex flex-col relative overflow-hidden bg-[var(--body-bg)]">
         <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-10">
-          <div className="max-w-4xl mx-auto">
+          <div className="w-full">
             {activeTab === 'general' && renderGeneralTab()}
             {activeTab === 'ai' && renderAITab()}
             {activeTab === 'security' && renderSecurityTab()}

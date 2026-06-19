@@ -1,4 +1,10 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+
+// --- Auth Wrappers ---
+import { AuthProvider } from './context/AuthProvider';
+import ProtectedRoute from './components/auth/ProtectedRoute'; // Adjust path if needed
+
+// --- Components & Pages ---
 import MainLayout from './components/MainLayout';
 import Home from './pages/public/home/Home';
 import Chat from './pages/user/chat/Chat';
@@ -27,49 +33,66 @@ import ManageJobs from './pages/user/manage-jobs/ManageJobs';
 import RecruiterBilling from './pages/user/billing/RecruiterBilling';
 import RecruiterDashboard from './pages/user/dashboard/RecruiterDashboard';
 import ApplicantsATS from './pages/user/applicants/ApplicantsATS';
-
+import UIOverlay from './components/UIOverlay';
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />  
+    // 1. Wrap the app in the AuthProvider to give global access to the user state
+    <AuthProvider>
+      <UIOverlay />
+      <BrowserRouter>
+        <Routes>
+          {/* ========================================== */}
+          {/* PUBLIC ROUTES (No login required)            */}
+          {/* ========================================== */}
+          <Route path="/" element={<Home />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />  
 
-        <Route path="/app" element={<MainLayout />}>
-          <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="sourcing" element={<Sourcing />} />
-          <Route path="manage-jobs" element={<ManageJobs />} />
-          <Route path="billing" element={<RecruiterBilling />} />
-          <Route path="recruiter-dashboard" element={<RecruiterDashboard />} />
-          <Route path="applicants" element={<ApplicantsATS />} />
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="profile" element={<Profile />} />
-          <Route path="analytics" element={<EnterpriseAnalytics />} />
-          <Route path="feed" element={<ProfessionalFeed />} />
-          <Route path="edit" element={<EditProfile />} />
-          <Route path="search" element={<Search />} />
-          <Route path="chat" element={<Chat />} />
-          <Route path="saved" element={<ApplicationsPipeline />} />
-          <Route path="applications" element={<ApplicationsSearch />} />
-        </Route>
-      <Route path="/su" element={<MainLayout />}>
-          <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="jobs" element={<JobsManagement />} />
-          <Route path="settings" element={<AdminSettings />} />
-          <Route path="users" element={<UsersManagement />} />
-          <Route path="reports" element={<SystemReports />} />
-          <Route path="health-logs" element={<SystemHealthLogs />} />
-          <Route path="platform" element={<PlatformConfiguration />} />
-          <Route path="content-moderation" element={<ContentModeration />} />
-          <Route path="billing" element={<BillingManagement />} />
-          <Route path="support" element={<SupportEscalations />} />
-
-
+          {/* ========================================== */}
+          {/* PROTECTED APP ROUTES (Seekers & Recruiters)  */}
+          {/* ========================================== */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/app" element={<MainLayout />}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="sourcing" element={<Sourcing />} />
+              <Route path="manage-jobs" element={<ManageJobs />} />
+              <Route path="billing" element={<RecruiterBilling />} />
+              <Route path="recruiter-dashboard" element={<RecruiterDashboard />} />
+              <Route path="applicants" element={<ApplicantsATS />} />
+              <Route path="dashboard" element={<Dashboard />} />
+              <Route path="profile" element={<Profile />} />
+              <Route path="analytics" element={<EnterpriseAnalytics />} />
+              <Route path="feed" element={<ProfessionalFeed />} />
+              <Route path="edit" element={<EditProfile />} />
+              <Route path="search" element={<Search />} />
+              <Route path="chat" element={<Chat />} />
+              <Route path="saved" element={<ApplicationsPipeline />} />
+              <Route path="applications" element={<ApplicationsSearch />} />
+            </Route>
           </Route>
-      </Routes>
-    </BrowserRouter>
+
+          {/* ========================================== */}
+          {/* PROTECTED ADMIN ROUTES (Only 'admin' / 'su') */}
+          {/* ========================================== */}
+          <Route element={<ProtectedRoute allowedRoles={['admin', 'su']} />}>
+            <Route path="/su" element={<MainLayout />}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<AdminDashboard />} />
+              <Route path="jobs" element={<JobsManagement />} />
+              <Route path="settings" element={<AdminSettings />} />
+              <Route path="users" element={<UsersManagement />} />
+              <Route path="reports" element={<SystemReports />} />
+              <Route path="health-logs" element={<SystemHealthLogs />} />
+              <Route path="platform" element={<PlatformConfiguration />} />
+              <Route path="content-moderation" element={<ContentModeration />} />
+              <Route path="billing" element={<BillingManagement />} />
+              <Route path="support" element={<SupportEscalations />} />
+            </Route>
+          </Route>
+
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

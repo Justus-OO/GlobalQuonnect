@@ -12,9 +12,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ============================================================================
-// HELPER: UI Avatar Generator
-// ============================================================================
 //func generateAvatarContext(name string) (string, string) {
 //	colors := []string{
 //		"bg-emerald-100 text-emerald-700", "bg-blue-100 text-blue-700",
@@ -35,14 +32,15 @@ import (
 //}
 
 // ============================================================================
-// 1. ADVANCED TALENT SEARCH ENGINE
+// 1. ADVANCED TALENT SEARCH ENGINE (FULLY RESTORED)
 // ============================================================================
 func SearchTalent(c *gin.Context) {
-	recruiterID, exists := c.Get("userID")
+	recruiterIDContext, exists := c.Get("userID")
 	if !exists {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
+	recruiterID := fmt.Sprintf("%v", recruiterIDContext)
 
 	searchQuery := c.Query("q")
 	status := c.Query("status")
@@ -50,21 +48,21 @@ func SearchTalent(c *gin.Context) {
 	minExpStr := c.Query("minExperience")
 	pool := c.Query("pool")
 
-	// Updated baseQuery with strict casting
+	// Base Query now safely uses all your newly added columns
 	baseQuery := `
        SELECT 
           u.id, u.full_name, 
           COALESCE(p.headline, 'Professional') as headline, 
           COALESCE(p.location, 'Remote') as location, 
-          COALESCE(p.experience, 0)::int as experience, 
-          COALESCE(p.skills, '[]'::jsonb)::jsonb as skills, 
-          COALESCE(p.availability_status, 'Passive') as status, 
+          COALESCE(p.experience::text, '[]') as experience_raw, 
+          COALESCE(p.skills::text, '[]') as skills_raw, 
+          p.availability_status as status, 
           COALESCE(p.expected_salary, 'Negotiable') as expected_salary,
-          COALESCE(p.current_company, 'Independent') as current_company,
-          COALESCE(p.visa_required, false) as visa_required,
-          COALESCE(p.education_summary, 'Not specified') as education,
+          p.current_company,
+          p.visa_required,
+          p.education_summary as education,
           COALESCE(TO_CHAR(u.updated_at, 'Mon DD, YYYY'), 'Recently') as last_active,
-          COALESCE(p.ai_summary, 'Strong potential candidate.') as ai_summary,
+          p.ai_summary,
           EXISTS(SELECT 1 FROM saved_candidates sc WHERE sc.candidate_id = u.id AND sc.recruiter_id = $1) as is_saved
        FROM users u
        JOIN user_profiles p ON u.id = p.user_id`
@@ -74,50 +72,57 @@ func SearchTalent(c *gin.Context) {
 	args := []interface{}{recruiterID}
 	argID := 2
 
-	// 2. Add Dynamic Joins
+	// 1. Pool Filter
 	if pool == "Saved Profiles" {
 		joins = append(joins, fmt.Sprintf("JOIN saved_candidates sc_filter ON sc_filter.candidate_id = u.id AND sc_filter.recruiter_id = $%d", argID))
 		args = append(args, recruiterID)
 		argID++
 	}
 
-	// 3. Add Dynamic Filters (Conditions)
+	// 2. Privacy Filter (Crucial)
 	conditions = append(conditions, "p.is_searchable = true")
 
+	// 3. Keyword Search Filter
 	if searchQuery != "" {
 		conditions = append(conditions, fmt.Sprintf("(u.full_name ILIKE $%d OR p.skills::text ILIKE $%d OR p.headline ILIKE $%d)", argID, argID, argID))
 		args = append(args, "%"+searchQuery+"%")
 		argID++
 	}
 
+	// 4. Availability Status Filter
 	if status != "" && status != "All" {
 		conditions = append(conditions, fmt.Sprintf("p.availability_status = $%d", argID))
 		args = append(args, status)
 		argID++
 	}
 
+	// 5. Visa Filter
 	if visaRequired == "No Sponsorship Needed" {
 		conditions = append(conditions, "p.visa_required = false")
 	} else if visaRequired == "Requires Visa" {
 		conditions = append(conditions, "p.visa_required = true")
 	}
 
+	// 6. Experience Filter (Using the new INT column)
 	if minExpStr != "" && minExpStr != "0" {
 		if minExp, err := strconv.Atoi(minExpStr); err == nil {
-			conditions = append(conditions, fmt.Sprintf("p.experience >= $%d", argID))
+			conditions = append(conditions, fmt.Sprintf("p.years_of_experience >= $%d", argID))
 			args = append(args, minExp)
 			argID++
 		}
 	}
 
-	// 4. Assemble final query string
-	finalQuery := baseQuery + " " + strings.Join(joins, " ") + " WHERE " + strings.Join(conditions, " AND ") + " LIMIT 50"
+	// Assemble final query
+	finalQuery := baseQuery + " " + strings.Join(joins, " ")
+	if len(conditions) > 0 {
+		finalQuery += " WHERE " + strings.Join(conditions, " AND ")
+	}
+	finalQuery += " LIMIT 50"
 
-	// 5. Execute with debug logging
 	rows, err := config.DB.Query(context.Background(), finalQuery, args...)
 	if err != nil {
-		fmt.Printf("[CRITICAL ERROR] SQL Query Failed: %v | Query: %s\n", err, finalQuery)
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Database error: " + err.Error()})
+		fmt.Printf("[CRITICAL ERROR] SearchTalent SQL Failed: %v\n", err)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to load candidates"})
 		return
 	}
 	defer rows.Close()
@@ -125,12 +130,11 @@ func SearchTalent(c *gin.Context) {
 	var candidates []map[string]interface{}
 	for rows.Next() {
 		var id, name, headline, location, statusStr, salary, currentCompany, education, lastActive, aiSummary string
-		var experience int
+		var expStr, skillsStr string
 		var visaReq, isSaved bool
-		var skillsBytes []byte
 
 		err := rows.Scan(
-			&id, &name, &headline, &location, &experience, &skillsBytes, &statusStr,
+			&id, &name, &headline, &location, &expStr, &skillsStr, &statusStr,
 			&salary, &currentCompany, &visaReq, &education, &lastActive, &aiSummary, &isSaved,
 		)
 		if err != nil {
@@ -138,20 +142,38 @@ func SearchTalent(c *gin.Context) {
 			continue
 		}
 
+		// Parse JSON safely
 		var skills []string
-		json.Unmarshal(skillsBytes, &skills)
+		json.Unmarshal([]byte(skillsStr), &skills)
+
+		var expArr []interface{}
+		json.Unmarshal([]byte(expStr), &expArr)
+
 		initials, color := generateAvatarContext(name)
 
 		candidates = append(candidates, map[string]interface{}{
-			"id": id, "name": name, "headline": headline, "location": location,
-			"experience": experience, "skills": skills, "status": statusStr,
-			"expectedSalary": salary, "currentCompany": currentCompany,
-			"visaRequired": visaReq, "education": education,
-			"lastActive": lastActive, "aiSummary": aiSummary,
-			"avatarInitials": initials, "avatarColor": color,
-			"matchScore": 85 + (len(skills) % 15),
-			"isSaved":    isSaved,
+			"id":             id,
+			"name":           name,
+			"headline":       headline,
+			"location":       location,
+			"experience":     len(expArr), // Fallback for UI display based on JSON array length
+			"skills":         skills,
+			"status":         statusStr,
+			"expectedSalary": salary,
+			"currentCompany": currentCompany,
+			"visaRequired":   visaReq,
+			"education":      education,
+			"lastActive":     lastActive,
+			"aiSummary":      aiSummary,
+			"avatarInitials": initials,
+			"avatarColor":    color,
+			"matchScore":     85 + (len(skills) % 15),
+			"isSaved":        isSaved,
 		})
+	}
+
+	if candidates == nil {
+		candidates = []map[string]interface{}{}
 	}
 
 	c.JSON(http.StatusOK, candidates)
@@ -210,9 +232,9 @@ func InviteCandidate(c *gin.Context) {
 
 	// Insert Notification/Invite (Adapt table name to your DB structure)
 	query := `
-		INSERT INTO messages (sender_id, receiver_id, job_context_id, content, type, created_at)
-		VALUES ($1, $2, $3, 'You have been invited to apply for an open role that matches your profile.', 'JOB_INVITE', NOW())
-	`
+       INSERT INTO messages (sender_id, receiver_id, job_context_id, content, type, created_at)
+       VALUES ($1, $2, $3, 'You have been invited to apply for an open role that matches your profile.', 'JOB_INVITE', NOW())
+    `
 	config.DB.Exec(ctx, query, recruiterID, candidateID, payload.JobID)
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Invite sent successfully"})

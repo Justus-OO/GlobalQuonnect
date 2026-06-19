@@ -16,4 +16,48 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  :root {
+    color-scheme: light;
+    background-color: #f8fafc;
+    --body-bg: #f8fafc;
+    --color-surface: #ffffff;
+    --brand-google-blue: #4285F4;
+    --brand-google-green: #34A853;
+    --brand-google-yellow: #FBBC05;
+    --brand-google-red: #EA4335;
+    --brand-linkedin: #0077b5;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    background-color: #0f172a;
+  }
+
+  body {
+    background-color: var(--body-bg, #f8fafc);
+  }
+
+  :root[data-theme='dark'] body {
+    --body-bg: #020617;
+    --color-slate-900: #e2e8f0;
+    --color-slate-100: #0f172a;
+    --color-slate-200: #1e293b;
+    --color-slate-300: #334155;
+    --color-slate-400: #94a3b8;
+    --color-slate-500: #64748b;
+    --color-slate-600: #475569;
+    --color-slate-700: #334155;
+    --color-slate-800: #0f172a;
+    --color-slate-900: #f8fafc;
+    --color-surface: #000000;
+    --brand-google-blue: #4285F4;
+    --brand-google-green: #34A853;
+    --brand-google-yellow: #FBBC05;
+    --brand-google-red: #EA4335;
+    --brand-linkedin: #0077b5;
+  }
+  :root {
+    --accent-success: #f0fdfa;
+    --accent-success-rgb: 240,253,250;
+  }
 }
