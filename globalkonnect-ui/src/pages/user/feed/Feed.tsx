@@ -1,50 +1,92 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
-  Image as ImageIcon, Video, Calendar, FileText, Sparkles, 
+  Image as ImageIcon, FileText, Sparkles, 
   MoreHorizontal, ThumbsUp, MessageSquare, Repeat2, Send, 
-  Globe, TrendingUp, UserPlus, Hash, BarChart2, CheckCircle2, Loader2
+  Globe, TrendingUp, UserPlus, Hash, BarChart2, CheckCircle2, Loader2, X, Plus, Search, Check,
+  ChevronRight, Briefcase
 } from 'lucide-react';
-import { feedService,  type Post, type SidebarData } from '../../../api/feed.service';
+import { feedService, type Post, type SidebarData } from '../../../api/feed.service';
 import { authService, type User } from '../../../api/auth.service';
-import { notify } from '../../../utils/ui';
+import { notify, useTheme } from '../../../utils/ui';
+
+// Extended Post interface
+interface FeedPost extends Post {
+  mediaUrl?: string | null;
+  imageUrl?: string | null;
+  image?: string | null;
+  repostedBy?: string;
+  commentsList?: Array<{ id: string; author: string; text: string; time: string; avatarGradient: string }>;
+  isOptimistic?: boolean;
+}
 
 export default function ProfessionalFeed() {
+  const navigate = useNavigate();
+  
   // --- Data State ---
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
+  const [posts, setPosts] = useState<FeedPost[]>([]);
   const [sidebar, setSidebar] = useState<SidebarData | null>(null);
+  const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({});
   
   // --- UI State ---
   const [isLoading, setIsLoading] = useState(true);
-  const [postInput, setPostInput] = useState('');
-  const [activeFilter, setActiveFilter] = useState('Recent'); // Changed default to 'Recent'
-  const [isDrafting, setIsDrafting] = useState(false);
+  const [activeFilter, setActiveFilter] = useState('Recent');
+  const [visibleCount, setVisibleCount] = useState(10);
+  const [showAllTrending, setShowAllTrending] = useState(false);
+  const [newTagInput, setNewTagInput] = useState('');
   
-  // --- Infinite Scroll State ---
-  const [visibleCount, setVisibleCount] = useState(10); // Start by showing 10 posts
+  // --- Modal & Compose State ---
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [postInput, setPostInput] = useState('');
+  const [isDrafting, setIsDrafting] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [mediaPreview, setMediaPreview] = useState<string | null>(null);
+  const [showPollBuilder, setShowPollBuilder] = useState(false);
+  const [pollOptions, setPollOptions] = useState(['', '']);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  // --- Comment & Share State ---
+  const [activeCommentPost, setActiveCommentPost] = useState<string | null>(null);
+  const [commentInput, setCommentInput] = useState('');
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [postToShare, setPostToShare] = useState<FeedPost | null>(null);
+  const [shareSearch, setShareSearch] = useState('');
+  const [selectedShareUsers, setSelectedShareUsers] = useState<string[]>([]);
+  const [shareMessage, setShareMessage] = useState('');
 
   // --- Initial Data Fetch ---
   useEffect(() => {
     const fetchAllData = async () => {
       setIsLoading(true);
       try {
-        const [userRes, feedRes, sidebarRes] = await Promise.all([
+        const [userRes, feedRes, sidebarRes, tagsRes] = await Promise.all([
           authService.getMe().catch(() => null),
           feedService.getFeed(activeFilter),
-          feedService.getSidebar()
+          feedService.getSidebar(),
+          feedService.getFollowedTags()
         ]);
         
         if (userRes) setCurrentUser(userRes.user);
         setPosts(feedRes || []);
-        setVisibleCount(10); // Reset visible count on filter change
+        setFollowedTags(tagsRes || []);
+        setVisibleCount(10);
         
-        const gradients = ['from-pink-500 to-rose-500', 'from-orange-400 to-amber-500', 'from-emerald-400 to-teal-500'];
+        const gradients = ['theme-primary-gradient', 'from-amber-400 to-orange-500', 'from-emerald-400 to-teal-500'];
         if (sidebarRes) {
-          sidebarRes.suggestions = sidebarRes.suggestions.map((s, i) => ({
+          sidebarRes.suggestions = sidebarRes.suggestions?.map((s, i) => ({
             ...s,
             gradient: s.gradient || gradients[i % gradients.length]
-          }));
+          })) || [];
+          
+          if (sidebarRes.trending && sidebarRes.trending.length < 5) {
+            sidebarRes.trending.push(
+              { topic: 'Remote Work Trends 2026', readers: '5k', trend: 'up' },
+              { topic: 'Data Science Salaries', readers: '3.2k', trend: 'neutral' },
+              { topic: 'Tech Layoffs Update', readers: '8k', trend: 'down' }
+            );
+          }
           setSidebar(sidebarRes);
         }
       } catch (error) {
@@ -57,367 +99,631 @@ export default function ProfessionalFeed() {
     fetchAllData();
   }, [activeFilter]);
 
-  // --- Background Polling for Live Feed Updates ---
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      try {
-        const freshPosts = await feedService.getFeed(activeFilter);
-        
-        if (freshPosts && freshPosts.length > 0) {
-          setPosts(currentPosts => {
-            // Intelligent Merge:
-            // 1. Update metrics (likes/comments) for posts we already have.
-            // 2. Add brand new posts to the top of the feed.
-            // 3. Keep older posts at the bottom so infinite scroll isn't ruined.
-            
-            const currentMap = new Map(currentPosts.map(p => [p.id, p]));
-            
-            const updatedFresh = freshPosts.map(fp => {
-              const existing = currentMap.get(fp.id);
-              // Preserve local "liked" state so it doesn't flicker while polling
-              if (existing) return { ...fp, isLiked: existing.isLiked }; 
-              return fp;
-            });
-
-            const freshIds = new Set(updatedFresh.map(p => p.id));
-            const olderPosts = currentPosts.filter(p => !freshIds.has(p.id));
-
-            return [...updatedFresh, ...olderPosts];
-          });
-        }
-      } catch (err) {
-        console.error("Failed to background refresh feed", err);
-      }
-    }, 10000); 
-
-    return () => clearInterval(interval);
-  }, [activeFilter]);
-
   // --- Infinite Scroll Logic ---
   useEffect(() => {
     const handleScroll = () => {
-      // If the user scrolls near the bottom of the page, increase the visible post count
-      if (
-        window.innerHeight + document.documentElement.scrollTop >= 
-        document.documentElement.offsetHeight - 500
-      ) {
-        setVisibleCount(prevCount => prevCount + 5); // Load 5 more posts
+      if (window.innerHeight + document.documentElement.scrollTop >= document.documentElement.offsetHeight - 500) {
+        setVisibleCount(prev => prev + 5);
       }
     };
-
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // --- Actions ---
-  const handleCreatePost = async () => {
-    if (!postInput.trim()) return;
-    try {
-      await feedService.createPost({
-        content: postInput,
-        postType: 'text',
-        tags: [] 
-      });
-      setPostInput('');
-      const feedRes = await feedService.getFeed(activeFilter);
-      setPosts(feedRes);
-    } catch (error) {
-      console.error("Failed to create post:", error);
+  // --- Modal & File Handlers ---
+  const handleOpenModal = (type: 'text' | 'media' | 'poll' = 'text') => {
+    setIsModalOpen(true);
+    if (type === 'poll') setShowPollBuilder(true);
+    if (type === 'media' && fileInputRef.current) fileInputRef.current.click();
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setPostInput('');
+    setSelectedFile(null);
+    setMediaPreview(null);
+    setShowPollBuilder(false);
+    setPollOptions(['', '']);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      setSelectedFile(file);
+      setMediaPreview(URL.createObjectURL(file));
+      setShowPollBuilder(false); 
+      setIsModalOpen(true);
     }
   };
-const handleVotePoll = async (postId: string, optionIdx: number) => {
-    // 1. Save a snapshot of the current posts for a rollback if the API call fails
-    const previousPosts = [...posts];
 
-    // 2. OPTIMISTIC UPDATE: Update the state locally for instant visual feedback
+  const removeMedia = () => {
+    setSelectedFile(null);
+    setMediaPreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handlePollOptionChange = (index: number, value: string) => {
+    const newOptions = [...pollOptions];
+    newOptions[index] = value;
+    setPollOptions(newOptions);
+  };
+
+  const addPollOption = () => {
+    if (pollOptions.length < 4) setPollOptions([...pollOptions, '']);
+  };
+
+  // --- Core Feed Actions ---
+  const handleCreatePost = async () => {
+    const finalContent = postInput.trim();
+    const finalFile = selectedFile;
+    const finalType = showPollBuilder ? 'poll' : 'text';
+    const finalPollOptions = pollOptions.filter(o => o.trim());
+
+    if (!finalContent && !finalFile && finalPollOptions.length === 0) return;
+
+    setIsModalOpen(false); 
+    
+    // Structure the payload explicitly for polls so backend receives options
+    const mediaPayload = showPollBuilder ? {
+      options: finalPollOptions.map(o => ({ text: o, percentage: 0 })),
+      totalVotes: 0
+    } : undefined;
+
+    const optimisticPostId = `temp-${Date.now()}`;
+    const optimisticPost: FeedPost = {
+      id: optimisticPostId,
+      author: {
+        id: currentUser?.id || 'local-user',
+        name: currentUser?.full_name || 'You',
+        headline: currentUser?.headline || 'Tech Professional',
+        time: 'Just now',
+        avatarGradient: 'theme-primary-gradient',
+      },
+      content: finalContent,
+      type: finalType,
+      mediaUrl: mediaPreview,
+      metrics: { likes: 0, comments: 0, reposts: 0 },
+      isLiked: false,
+      commentsList: [],
+      isOptimistic: true,
+      poll: showPollBuilder ? { 
+        options: finalPollOptions.map(o => ({ text: o, percentage: 0 })), 
+        totalVotes: 0, 
+        userVoted: false 
+      } : undefined
+    };
+
+    setPosts(prev => [optimisticPost, ...prev]);
+
+    setPostInput('');
+    setSelectedFile(null);
+    setMediaPreview(null);
+    setShowPollBuilder(false);
+    setPollOptions(['', '']);
+
+    try {
+      // Pass the mediaPayload down so `feed.service.ts` can send it
+      await feedService.createPost({ 
+        content: finalContent, 
+        postType: finalType, 
+        tags: [],
+        file: finalFile,
+        mediaPayload: mediaPayload 
+      });
+      
+      const feedRes = await feedService.getFeed(activeFilter);
+      if (feedRes) {
+         setPosts(feedRes.map(p => p.content === finalContent ? { ...p, mediaUrl: p.mediaUrl || optimisticPost.mediaUrl, commentsList: [] } : p));
+      }
+      notify({ type: 'success', title: 'Post Published', message: 'Your post is now live.' });
+    } catch (error) {
+      setPosts(prev => prev.filter(p => p.id !== optimisticPostId)); 
+      notify({ type: 'error', title: 'Upload Failed', message: 'Please try again.' });
+    }
+  };
+
+  const handleVotePoll = async (postId: string, optionIdx: number) => {
+    const previousPosts = [...posts];
     setPosts(currentPosts => currentPosts.map(post => {
       if (post.id === postId && post.poll && !post.poll.userVoted) {
-        const currentOptions = [...post.poll.options];
+        const currentOptions = [...(post.poll.options || [])];
         const oldTotalVotes = post.poll.totalVotes || 0;
         const newTotalVotes = oldTotalVotes + 1;
 
-        // Recalculate percentages optimistically for the bars to animate instantly
         const updatedOptions = currentOptions.map((opt, idx) => {
-          // Approximate the previous absolute votes for this option
-          const approxOldVotes = Math.round((opt.percentage / 100) * oldTotalVotes);
+          const approxOldVotes = Math.round(((opt.percentage || 0) / 100) * oldTotalVotes);
           const currentVotes = idx === optionIdx ? approxOldVotes + 1 : approxOldVotes;
-          
-          return {
-            ...opt,
-            percentage: newTotalVotes > 0 ? Math.round((currentVotes / newTotalVotes) * 100) : 0
-          };
+          return { ...opt, percentage: newTotalVotes > 0 ? Math.round((currentVotes / newTotalVotes) * 100) : 0 };
         });
 
-        return {
-          ...post,
-          poll: {
-            ...post.poll,
-            options: updatedOptions,
-            totalVotes: newTotalVotes,
-            userVoted: true,
-            selectedOptionIdx: optionIdx, // Mark checkmark on frontend
-          }
-        };
+        return { ...post, poll: { ...post.poll, options: updatedOptions, totalVotes: newTotalVotes, userVoted: true, selectedOptionIdx: optionIdx } };
       }
       return post;
     }));
 
-    // 3. PERSISTENCE LAYER: Fire payload silently to the Go backend
-    try {
-      await feedService.votePoll(postId, optionIdx);
-    } catch (error) {
-      console.error("Failed to submit poll vote to database:", error);
-      // Roll back to the previous state if the database rejects the request (e.g., duplicate vote)
-      setPosts(previousPosts);
-      notify({
-        type: 'error',
-        title: 'Vote failed',
-        message: 'Your vote was not saved. You may have already voted.',
-      });
-    }
+    try { await feedService.votePoll(postId, optionIdx); } 
+    catch { setPosts(previousPosts); }
   };
-
-
 
   const handleToggleLike = async (postId: string) => {
     setPosts(currentPosts => currentPosts.map(post => {
       if (post.id === postId) {
-        const isCurrentlyLiked = post.isLiked;
+        const isCurrentlyLiked = !!post.isLiked;
         return {
-          ...post,
-          isLiked: !isCurrentlyLiked,
-          metrics: {
-            ...post.metrics,
-            likes: isCurrentlyLiked ? post.metrics.likes - 1 : post.metrics.likes + 1
-          }
+          ...post, isLiked: !isCurrentlyLiked,
+          metrics: { ...post.metrics, likes: isCurrentlyLiked ? (post.metrics?.likes || 1) - 1 : (post.metrics?.likes || 0) + 1 }
         };
       }
       return post;
     }));
+    try { await feedService.toggleLike(postId); } catch {}
+  };
+
+  const handleRepost = async (originalPost: FeedPost) => {
+    setPosts(current => current.map(p => p.id === originalPost.id ? { ...p, metrics: { ...p.metrics, reposts: (p.metrics?.reposts || 0) + 1 } } : p));
+    const repost: FeedPost = {
+      ...originalPost,
+      id: `repost-${Date.now()}`,
+      repostedBy: currentUser?.full_name || 'You',
+      metrics: { likes: 0, comments: 0, reposts: 0 },
+      isLiked: false,
+      commentsList: [],
+    };
+    setPosts(current => [repost, ...current]);
+    notify({ type: 'success', title: 'Reposted', message: 'Added to your feed.' });
 
     try {
-      await feedService.toggleLike(postId);
-    } catch (error) {
-      console.error("Failed to toggle like:", error);
+      await feedService.repost(originalPost.id);
+    } catch (e) {
+      console.error("Failed to repost", e);
     }
+  };
+
+  const submitComment = async (postId: string) => {
+    if (!commentInput.trim()) return;
+    const text = commentInput.trim();
+    setCommentInput('');
+
+    const newComment = {
+      id: Date.now().toString(),
+      author: currentUser?.full_name || 'You',
+      text: text,
+      time: 'Just now',
+      avatarGradient: 'theme-primary-gradient'
+    };
+
+    setPosts(prev => prev.map(p => p.id === postId ? { 
+      ...p, 
+      metrics: { ...p.metrics, comments: (p.metrics?.comments || 0) + 1 },
+      commentsList: [...(p.commentsList || []), newComment]
+    } : p));
+
+    try {
+      await feedService.addComment(postId, text);
+    } catch (e) {
+      console.error("Failed to post comment", e);
+    }
+  };
+
+  const handleToggleFollowTag = async (tag: string) => {
+    setFollowedTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
+    try {
+      await feedService.toggleFollowTag(tag);
+    } catch (e) {
+      setFollowedTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
+    }
+  };
+
+  const handleAddTagSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTagInput.trim()) return;
+    const cleanTag = newTagInput.trim().replace(/^#+/, ''); // Remove all starting hashes
+    
+    if (!followedTags.includes(cleanTag)) {
+      setFollowedTags(prev => [...prev, cleanTag]);
+      try {
+        await feedService.toggleFollowTag(cleanTag);
+      } catch (e) {
+        setFollowedTags(prev => prev.filter(t => t !== cleanTag));
+      }
+    }
+    setNewTagInput('');
+  };
+
+  const openShareModal = (post: FeedPost) => {
+    setPostToShare(post);
+    setShareSearch('');
+    setSelectedShareUsers([]);
+    setShareMessage('');
+    setShareModalOpen(true);
+  };
+
+  const handleSendShare = () => {
+    if (selectedShareUsers.length === 0) return;
+    notify({ type: 'success', title: 'Sent Successfully', message: `Post shared with ${selectedShareUsers.length} connection(s).` });
+    setShareModalOpen(false);
+    setPostToShare(null);
   };
 
   const handleToggleFollow = async (userId: string) => {
     setLoadingStates(prev => ({ ...prev, [userId]: true }));
-    
     try {
       await feedService.toggleFollow(userId);
-      
-      setSidebar(prev => {
-          if (!prev) return null;
-          return {
-              ...prev,
-              suggestions: prev.suggestions.filter(s => s.id !== userId)
-          };
-      });
-  
-      setTimeout(async () => {
-          const updatedSidebar = await feedService.getSidebar();
-          const gradients = ['from-pink-500 to-rose-500', 'from-orange-400 to-amber-500', 'from-emerald-400 to-teal-500'];
-          updatedSidebar.suggestions = updatedSidebar.suggestions.map((s, i) => ({
-            ...s,
-            gradient: s.gradient || gradients[i % gradients.length]
-          }));
-          setSidebar(updatedSidebar);
-          setLoadingStates(prev => ({ ...prev, [userId]: false }));
-      }, 100);
-  
-    } catch (err) {
-      console.error("Connection failed", err);
+      setSidebar(prev => prev ? { ...prev, suggestions: prev.suggestions.filter(s => s.id !== userId) } : null);
+      notify({ type: 'success', title: 'Following', message: "You're now following this profile." });
+    } catch {
+      notify({ type: 'error', title: 'Connection Failed', message: "Unable to follow right now." });
+    } finally {
       setLoadingStates(prev => ({ ...prev, [userId]: false }));
     }
   };
 
   const handleAiDraft = async () => {
     if (!postInput.trim()) {
-      notify({
-        type: 'warning',
-        title: 'Enter a prompt',
-        message: 'Please enter a short topic in the text box before drafting.',
-      });
+      notify({ type: 'warning', title: 'Context Needed', message: 'Type a few words first to guide the AI.' });
       return;
     }
-    
     setIsDrafting(true);
     try {
       const response = await feedService.draftAiPost(postInput);
       setPostInput(response.draft);
-    } catch (error) {
-      console.error("Failed to draft post:", error);
-      notify({
-        type: 'error',
-        title: 'Draft failed',
-        message: 'AI drafting failed. Please try again.',
-      });
+    } catch {
+      notify({ type: 'error', title: 'Draft failed', message: 'AI drafting failed.' });
     } finally {
       setIsDrafting(false);
     }
   };
 
+  const colors = useTheme();
+
   return (
-    <div className="min-h-screen bg-[var(--body-bg)] font-sans pb-12">
-      <div className="w-full px-4 sm:px-6 lg:px-8 pt-8 grid grid-cols-1 md:grid-cols-12 gap-6 animate-in fade-in duration-500">
-        
-        {/* LEFT COLUMN: SHORTCUTS */}
-        <div className="hidden md:block md:col-span-4 lg:col-span-3 space-y-6">
-          <div className="sticky top-20 space-y-6">
-            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6">
-              <h3 className="text-sm font-extrabold text-slate-900 mb-4">Followed Topics</h3>
-              <div className="space-y-3">
-                {['ReactJS', 'SystemDesign', 'EUVisas', 'TechInterviews'].map(tag => (
-                  <div key={tag} className="flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-blue-600 cursor-pointer transition-colors">
-                    <Hash className="w-4 h-4 text-slate-400" /> {tag}
-                  </div>
-                ))}
+    <div className="w-full h-full font-sans pb-12 overflow-x-hidden" style={{ backgroundColor: colors.background }}>
+      
+      {/* Hidden Global File Input */}
+      <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="image/*,.pdf,.doc,.docx" />
+
+      {/* --- SHARE / SEND MODAL --- */}
+      {shareModalOpen && postToShare && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="theme-surface w-full max-w-md rounded-3xl shadow-2xl flex flex-col max-h-[85vh] border theme-border animate-in zoom-in-95">
+            <div className="flex justify-between items-center p-5 border-b theme-border">
+              <h3 className="font-extrabold theme-text text-lg">Send Post</h3>
+              <button onClick={() => setShareModalOpen(false)} className="text-(--color-muted) hover:text-(--color-text) hover:bg-(--color-surface-alt) p-2 rounded-full transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 flex-1 overflow-y-auto custom-scrollbar">
+              <div className="relative mb-4">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--color-muted)" />
+                <input 
+                  type="text" 
+                  placeholder="Search connections..." 
+                  value={shareSearch}
+                  onChange={e => setShareSearch(e.target.value)}
+                  className="w-full bg-(--color-surface-alt) border border-transparent focus:border-(--color-primary) rounded-xl py-3 pl-10 pr-4 text-sm font-medium outline-none text-(--color-text) transition-colors"
+                />
               </div>
+              <textarea 
+                rows={2}
+                placeholder="Add an optional message..."
+                value={shareMessage}
+                onChange={e => setShareMessage(e.target.value)}
+                className="w-full bg-transparent border theme-border rounded-xl px-4 py-3 outline-none focus:border-(--color-primary) text-sm font-medium placeholder-(--color-muted) resize-none mb-4"
+              />
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-(--color-muted) uppercase tracking-wider mb-3">Suggested</p>
+                {sidebar?.suggestions?.filter(s => s.name.toLowerCase().includes(shareSearch.toLowerCase())).map(person => {
+                  const isSelected = selectedShareUsers.includes(person.id);
+                  return (
+                    <div 
+                      key={person.id} 
+                      onClick={() => setSelectedShareUsers(prev => isSelected ? prev.filter(id => id !== person.id) : [...prev, person.id])}
+                      className="flex items-center justify-between p-2 hover:bg-(--color-surface-alt) rounded-xl cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${person.gradient} flex items-center justify-center text-white font-extrabold text-sm`}>
+                          {person.name.charAt(0)}
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-extrabold theme-text leading-tight">{person.name}</h4>
+                          <p className="text-[11px] font-medium text-(--color-muted)">{person.role}</p>
+                        </div>
+                      </div>
+                      <div className={`w-6 h-6 rounded-full border flex items-center justify-center transition-colors ${isSelected ? 'bg-(--color-primary) border-(--color-primary)' : 'border-(--color-border)'}`}>
+                        {isSelected && <Check className="w-4 h-4 text-white" />}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="p-4 border-t theme-border flex justify-end bg-(--color-surface-alt)/30 rounded-b-3xl">
+              <button 
+                onClick={handleSendShare}
+                disabled={selectedShareUsers.length === 0}
+                className={`px-6 py-2.5 rounded-full font-bold text-sm transition-all ${selectedShareUsers.length > 0 ? 'theme-btn-primary shadow-lg shadow-(--color-primary)/20 active:scale-95' : 'bg-(--color-surface-alt) text-(--color-muted) cursor-not-allowed border theme-border'}`}
+              >
+                Send {selectedShareUsers.length > 0 ? `(${selectedShareUsers.length})` : ''}
+              </button>
             </div>
           </div>
         </div>
+      )}
 
-        {/* MIDDLE COLUMN: MAIN FEED */}
-        <div className="col-span-1 md:col-span-8 lg:col-span-6 space-y-6">
-          
-          {/* CREATE POST WIDGET */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5">
-            <div className="flex gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white font-extrabold text-lg shrink-0 shadow-sm">
-                {currentUser?.full_name?.charAt(0) || 'U'}
-              </div>
-              <div className="flex-1">
-                <textarea 
-                  rows={3}
-                  placeholder="Share your technical insights or job updates..."
-                  value={postInput}
-                  onChange={(e) => setPostInput(e.target.value)}
-                  className="w-full bg-[var(--body-bg)] border border-slate-200 rounded-2xl px-4 py-3 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all text-[15px] font-medium placeholder-slate-400 resize-none custom-scrollbar"
-                />
-              </div>
-            </div>
+      {/* --- POST CREATION MODAL --- */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-[55] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="theme-surface w-full max-w-2xl rounded-3xl shadow-2xl flex flex-col max-h-[90vh] border theme-border animate-in zoom-in-95 relative overflow-hidden">
             
-            <div className="flex flex-wrap items-center justify-between mt-4 pl-16">
-              <div className="flex gap-1 sm:gap-2">
-                <button className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-xl text-slate-500 font-bold text-sm transition-colors tooltip" title="Add Media">
-                  <ImageIcon className="w-5 h-5 text-blue-500" /> <span className="hidden sm:inline">Media</span>
+            {/* Modal Header */}
+            <div className="flex justify-between items-center p-5 border-b theme-border bg-gradient-to-r from-transparent via-(--color-primary-bg) to-transparent opacity-95">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full theme-primary-gradient flex items-center justify-center text-white font-extrabold shadow-md ring-2 ring-(--color-surface)">
+                  {currentUser?.full_name?.charAt(0) || 'U'}
+                </div>
+                <div>
+                  <h3 className="font-extrabold theme-text text-sm">{currentUser?.full_name || 'You'}</h3>
+                  <span className="text-[10px] font-bold text-(--color-primary) bg-(--color-primary-bg) px-2 py-0.5 rounded-full flex items-center gap-1 mt-0.5">
+                    <Globe className="w-3 h-3" /> Posting to Anyone
+                  </span>
+                </div>
+              </div>
+              <button onClick={handleCloseModal} className="text-(--color-muted) hover:text-(--color-text) hover:bg-(--color-surface-alt) p-2 rounded-full transition-colors bg-(--color-surface) shadow-sm border theme-border">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
+              <textarea 
+                rows={5}
+                placeholder="What do you want to talk about?"
+                value={postInput}
+                onChange={(e) => setPostInput(e.target.value)}
+                className="w-full bg-transparent border-none text-(--color-text) outline-none text-lg resize-none placeholder-(--color-muted) font-medium"
+                autoFocus
+              />
+
+              {/* Dynamic Image Preview */}
+              {mediaPreview && (
+                <div className="relative mt-4 rounded-3xl overflow-hidden border theme-border group shadow-sm bg-(--body-bg) animate-in fade-in">
+                  <img src={mediaPreview} alt="Upload preview" className="w-full max-h-[400px] object-contain" />
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors"></div>
+                  <button onClick={removeMedia} className="absolute top-4 right-4 bg-slate-900/80 text-white p-2 rounded-full opacity-0 group-hover:opacity-100 transition-all hover:bg-black hover:scale-105 active:scale-95 shadow-lg backdrop-blur-sm">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {/* Dynamic Poll Builder */}
+              {showPollBuilder && (
+                <div className="mt-4 border theme-border rounded-3xl p-5 space-y-4 bg-(--color-surface-alt) shadow-inner animate-in fade-in slide-in-from-bottom-2">
+                  <div className="flex justify-between items-center mb-2">
+                    <h4 className="text-sm font-extrabold theme-text flex items-center gap-2"><BarChart2 className="w-4 h-4 theme-primary" /> Create a Poll</h4>
+                    <button onClick={() => setShowPollBuilder(false)} className="text-(--color-muted) hover:text-(--color-danger) bg-(--color-surface) p-1.5 rounded-full shadow-sm"><X className="w-4 h-4" /></button>
+                  </div>
+                  {pollOptions.map((opt, index) => (
+                    <div className="relative group" key={index}>
+                      <input 
+                        type="text"
+                        placeholder={`Option ${index + 1}`}
+                        value={opt}
+                        onChange={(e) => handlePollOptionChange(index, e.target.value)}
+                        className="w-full bg-(--color-surface) border theme-border text-sm font-bold text-(--color-text) rounded-2xl px-4 py-3.5 outline-none focus:border-(--color-primary) focus:ring-4 focus:ring-(--color-primary-bg) transition-all shadow-sm"
+                      />
+                    </div>
+                  ))}
+                  {pollOptions.length < 4 && (
+                    <button onClick={addPollOption} className="text-sm font-extrabold text-(--color-primary) flex items-center gap-1.5 hover:bg-(--color-primary-bg) px-4 py-2 rounded-xl transition-colors mt-2">
+                      <Plus className="w-4 h-4" /> Add Option
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer Controls */}
+            <div className="p-4 border-t theme-border flex items-center justify-between bg-(--color-surface-alt)/50 rounded-b-3xl">
+              <div className="flex items-center gap-1">
+                <button onClick={() => handleOpenModal('media')} className="p-3 rounded-full hover:bg-(--color-surface) text-(--color-muted) hover:text-(--color-primary) transition-colors tooltip" title="Add Image">
+                  <ImageIcon className="w-5 h-5" />
                 </button>
-                <button className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-xl text-slate-500 font-bold text-sm transition-colors tooltip" title="Create Poll">
-                  <BarChart2 className="w-5 h-5 text-amber-500" /> <span className="hidden sm:inline">Poll</span>
+                <button onClick={() => handleOpenModal('poll')} className="p-3 rounded-full hover:bg-(--color-surface) text-(--color-muted) hover:text-(--color-warning) transition-colors tooltip" title="Add Poll">
+                  <BarChart2 className="w-5 h-5" />
                 </button>
-                <button className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-xl text-slate-500 font-bold text-sm transition-colors tooltip" title="Add Document">
-                  <FileText className="w-5 h-5 text-emerald-500" /> <span className="hidden sm:inline">Document</span>
+                <button onClick={() => handleOpenModal('media')} className="p-3 rounded-full hover:bg-(--color-surface) text-(--color-muted) hover:text-(--color-success) transition-colors tooltip" title="Add Document">
+                  <FileText className="w-5 h-5" />
                 </button>
               </div>
-              
               <div className="flex items-center gap-3">
                 <button 
                   onClick={handleAiDraft}
                   disabled={isDrafting}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl text-xs font-extrabold transition-colors disabled:opacity-50"
+                  className="flex items-center gap-2 px-4 py-2.5 bg-(--color-primary-bg) text-(--color-primary) hover:opacity-80 rounded-2xl text-sm font-extrabold transition-colors disabled:opacity-50"
                 >
-                  {isDrafting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} 
+                  {isDrafting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} 
                   {isDrafting ? 'Drafting...' : 'AI Draft'}
                 </button>
                 <button 
                   onClick={handleCreatePost}
-                  disabled={!postInput.trim()}
-                  className={`px-5 py-2 rounded-full font-bold text-sm transition-all ${postInput.trim().length > 0 ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20 active:scale-95' : 'bg-slate-100 text-slate-400'}`}
+                  disabled={!postInput.trim() && !mediaPreview && (!showPollBuilder || !pollOptions[0])}
+                  className={`px-8 py-2.5 rounded-full font-bold text-sm transition-all ${postInput.trim().length > 0 || mediaPreview || (showPollBuilder && pollOptions[0]) ? 'theme-btn-primary shadow-lg shadow-(--color-primary)/20 active:scale-95' : 'bg-(--color-surface-alt) text-(--color-muted) cursor-not-allowed border theme-border'}`}
                 >
                   Post
                 </button>
               </div>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* FEED DIVIDER & SORT */}
-          <div className="flex items-center gap-4 py-2">
-            <div className="flex-1 h-px bg-slate-200"></div>
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+      {/* --- MAIN 2-COLUMN LAYOUT --- */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 px-4 sm:px-6 lg:px-8 pt-8 animate-in fade-in duration-500">
+        
+        {/* MAIN FEED COLUMN (8 Columns) */}
+        <div className="lg:col-span-8 space-y-6 lg:space-y-8">
+          
+          {/* INLINE COMPOSER TRIGGER */}
+          <div className="theme-surface rounded-3xl border theme-border shadow-md hover:shadow-lg transition-all p-5 sm:p-6 relative overflow-hidden group">
+            <div className="absolute inset-0 bg-gradient-to-r from-(--color-primary-bg) to-transparent opacity-0 group-hover:opacity-50 transition-opacity duration-500 pointer-events-none"></div>
+            <div className="flex gap-4 items-center relative z-10">
+              <div className="w-12 h-12 rounded-full theme-primary-gradient flex items-center justify-center text-white font-extrabold text-lg shrink-0 shadow-md cursor-pointer hover:scale-105 transition-transform ring-4 ring-(--color-surface)">
+                {currentUser?.full_name?.charAt(0) || 'U'}
+              </div>
+              <button 
+                onClick={() => handleOpenModal('text')}
+                className="flex-1 bg-(--body-bg) border border-(--color-border) hover:border-(--color-primary)/30 text-left px-6 py-4 rounded-full text-[15px] font-semibold text-(--color-muted) hover:text-(--color-primary) transition-all outline-none shadow-inner"
+              >
+                Share your technical insights, updates, or photos...
+              </button>
+            </div>
+            
+            <div className="flex items-center justify-around mt-5 pt-4 border-t theme-border relative z-10">
+              <button onClick={() => handleOpenModal('media')} className="flex items-center gap-2.5 px-5 py-2.5 rounded-2xl transition-colors text-sm font-bold text-(--color-muted) hover:bg-(--color-surface-alt) hover:text-(--color-primary) group/btn">
+                <ImageIcon className="w-5 h-5 theme-primary group-hover/btn:scale-110 transition-transform" /> <span className="hidden sm:inline">Media</span>
+              </button>
+              <button onClick={() => handleOpenModal('poll')} className="flex items-center gap-2.5 px-5 py-2.5 rounded-2xl transition-colors text-sm font-bold text-(--color-muted) hover:bg-(--color-surface-alt) hover:text-(--color-warning) group/btn">
+                <BarChart2 className="w-5 h-5 text-(--color-warning) group-hover/btn:scale-110 transition-transform" /> <span className="hidden sm:inline">Poll</span>
+              </button>
+              <button onClick={() => handleOpenModal('media')} className="flex items-center gap-2.5 px-5 py-2.5 rounded-2xl transition-colors text-sm font-bold text-(--color-muted) hover:bg-(--color-surface-alt) hover:text-(--color-success) group/btn">
+                <FileText className="w-5 h-5 text-(--color-success) group-hover/btn:scale-110 transition-transform" /> <span className="hidden sm:inline">Document</span>
+              </button>
+            </div>
+          </div>
+
+          {/* SORT HEADER */}
+          <div className="flex items-center gap-4 py-1">
+            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-(--color-border) to-transparent opacity-50"></div>
+            <div className="flex items-center gap-2 text-xs font-bold text-(--color-muted)">
               Sort by: 
               <select 
                 value={activeFilter}
                 onChange={(e) => setActiveFilter(e.target.value)}
-                className="bg-transparent text-slate-900 font-extrabold outline-none cursor-pointer"
+                className="bg-transparent text-(--color-text) font-extrabold outline-none cursor-pointer hover:text-(--color-primary) transition-colors"
               >
                 <option value="Recent">Recent</option>
                 <option value="Top">Top</option>
               </select>
             </div>
+            <div className="flex-1 h-px bg-gradient-to-l from-transparent via-(--color-border) to-transparent opacity-50"></div>
           </div>
 
-          {/* LOADING SKELETON */}
+          {/* LOADING STATE */}
           {isLoading && (
-            <div className="flex flex-col items-center justify-center p-12 text-slate-400">
-              <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-4" />
-              <p className="font-medium text-sm">Loading feed...</p>
+            <div className="flex flex-col items-center justify-center p-16 text-(--color-muted)">
+              <Loader2 className="w-10 h-10 animate-spin theme-primary mb-4" />
+              <p className="font-bold text-sm tracking-wide">Fetching latest posts...</p>
             </div>
           )}
 
-          {/* POSTS ITERATION (Sliced for Infinite Scroll) */}
+          {/* POSTS LIST */}
           {!isLoading && posts.slice(0, visibleCount).map((post) => (
-            <div key={post.id} className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-4">
+            <div key={post.id} className={`relative theme-surface rounded-3xl border theme-border shadow-sm hover:shadow-md transition-all overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500 ${post.isOptimistic ? 'opacity-90 scale-[0.99] pointer-events-none' : ''}`}>
               
-              <div className="p-5 flex justify-between items-start">
-                <div className="flex gap-3 items-center">
-                  <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${post.author.avatarGradient || 'from-slate-400 to-slate-500'} flex items-center justify-center text-white font-extrabold text-lg shadow-sm cursor-pointer`}>
-                    {post.author.name.charAt(0)}
+              {/* PUBLISHING OVERLAY - EXTREMELY IMPORTANT FOR UX */}
+              {post.isOptimistic && (
+                <div className="absolute inset-0 z-50 bg-(--color-surface)/60 backdrop-blur-[2px] flex flex-col items-center justify-center rounded-3xl">
+                   <div className="bg-(--body-bg) border theme-border px-6 py-4 rounded-2xl shadow-xl flex items-center gap-4 animate-pulse">
+                     <Loader2 className="w-6 h-6 animate-spin theme-primary" />
+                     <span className="font-black text-sm theme-text tracking-wide uppercase">Publishing Post...</span>
+                   </div>
+                </div>
+              )}
+
+              {/* REPOST HEADER */}
+              {post.repostedBy && (
+                <div className="px-6 pt-5 pb-1 flex items-center gap-2 text-xs font-bold text-(--color-muted)">
+                  <Repeat2 className="w-4 h-4 text-(--color-primary)" /> {post.repostedBy} reposted this
+                </div>
+              )}
+
+              <div className="p-6 flex justify-between items-start">
+                <div className="flex gap-4 items-center">
+                  <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-linear-to-br ${post.author?.avatarGradient || 'theme-primary-gradient'} flex items-center justify-center text-white font-extrabold text-xl shadow-md cursor-pointer hover:scale-105 transition-transform`}>
+                    {post.author?.name?.charAt(0) || 'U'}
                   </div>
                   <div>
-                    <h3 className="font-extrabold text-slate-900 hover:text-blue-600 cursor-pointer transition-colors leading-tight flex items-center gap-1.5">
-                      {post.author.name}
-                      {post.author.isAi && <Sparkles className="w-3.5 h-3.5 text-purple-500" title="AI Agent" />}
+                    <h3 className="font-black theme-text hover:text-(--color-primary) text-base cursor-pointer transition-colors leading-tight flex items-center gap-1.5">
+                      {post.author?.name}
+                      {post.author?.isAi && <Sparkles className="w-4 h-4 theme-primary" aria-label="AI Agent" />}
                     </h3>
-                    <p className="text-xs font-medium text-slate-500 mt-0.5 truncate max-w-[250px] sm:max-w-xs">{post.author.headline}</p>
-                    <div className="flex items-center gap-1 text-[11px] font-bold text-slate-400 mt-0.5">
-                      {post.author.time} • <Globe className="w-3 h-3" />
+                    <p className="text-xs font-semibold text-(--color-muted) mt-1 truncate max-w-[250px] sm:max-w-md">{post.author?.headline}</p>
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-(--color-muted) mt-1 bg-(--color-surface-alt) w-fit px-2 py-0.5 rounded-full">
+                      {post.author?.time} • <Globe className="w-3 h-3" />
                     </div>
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <button className="text-blue-600 font-extrabold text-sm hover:bg-blue-50 px-3 py-1.5 rounded-full transition-colors flex items-center gap-1">
+                  <button onClick={() => handleToggleFollow(post.author?.id || '')} className="hidden sm:flex text-(--color-primary) font-extrabold text-sm hover:bg-(--color-primary-bg) px-4 py-2 rounded-full transition-colors items-center gap-1.5 border border-transparent hover:border-(--color-primary)/20">
                     <UserPlus className="w-4 h-4" /> Follow
                   </button>
-                  <button className="text-slate-400 hover:bg-slate-50 p-1.5 rounded-full transition-colors">
+                  <button className="text-(--color-muted) hover:bg-(--color-surface-alt) p-2 rounded-full transition-colors">
                     <MoreHorizontal className="w-5 h-5" />
                   </button>
                 </div>
               </div>
 
-              <div className="px-5 pb-3 text-[15px] text-slate-800 font-medium leading-relaxed whitespace-pre-wrap">
-                {post.content}
-              </div>
-
-              {post.tags && post.tags.length > 0 && (
-                <div className="px-5 pb-4 flex gap-2 flex-wrap">
-                  {post.tags.map(tag => (
-                    <span key={tag} className="text-sm font-extrabold text-blue-600 hover:underline cursor-pointer">{tag}</span>
-                  ))}
+              {/* POST CONTENT */}
+              {post.content && (
+                <div className="px-6 pb-4 text-[15px] theme-text font-medium leading-relaxed whitespace-pre-wrap">
+                  {post.content}
                 </div>
               )}
 
-              {/* Rich Media: Job Card */}
+              {/* IMAGE / MEDIA RENDERING */}
+              {(post.mediaUrl || post.imageUrl || post.image) && (
+                <div className="px-5 pb-5">
+                  <div className="rounded-2xl overflow-hidden border theme-border shadow-sm">
+                    <img 
+                      src={post.mediaUrl || post.imageUrl || post.image || ''} 
+                      alt="Post media" 
+                      className="w-full object-cover max-h-[600px] hover:scale-[1.02] transition-transform duration-700 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+              
+              {/* TAGS */}
+              {post.tags && post.tags.length > 0 && (
+                <div className="px-6 pb-5 flex gap-2 flex-wrap">
+                  {post.tags.map(tag => {
+                    const displayTag = tag.replace(/^#+/, '');
+                    return (
+                      <span key={tag} className="text-sm font-extrabold text-(--color-primary) hover:bg-(--color-primary-bg) px-2 py-0.5 rounded-md cursor-pointer transition-colors">
+                        #{displayTag}
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* JOB CARD */}
               {post.type === 'job' && post.jobCard && (
-                <div className="mx-5 mb-4 p-4 border border-slate-200 rounded-2xl bg-[var(--body-bg)] hover:bg-white hover:shadow-md transition-all cursor-pointer group">
-                  <div className="flex justify-between items-start mb-2">
-                    <h4 className="font-extrabold text-lg text-slate-900 group-hover:text-blue-600 transition-colors">{post.jobCard.title}</h4>
-                    <span className="bg-emerald-100 text-emerald-700 text-[10px] font-extrabold px-2 py-1 rounded-md flex items-center gap-1 whitespace-nowrap">
-                      <Sparkles className="w-3 h-3" /> {post.jobCard.match}% Match
+                <div className="mx-6 mb-5 p-5 border theme-border rounded-2xl bg-(--body-bg) hover:shadow-md transition-shadow group">
+                  <div className="flex justify-between items-start mb-3">
+                    <h4 className="font-extrabold text-lg theme-text group-hover:text-(--color-primary) transition-colors flex items-center gap-2">
+                      <Briefcase className="w-5 h-5 theme-primary" /> {post.jobCard.title}
+                    </h4>
+                    <span className="bg-(--color-success-bg) text-(--color-success) text-xs font-black px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm border border-(--color-success)/20">
+                      <Sparkles className="w-3.5 h-3.5" /> {post.jobCard.match || 90}% Match
                     </span>
                   </div>
-                  <p className="text-sm font-semibold text-slate-600 mb-3">{post.jobCard.location}</p>
+                  <p className="text-sm font-semibold text-(--color-muted) mb-4">{post.jobCard.location}</p>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-extrabold text-slate-900 bg-white px-2 py-1 border border-slate-200 rounded-lg shadow-sm">{post.jobCard.salary}</span>
-                    <button className="text-sm font-extrabold text-white bg-slate-900 px-4 py-2 rounded-xl hover:bg-slate-800 transition-colors">View Role</button>
+                    <span className="text-sm font-black theme-text bg-(--color-surface) px-3 py-1.5 border theme-border rounded-xl shadow-sm">{post.jobCard.salary}</span>
+                    <button 
+                      onClick={() => navigate(`/dashboard/jobs?selected=${post.id}`)}
+                      className="text-sm font-black text-white bg-(--color-primary) hover:bg-(--color-primary-strong) px-5 py-2.5 rounded-xl transition-colors shadow-md shadow-(--color-primary)/20 active:scale-95 flex items-center gap-2"
+                    >
+                      View Role <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
               )}
 
-{/* Rich Media: Poll */}
-              {post.type === 'poll' && post.poll && (
-                <div className="mx-5 mb-4 p-5 border border-slate-200 rounded-2xl bg-white shadow-sm">
+              {/* POLL */}
+              {post.type === 'poll' && post.poll && post.poll.options && (
+                <div className="mx-6 mb-5 p-6 border theme-border rounded-3xl bg-(--color-surface-alt) shadow-inner">
                   <div className="space-y-3">
                     {post.poll.options.map((opt, idx) => {
                       const hasVoted = post.poll?.userVoted;
@@ -429,190 +735,291 @@ const handleVotePoll = async (postId: string, optionIdx: number) => {
                           onClick={() => !hasVoted && handleVotePoll(post.id, idx)}
                           className={`relative group ${hasVoted ? 'cursor-default' : 'cursor-pointer'}`}
                         >
-                          <div className={`w-full h-10 rounded-xl overflow-hidden relative border transition-all duration-300 ${
-                            isSelected 
-                              ? 'border-blue-500 ring-1 ring-blue-500' 
-                              : hasVoted 
-                                ? 'border-slate-200' 
-                                : 'border-slate-300 bg-white hover:border-blue-400 hover:bg-blue-50'
+                          <div className={`w-full h-11 rounded-2xl overflow-hidden relative border transition-all duration-300 ${
+                            isSelected ? 'border-(--color-primary) ring-2 ring-(--color-primary)/20' : 
+                            hasVoted ? 'border-(--color-border)' : 'border-(--color-border) bg-(--color-surface) hover:border-(--color-primary) hover:bg-(--color-primary-bg)'
                           }`}>
                             
-                            {/* The Progress Bar - ONLY shows if they have voted */}
                             {hasVoted && (
                               <div 
-                                className={`absolute left-0 top-0 h-full transition-all duration-1000 ease-out ${
-                                  isSelected ? 'bg-blue-100' : 'bg-slate-100'
-                                }`} 
-                                style={{ width: `${opt.percentage}%` }}
+                                className={`absolute left-0 top-0 h-full transition-all duration-1000 ease-out ${isSelected ? 'theme-primary-bg' : 'bg-(--color-border)'}`} 
+                                style={{ width: `${opt.percentage || 0}%` }}
                               />
                             )}
                             
-                            {/* Text and Percentage */}
-                            <div className="absolute inset-0 flex items-center justify-between px-4 z-10">
-                              <span className={`font-bold text-sm ${isSelected ? 'text-blue-800' : 'text-slate-700'}`}>
+                            <div className="absolute inset-0 flex items-center justify-between px-5 z-10">
+                              <span className={`font-bold text-sm ${isSelected ? 'text-(--color-primary-strong)' : 'text-(--color-text)'}`}>
                                 {opt.text}
                               </span>
                               {hasVoted && (
-                                <span className={`font-extrabold text-sm ${isSelected ? 'text-blue-800' : 'text-slate-500'}`}>
-                                  {opt.percentage}%
+                                <span className={`font-extrabold text-sm ${isSelected ? 'text-(--color-primary-strong)' : 'text-(--color-muted)'}`}>
+                                  {opt.percentage || 0}%
                                 </span>
                               )}
                             </div>
                             
-                            {/* Selected Checkmark Icon */}
                             {isSelected && (
-                              <div className="absolute right-12 top-1/2 -translate-y-1/2 z-10">
-                                <CheckCircle2 className="w-4 h-4 text-blue-600" />
+                              <div className="absolute right-5 top-1/2 -translate-y-1/2 z-10">
+                                <CheckCircle2 className="w-5 h-5 text-(--color-primary)" />
                               </div>
                             )}
-
                           </div>
                         </div>
-                      );
+                      )
                     })}
                   </div>
-                  <p className="text-xs font-bold text-slate-400 mt-4 flex items-center gap-1.5">
+                  <p className="text-xs font-bold text-(--color-muted) mt-4 flex items-center gap-1.5 bg-(--color-surface) w-fit px-3 py-1 rounded-full border theme-border">
                     {post.poll?.totalVotes?.toLocaleString() || 0} votes 
                     {post.poll?.userVoted && (
                       <>
                         <span>•</span>
-                        <span className="text-blue-600">You voted</span>
+                        <span className="text-(--color-primary)">You voted</span>
                       </>
                     )}
                   </p>
                 </div>
               )}
 
-              {/* Engagement Metrics */}
-              <div className="px-5 py-3 flex items-center justify-between border-t border-slate-100/60">
-                <div className="flex items-center gap-1.5 cursor-pointer hover:underline">
-                  <div className="flex -space-x-1">
-                    <div className="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center border border-white"><ThumbsUp className="w-3 h-3 text-white" /></div>
-                    <div className="w-5 h-5 rounded-full bg-rose-500 flex items-center justify-center border border-white"><Sparkles className="w-3 h-3 text-white" /></div>
+              {/* ENGAGEMENT METRICS */}
+              <div className="px-6 py-3.5 flex items-center justify-between border-t border-(--color-border)">
+                <div className="flex items-center gap-2 cursor-pointer hover:underline group">
+                  <div className="flex -space-x-1.5">
+                    <div className="w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center border-2 border-(--color-surface) shadow-sm group-hover:-translate-y-0.5 transition-transform"><ThumbsUp className="w-3 h-3 text-white" /></div>
+                    <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center border-2 border-(--color-surface) shadow-sm group-hover:-translate-y-0.5 transition-transform delay-75"><Sparkles className="w-3 h-3 text-white" /></div>
                   </div>
-                  <span className="text-xs font-semibold text-slate-500 ml-1">{post.metrics.likes}</span>
+                  <span className="text-xs font-bold text-(--color-muted) ml-1">{post.metrics?.likes || 0}</span>
                 </div>
-                <div className="flex gap-3 text-xs font-semibold text-slate-500">
-                  <span className="hover:text-blue-600 cursor-pointer hover:underline">{post.metrics.comments} comments</span>
-                  <span className="hover:text-blue-600 cursor-pointer hover:underline">{post.metrics.reposts} reposts</span>
+                <div className="flex gap-4 text-xs font-bold text-(--color-muted)">
+                  <span onClick={() => setActiveCommentPost(activeCommentPost === post.id ? null : post.id)} className="hover:text-(--color-primary) cursor-pointer hover:underline transition-colors">{post.metrics?.comments || 0} comments</span>
+                  <span className="hover:text-(--color-primary) cursor-pointer hover:underline transition-colors">{post.metrics?.reposts || 0} reposts</span>
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="px-2 py-1.5 flex items-center justify-between border-t border-slate-100">
+              {/* ACTION BUTTONS */}
+              <div className="px-3 py-2 flex items-center justify-between border-t border-(--color-border) bg-(--color-surface-alt)/30">
                 <button 
                   onClick={() => handleToggleLike(post.id)}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm transition-colors ${post.isLiked ? 'text-blue-600 bg-blue-50' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'}`}
+                  className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-[13px] transition-all active:scale-95 ${post.isLiked ? 'text-(--color-primary) bg-(--color-primary-bg)' : 'text-(--color-muted) hover:bg-(--color-surface) hover:text-(--color-text)'}`}
                 >
-                  <ThumbsUp className={`w-5 h-5 ${post.isLiked ? 'fill-current' : ''}`} /> <span className="hidden sm:inline">Like</span>
+                  <ThumbsUp className={`w-5 h-5 ${post.isLiked ? 'fill-current transform -rotate-12 scale-110 transition-transform' : 'transition-transform'}`} /> <span className="hidden sm:inline">Like</span>
                 </button>
-                <button className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition-colors">
+                <button 
+                  onClick={() => setActiveCommentPost(activeCommentPost === post.id ? null : post.id)} 
+                  className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-[13px] transition-all active:scale-95 ${activeCommentPost === post.id ? 'text-(--color-primary) bg-(--color-primary-bg)' : 'text-(--color-muted) hover:bg-(--color-surface) hover:text-(--color-text)'}`}
+                >
                   <MessageSquare className="w-5 h-5" /> <span className="hidden sm:inline">Comment</span>
                 </button>
-                <button className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition-colors">
+                <button 
+                  onClick={() => handleRepost(post)} 
+                  className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-[13px] text-(--color-muted) hover:bg-(--color-surface) hover:text-(--color-success) transition-all active:scale-95"
+                >
                   <Repeat2 className="w-5 h-5" /> <span className="hidden sm:inline">Repost</span>
                 </button>
-                <button className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition-colors">
+                <button 
+                  onClick={() => openShareModal(post)} 
+                  className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl font-bold text-[13px] text-(--color-muted) hover:bg-(--color-surface) hover:text-(--color-primary) transition-all active:scale-95"
+                >
                   <Send className="w-5 h-5" /> <span className="hidden sm:inline">Send</span>
                 </button>
               </div>
+
+              {/* INLINE COMMENT SECTION */}
+              {activeCommentPost === post.id && (
+                <div className="px-6 py-5 border-t border-(--color-border) bg-(--color-surface-alt)/50 animate-in fade-in slide-in-from-top-2">
+                  <div className="flex gap-3 mb-6">
+                    <div className="w-10 h-10 rounded-full theme-primary-gradient flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-sm">
+                      {currentUser?.full_name?.charAt(0) || 'U'}
+                    </div>
+                    <div className="flex-1 relative">
+                      <input 
+                        type="text" 
+                        placeholder="Add a professional comment..." 
+                        value={commentInput}
+                        onChange={(e) => setCommentInput(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && submitComment(post.id)}
+                        className="w-full bg-(--color-surface) border theme-border rounded-full px-5 py-3 pr-12 text-sm font-medium text-(--color-text) outline-none focus:border-(--color-primary) shadow-sm focus:ring-4 focus:ring-(--color-primary-bg) transition-all"
+                        autoFocus
+                      />
+                      <button 
+                        onClick={() => submitComment(post.id)}
+                        disabled={!commentInput.trim()}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-white bg-(--color-primary) disabled:bg-(--color-surface-alt) disabled:text-(--color-muted) rounded-full transition-colors hover:scale-105 active:scale-95"
+                      >
+                        <Send className="w-3.5 h-3.5 ml-0.5" />
+                      </button>
+                    </div>
+                  </div>
+                  
+                  {/* Render Existing Comments */}
+                  <div className="space-y-5">
+                    {post.commentsList?.map(comment => (
+                      <div key={comment.id} className="flex gap-3 animate-in fade-in">
+                        <div className={`w-8 h-8 rounded-full bg-gradient-to-br ${comment.avatarGradient} flex items-center justify-center text-white font-extrabold text-xs shrink-0 shadow-sm`}>
+                          {comment.author.charAt(0)}
+                        </div>
+                        <div className="flex-1">
+                          <div className="bg-(--color-surface) border theme-border rounded-2xl rounded-tl-sm p-4 shadow-sm inline-block max-w-[90%]">
+                            <div className="flex justify-between items-center gap-4 mb-1.5">
+                              <h4 className="text-sm font-extrabold theme-text">{comment.author}</h4>
+                              <span className="text-[10px] font-bold text-(--color-muted)">{comment.time}</span>
+                            </div>
+                            <p className="text-sm font-medium text-(--color-text) leading-relaxed">{comment.text}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
             </div>
           ))}
 
-          {/* End of Feed Indicator / Loader */}
+          {/* INFINITE SCROLL LOADER */}
           {!isLoading && visibleCount < posts.length && (
-            <div className="flex justify-center py-6">
-              <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
+            <div className="flex justify-center py-8">
+              <div className="bg-(--color-surface) p-3 rounded-full shadow-md border theme-border">
+                <Loader2 className="w-6 h-6 animate-spin theme-primary" />
+              </div>
             </div>
           )}
           {!isLoading && visibleCount >= posts.length && posts.length > 0 && (
-            <div className="text-center py-8 text-sm font-bold text-slate-400">
-              You've caught up! Waiting for new posts...
+            <div className="text-center py-10">
+              <span className="bg-(--color-surface-alt) border theme-border text-(--color-muted) text-sm font-bold px-5 py-2.5 rounded-full shadow-sm">
+                You've caught up! Waiting for new posts...
+              </span>
             </div>
           )}
         </div>
 
-        {/* RIGHT COLUMN: TRENDING & SUGGESTIONS */}
-        <div className="hidden lg:block lg:col-span-3 space-y-6">
-          <div className="sticky top-20 space-y-6">
-            
-            {/* Trending News */}
-            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6">
-              <h3 className="text-base font-extrabold text-slate-900 mb-4 flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-blue-500" /> Career News
-              </h3>
-              <div className="space-y-4">
-                {sidebar?.trending?.map((news, idx) => (
-                  <div key={idx} className="cursor-pointer group">
-                    <h4 className="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors leading-tight">
+        {/* RIGHT SIDEBAR COLUMN (4 Columns) */}
+        <div className="hidden lg:block lg:col-span-4 lg:sticky lg:top-24 space-y-6">
+          
+          {/* Dynamic Followed Topics */}
+          <div className="theme-surface rounded-3xl border theme-border shadow-sm p-6 hover:shadow-md transition-shadow">
+            <h3 className="text-base font-black theme-text mb-4 flex items-center gap-2">
+              <Hash className="w-5 h-5 theme-primary" /> Your Topics
+            </h3>
+            <div className="flex flex-wrap gap-2.5">
+              {followedTags.map(tag => {
+                const displayTag = tag.replace(/^#+/, '');
+                return (
+                  <span 
+                    key={tag} 
+                    onClick={() => handleToggleFollowTag(tag)}
+                    className="px-3.5 py-1.5 rounded-xl bg-(--color-surface-alt) hover:bg-(--color-danger)/10 text-(--color-text) hover:text-(--color-danger) text-[13px] font-bold transition-all cursor-pointer border border-transparent group flex items-center gap-1.5 shadow-sm hover:shadow-none"
+                    title="Click to unfollow"
+                  >
+                    #{displayTag} <X className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </span>
+                )
+              })}
+              
+              {/* Add New Topic Inline Form */}
+              <form onSubmit={handleAddTagSubmit} className="flex items-center px-3.5 py-1.5 rounded-xl border border-dashed theme-border focus-within:border-(--color-primary) transition-colors bg-(--body-bg)">
+                <span className="text-(--color-muted) font-bold mr-1">#</span>
+                <input 
+                  value={newTagInput} 
+                  onChange={e => setNewTagInput(e.target.value)} 
+                  placeholder="Add topic" 
+                  className="bg-transparent outline-none text-[13px] font-bold w-20 text-(--color-text) placeholder-(--color-muted)" 
+                />
+              </form>
+            </div>
+          </div>
+          
+          {/* Trending */}
+          <div className="theme-surface rounded-3xl border theme-border shadow-sm p-6 transition-all duration-300 hover:shadow-md">
+            <h3 className="text-base font-black theme-text mb-5 flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 theme-primary" /> Career News
+            </h3>
+            <div className="space-y-4">
+              {(showAllTrending ? sidebar?.trending : sidebar?.trending?.slice(0, 3))?.map((news, idx) => (
+                <div key={idx} className="cursor-pointer group flex items-start gap-3 animate-in fade-in">
+                  <div className="mt-1.5">
+                    {news.trend === 'up' && <div className="w-2 h-2 rounded-full bg-(--color-success) shadow-[0_0_8px_var(--color-success)]"></div>}
+                    {news.trend === 'down' && <div className="w-2 h-2 rounded-full bg-(--color-danger) shadow-[0_0_8px_var(--color-danger)]"></div>}
+                    {news.trend === 'neutral' && <div className="w-2 h-2 rounded-full bg-(--color-muted)"></div>}
+                  </div>
+                  <div>
+                    <h4 className="text-[13px] font-bold theme-text group-hover:text-(--color-primary) transition-colors leading-snug">
                       {news.topic}
                     </h4>
-                    <p className="text-xs font-semibold text-slate-500 mt-1 flex items-center gap-1.5">
-                      {news.trend === 'up' && <span className="block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>}
-                      {news.trend === 'down' && <span className="block w-1.5 h-1.5 rounded-full bg-rose-500"></span>}
-                      {news.trend === 'neutral' && <span className="block w-1.5 h-1.5 rounded-full bg-slate-400"></span>}
+                    <p className="text-[11px] font-bold text-(--color-muted) mt-1 uppercase tracking-wider">
                       {news.readers} readers
                     </p>
                   </div>
-                ))}
-              </div>
-              <button className="mt-5 text-sm font-bold text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-lg transition-colors -ml-3">
-                Show more
+                </div>
+              ))}
+            </div>
+            {sidebar?.trending && sidebar.trending.length > 3 && (
+              <button 
+                onClick={() => setShowAllTrending(!showAllTrending)}
+                className="mt-6 w-full text-[13px] font-extrabold text-(--color-primary) bg-(--color-surface-alt) hover:bg-(--color-primary-bg) py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1 border border-transparent hover:border-(--color-primary)/20 shadow-sm"
+              >
+                {showAllTrending ? 'Show less' : 'Show all news'} <ChevronRight className={`w-4 h-4 transition-transform ${showAllTrending ? 'rotate-90' : ''}`} />
               </button>
-            </div>
-
-            {/* Suggested Connections */}
-            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6">
-              <h3 className="text-base font-extrabold text-slate-900 mb-4">Add to your network</h3>
-              <div className="space-y-5">
-                {sidebar?.suggestions?.length > 0 ? (
-                  sidebar.suggestions.map((person) => (
-                    <div key={person.id} className="flex gap-3">
-                      <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${person.gradient} flex items-center justify-center text-white font-extrabold text-lg shrink-0 shadow-sm cursor-pointer`}>
-                        {person.name.charAt(0)}
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-extrabold text-slate-900 hover:text-blue-600 cursor-pointer transition-colors leading-tight">
-                          {person.name}
-                        </h4>
-                        <p className="text-xs font-medium text-slate-500 mt-0.5 leading-snug">
-                          {person.role}
-                        </p>
-                        <button 
-                          onClick={() => handleToggleFollow(person.id)}
-                          disabled={loadingStates[person.id]}
-                          className={`mt-2 text-xs font-extrabold border px-4 py-1.5 rounded-full transition-all flex items-center gap-1 ${
-                            loadingStates[person.id] 
-                              ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed' 
-                              : 'text-slate-700 border-slate-300 hover:bg-slate-50 hover:border-slate-400'
-                          }`}
-                        >
-                          {loadingStates[person.id] ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <>
-                              <UserPlus className="w-3.5 h-3.5" /> Connect
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm text-slate-400 font-medium italic">No new suggestions available.</p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 text-xs font-semibold text-slate-400">
-              <a href="#" className="hover:text-blue-600 hover:underline">About</a>
-              <a href="#" className="hover:text-blue-600 hover:underline">Privacy & Terms</a>
-              <div className="w-full text-center mt-2 flex items-center justify-center gap-1">
-                GlobalKonnect © 2026
-              </div>
-            </div>
-
+            )}
           </div>
+
+          {/* Suggestions */}
+          <div className="theme-surface rounded-3xl border theme-border shadow-sm p-6 hover:shadow-md transition-shadow">
+            <h3 className="text-base font-black theme-text mb-5 flex items-center gap-2">
+              <UserPlus className="w-5 h-5 theme-primary" /> Expand Network
+            </h3>
+            <div className="space-y-5">
+              {(sidebar?.suggestions || []).length > 0 ? (
+                sidebar?.suggestions?.map((person) => (
+                  <div key={person.id} className="flex gap-3 items-center group">
+                    <div className={`w-12 h-12 rounded-full bg-gradient-to-br ${person.gradient} flex items-center justify-center text-white font-extrabold text-lg shrink-0 shadow-sm cursor-pointer group-hover:scale-105 transition-transform`}>
+                      {person.name.charAt(0)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h4 className="text-sm font-extrabold theme-text hover:text-(--color-primary) cursor-pointer transition-colors truncate">
+                        {person.name}
+                      </h4>
+                      <p className="text-[11px] font-semibold text-(--color-muted) mt-0.5 truncate">
+                        {person.role}
+                      </p>
+                    </div>
+                    <button 
+                      onClick={() => handleToggleFollow(person.id)}
+                      disabled={loadingStates[person.id]}
+                      className={`shrink-0 w-8 h-8 rounded-full border flex items-center justify-center transition-all shadow-sm ${
+                        loadingStates[person.id] 
+                          ? 'bg-(--color-surface-alt) text-(--color-muted) border-transparent cursor-not-allowed' 
+                          : 'text-(--color-text) border-(--color-border) bg-(--color-surface) hover:bg-(--color-primary) hover:text-white hover:border-(--color-primary)'
+                      }`}
+                      title="Connect"
+                    >
+                      {loadingStates[person.id] ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Plus className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                ))
+              ) : (
+                <div className="text-center py-5 bg-(--color-surface-alt) rounded-2xl border border-dashed theme-border">
+                  <p className="text-sm text-(--color-muted) font-bold">You're connected with everyone!</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Footer Links */}
+          <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 px-6 text-[11px] font-bold text-(--color-muted)">
+            <a href="#" className="hover:text-(--color-primary) transition-colors">About</a>
+            <a href="#" className="hover:text-(--color-primary) transition-colors">Privacy</a>
+            <a href="#" className="hover:text-(--color-primary) transition-colors">Terms</a>
+            <a href="#" className="hover:text-(--color-primary) transition-colors">Help Center</a>
+            <div className="w-full text-center mt-2 flex items-center justify-center gap-1.5">
+              <span className="w-4 h-4 rounded theme-primary-gradient text-white flex items-center justify-center text-[8px] font-black shadow-sm">GQ</span>
+              GlobalQuonnect © 2026
+            </div>
+          </div>
+
         </div>
 
       </div>

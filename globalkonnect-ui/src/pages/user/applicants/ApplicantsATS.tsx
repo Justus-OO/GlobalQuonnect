@@ -184,8 +184,8 @@ export default function ApplicantsATS() {
     <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[rgba(var(--accent-success-rgb),0.3)] font-sans relative">
       
       {/* --- HEADER & ACTIVE JOB CONTEXT --- */}
-      <div className="shrink-0 bg-white border-b border-slate-200 z-10 relative">
-        <div className="absolute inset-0 bg-gradient-to-r from-blue-50/50 to-indigo-50/50 pointer-events-none"></div>
+      <div className="shrink-0 theme-surface border-b theme-border z-10 relative">
+        <div className="absolute inset-0 bg-linear-to-r from-blue-50/50 to-indigo-50/50 pointer-events-none"></div>
         <div className="relative p-6 lg:px-8">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
@@ -196,7 +196,7 @@ export default function ApplicantsATS() {
             </div>
             
             {/* Job Selector Context */}
-            <div className="flex items-center gap-3 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm relative group">
+            <div className="flex items-center gap-3 theme-surface p-2 rounded-2xl border theme-border shadow-sm relative group">
               <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600 shrink-0">
                 <Briefcase className="w-5 h-5" />
               </div>
@@ -221,19 +221,19 @@ export default function ApplicantsATS() {
           </div>
 
           {/* Quick Metrics Ribbon */}
-          <div className="flex gap-6 mt-6 pt-6 border-t border-slate-100 overflow-x-auto custom-scrollbar">
+          <div className="flex gap-6 mt-6 pt-6 border-t theme-border overflow-x-auto custom-scrollbar">
             <div className="flex items-center gap-2 shrink-0">
               <span className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-black text-sm">{filteredApplicants.length}</span>
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Active</span>
             </div>
-            <div className="w-px h-8 bg-slate-200 shrink-0"></div>
+            <div className="w-px h-8 bg-[var(--color-surface-alt)] shrink-0"></div>
             <div className="flex items-center gap-2 shrink-0">
               <span className="w-8 h-8 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center font-black text-sm">
                 {filteredApplicants.filter(a => a.stage === 'Interview').length}
               </span>
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Interviews Scheduled</span>
             </div>
-            <div className="w-px h-8 bg-slate-200 shrink-0"></div>
+            <div className="w-px h-8 bg-[var(--color-surface-alt)] shrink-0"></div>
             <div className="flex items-center gap-2 shrink-0">
               <span className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-black text-sm">
                 {filteredApplicants.filter(a => a.stage === 'Offer').length}
@@ -248,7 +248,7 @@ export default function ApplicantsATS() {
       <div className="flex-1 flex overflow-hidden">
         
         {/* LEFT SIDEBAR: ADVANCED FILTERS */}
-        <div className="w-64 bg-white border-r border-slate-200 p-5 overflow-y-auto hidden md:block shrink-0 relative z-10 shadow-[2px_0_10px_rgba(0,0,0,0.02)]">
+        <div className="w-64 theme-surface border-r theme-border p-5 overflow-y-auto hidden md:block shrink-0 relative z-10 shadow-[2px_0_10px_rgba(0,0,0,0.02)]">
           <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-1.5"><Filter className="w-3.5 h-3.5" /> Funnel Filters</h3>
           
           <div className="space-y-6">
@@ -257,7 +257,7 @@ export default function ApplicantsATS() {
               <input 
                 type="text" placeholder="Search by name..."
                 value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-3 py-2 theme-panel border theme-border rounded-xl text-xs font-semibold outline-none focus:theme-surface focus:border-blue-500 transition-all"
               />
             </div>
 
@@ -276,10 +276,10 @@ export default function ApplicantsATS() {
         </div>
 
         {/* RIGHT PANE: KANBAN BOARD */}
-        <div className="flex-1 overflow-x-auto overflow-y-hidden p-6 custom-scrollbar bg-[var(--body-bg)] relative">
+        <div className="flex-1 overflow-x-auto overflow-y-hidden p-6 custom-scrollbar bg-(--body-bg) relative">
           
           {isLoadingApplicants && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/50 backdrop-blur-sm">
+            <div className="absolute inset-0 z-20 flex items-center justify-center theme-surface/50 backdrop-blur-sm">
               <div className="flex flex-col items-center gap-3 animate-pulse">
                 <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
                 <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Loading Candidates...</p>
@@ -301,21 +301,21 @@ export default function ApplicantsATS() {
                 >
                   
                   {/* Kanban Column Header */}
-                  <div className={`px-4 py-3 rounded-t-2xl border border-b-0 border-slate-200 border-t-4 ${stage.color} ${stage.bg} shrink-0 flex justify-between items-center`}>
+                  <div className={`px-4 py-3 rounded-t-2xl border border-b-0 theme-border border-t-4 ${stage.color} ${stage.bg} shrink-0 flex justify-between items-center`}>
                     <div className="flex items-center gap-2">
                       {stage.icon}
                       <h3 className="text-sm font-black text-slate-900">{stage.name}</h3>
                     </div>
-                    <span className="bg-white border border-slate-200 text-slate-700 text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">
+                    <span className="theme-surface border theme-border text-slate-700 text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm">
                       {stageApplicants.length}
                     </span>
                   </div>
 
                   {/* Kanban Column Body */}
-                  <div className={`flex-1 bg-slate-100/50 border border-t-0 border-slate-200 rounded-b-2xl p-2.5 overflow-y-auto custom-scrollbar space-y-2.5 transition-colors`}>
+                  <div className={`flex-1 theme-input/50 border border-t-0 theme-border rounded-b-2xl p-2.5 overflow-y-auto custom-scrollbar space-y-2.5 transition-colors`}>
                     
                     {stageApplicants.length === 0 ? (
-                      <div className="text-center py-10 text-xs font-bold text-slate-400 border-2 border-dashed border-slate-200 rounded-xl bg-white/40">
+                      <div className="text-center py-10 text-xs font-bold text-slate-400 border-2 border-dashed theme-border rounded-xl theme-surface/40">
                         Drop candidates here
                       </div>
                     ) : (
@@ -327,10 +327,10 @@ export default function ApplicantsATS() {
                           draggable
                           onDragStart={(e) => handleDragStart(e, applicant.id)}
                           onClick={() => setFocusedApplicant(applicant)}
-                          className={`bg-white p-4 rounded-xl shadow-sm border border-slate-200 hover:border-blue-400 hover:shadow-md transition-all cursor-grab active:cursor-grabbing group relative overflow-hidden ${isUpdatingStage ? 'opacity-50 pointer-events-none' : ''}`}
+                          className={`theme-surface p-4 rounded-xl shadow-sm border theme-border hover:border-blue-400 hover:shadow-md transition-all cursor-grab active:cursor-grabbing group relative overflow-hidden ${isUpdatingStage ? 'opacity-50 pointer-events-none' : ''}`}
                         >
                           {/* Drag Handle Illusion */}
-                          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-slate-100 group-hover:bg-blue-100 transition-colors flex items-center justify-center">
+                          <div className="absolute left-0 top-0 bottom-0 w-1.5 theme-input group-hover:bg-blue-100 transition-colors flex items-center justify-center">
                             <GripVertical className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100" />
                           </div>
 
@@ -362,10 +362,10 @@ export default function ApplicantsATS() {
                             </div>
 
                             <div className="flex flex-wrap gap-1 mb-3">
-                              {applicant.skills.slice(0,3).map(s => <span key={s} className="bg-slate-50 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded border border-slate-200">{s}</span>)}
+                              {applicant.skills.slice(0,3).map(s => <span key={s} className="theme-panel text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded border theme-border">{s}</span>)}
                             </div>
 
-                            <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                            <div className="flex items-center justify-between pt-3 border-t theme-border">
                               <span className="flex items-center gap-1 text-[9px] font-black text-slate-400 uppercase tracking-wider">
                                 <Clock className="w-3 h-3" /> App: {applicant.appliedDate}
                               </span>
@@ -396,10 +396,10 @@ export default function ApplicantsATS() {
       {focusedApplicant && (
         <>
           <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity" onClick={() => setFocusedApplicant(null)}></div>
-          <div className="fixed top-0 right-0 h-full w-full max-w-3xl bg-white shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
+          <div className="fixed top-0 right-0 h-full w-full max-w-3xl theme-surface shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
             
             {/* Drawer Header Profile */}
-            <div className="p-6 border-b border-slate-200 bg-white shrink-0 relative overflow-hidden">
+            <div className="p-6 border-b theme-border theme-surface shrink-0 relative overflow-hidden">
               <div className="flex justify-between items-start mb-4 relative z-10">
                 <div className="flex items-center gap-4">
                   <div className={`w-16 h-16 rounded-2xl flex items-center justify-center font-black text-2xl shadow-inner border-2 border-white ${focusedApplicant.avatarColor}`}>
@@ -413,10 +413,10 @@ export default function ApplicantsATS() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button className="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-lg hover:bg-slate-100 transition-colors shadow-sm flex items-center gap-1.5">
+                  <button className="px-4 py-2 theme-panel border theme-border text-slate-700 text-xs font-bold rounded-lg hover:theme-input transition-colors shadow-sm flex items-center gap-1.5">
                     <MessageSquare className="w-3.5 h-3.5" /> Contact
                   </button>
-                  <button onClick={() => setFocusedApplicant(null)} className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-sm text-slate-400">
+                  <button onClick={() => setFocusedApplicant(null)} className="p-2 theme-surface border theme-border rounded-lg hover:theme-panel transition-colors shadow-sm text-slate-400">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -430,7 +430,7 @@ export default function ApplicantsATS() {
             </div>
 
             {/* Sub-Navigation Tabs */}
-            <div className="flex border-b border-slate-200 px-6 shrink-0 bg-slate-50">
+            <div className="flex border-b theme-border px-6 shrink-0 theme-panel">
               {[
                 { id: 'ai', label: 'AI Evaluation', icon: Sparkles },
                 { id: 'resume', label: 'Resume & Details', icon: FileText },
@@ -438,7 +438,7 @@ export default function ApplicantsATS() {
               ].map(tab => (
                 <button 
                   key={tab.id} onClick={() => setDrawerTab(tab.id as any)}
-                  className={`py-4 px-5 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border-b-4 ${drawerTab === tab.id ? 'border-blue-600 text-blue-600 bg-white' : 'border-transparent text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`}
+                  className={`py-4 px-5 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border-b-4 ${drawerTab === tab.id ? 'border-blue-600 text-blue-600 theme-surface' : 'border-transparent text-slate-400 hover:text-slate-700 hover:theme-input'}`}
                 >
                   <tab.icon className="w-4 h-4" /> {tab.label}
                 </button>
@@ -446,14 +446,14 @@ export default function ApplicantsATS() {
             </div>
 
             {/* Drawer Content */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:p-8 bg-[var(--body-bg)]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:p-8 bg-(--body-bg)">
               
               {/* TAB: AI EVALUATION */}
               {drawerTab === 'ai' && (
                 <div className="space-y-6 animate-in fade-in">
                   
                   {/* Hero AI Block */}
-                  <div className="bg-gradient-to-br from-indigo-900 to-slate-900 rounded-3xl p-8 relative overflow-hidden text-white shadow-xl">
+                  <div className="bg-linear-to-br from-indigo-900 to-slate-900 rounded-3xl p-8 relative overflow-hidden text-white shadow-xl">
                     <div className="absolute top-0 right-0 p-6 opacity-10"><Sparkles className="w-32 h-32 text-indigo-300" /></div>
                     <div className="relative z-10 flex items-center gap-6 mb-6">
                       <div className="w-20 h-20 rounded-full border-4 border-indigo-500/50 flex items-center justify-center bg-indigo-950 text-2xl font-black text-emerald-400 shadow-inner shrink-0">
@@ -464,14 +464,14 @@ export default function ApplicantsATS() {
                         <p className="text-xl font-bold">Highly Recommended Match</p>
                       </div>
                     </div>
-                    <p className="text-sm font-medium text-indigo-100 leading-relaxed bg-white/5 backdrop-blur-sm p-5 rounded-2xl border border-white/10 relative z-10">
+                    <p className="text-sm font-medium text-indigo-100 leading-relaxed theme-surface/5 backdrop-blur-sm p-5 rounded-2xl border border-white/10 relative z-10">
                       "{focusedApplicant.aiAnalysis.summary}"
                     </p>
                   </div>
 
                   {/* Pros / Cons Split */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                    <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm">
                       <h4 className="text-xs font-black text-emerald-700 uppercase tracking-wider mb-4 flex items-center gap-2"><ThumbsUp className="w-4 h-4" /> Strengths</h4>
                       <ul className="space-y-3">
                         {focusedApplicant.aiAnalysis.pros.map((pro, i) => (
@@ -481,7 +481,7 @@ export default function ApplicantsATS() {
                         ))}
                       </ul>
                     </div>
-                    <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                    <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm">
                       <h4 className="text-xs font-black text-rose-700 uppercase tracking-wider mb-4 flex items-center gap-2"><ThumbsDown className="w-4 h-4" /> Areas of Concern</h4>
                       <ul className="space-y-3">
                         {focusedApplicant.aiAnalysis.cons.map((con, i) => (
@@ -497,7 +497,7 @@ export default function ApplicantsATS() {
 
               {/* TAB: RESUME */}
               {drawerTab === 'resume' && (
-                <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm min-h-full animate-in fade-in flex flex-col items-center justify-center text-center">
+                <div className="theme-surface p-8 rounded-3xl border theme-border shadow-sm min-h-full animate-in fade-in flex flex-col items-center justify-center text-center">
                   <FileText className="w-16 h-16 text-slate-200 mb-4" />
                   <h3 className="text-lg font-black text-slate-900">Resume Access</h3>
                   <p className="text-sm font-medium text-slate-500 mt-2 mb-6">Download the original PDF submitted by the candidate.</p>
@@ -513,7 +513,7 @@ export default function ApplicantsATS() {
 
               {/* TAB: SCORECARD */}
               {drawerTab === 'scorecard' && (
-                <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm min-h-full animate-in fade-in flex flex-col items-center justify-center text-center">
+                <div className="theme-surface p-8 rounded-3xl border theme-border shadow-sm min-h-full animate-in fade-in flex flex-col items-center justify-center text-center">
                   <CheckCircle2 className="w-16 h-16 text-slate-200 mb-4" />
                   <h3 className="text-lg font-black text-slate-900">Interview Scorecard</h3>
                   <p className="text-sm font-medium text-slate-500 mt-2 mb-6 max-w-sm">Collaborative grading and feedback from the hiring team will appear here after the first interview.</p>
@@ -526,7 +526,7 @@ export default function ApplicantsATS() {
             </div>
 
             {/* Drawer Footer Actions (Pipeline Movement) */}
-            <div className="p-6 border-t border-slate-200 bg-white shrink-0 flex items-center justify-between">
+            <div className="p-6 border-t theme-border theme-surface shrink-0 flex items-center justify-between">
               <button 
                 onClick={() => handleStageChange(focusedApplicant.id, 'Rejected')}
                 disabled={isUpdatingStage || focusedApplicant.stage === 'Rejected'}
@@ -539,7 +539,7 @@ export default function ApplicantsATS() {
                 <select 
                   value={targetStage}
                   onChange={(e) => setTargetStage(e.target.value as PipelineStage)}
-                  className="px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 outline-none cursor-pointer"
+                  className="px-4 py-3 theme-panel border theme-border rounded-xl text-sm font-bold text-slate-700 outline-none cursor-pointer"
                 >
                   <option value="" disabled>Select New Stage...</option>
                   {STAGES.map(s => <option key={s.name} value={s.name} disabled={focusedApplicant.stage === s.name}>Move to {s.name}</option>)}

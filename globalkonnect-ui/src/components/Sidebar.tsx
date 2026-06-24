@@ -80,17 +80,17 @@ const SidebarItem = ({ item }: { item: any }) => {
           clsx(
             'flex justify-center p-3 rounded-2xl transition-all duration-300 relative z-10 w-12 h-12 items-center group-hover:scale-105',
             isActive 
-              ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/30' 
-              : 'text-slate-400 hover:bg-slate-100/80 hover:text-slate-900'
+              ? 'theme-primary-gradient text-[var(--color-surface)] shadow-lg shadow-[rgba(37,99,235,0.22)]' 
+              : 'theme-muted hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]'
           )
         }
       >
         <Icon className="w-5 h-5 stroke-[2.5]" />
       </NavLink>
 
-      <div className="absolute left-16 px-3 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 -translate-x-2 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl flex items-center gap-2">
+      <div className="absolute left-16 px-3 py-2 theme-tooltip text-xs font-bold rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 -translate-x-2 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl flex items-center gap-2">
         {item.name}
-        <div className="absolute top-1/2 -left-1 -translate-y-1/2 border-y-[4px] border-y-transparent border-r-[5px] border-r-slate-900"></div>
+        <div className="absolute top-1/2 -left-1 -translate-y-1/2 border-y-[4px] border-y-transparent border-r-[5px] border-r-[var(--color-tooltip-bg)]"></div>
       </div>
     </div>
   );
@@ -132,14 +132,14 @@ export default function Sidebar() {
   return (
     <>
       {/* 1. The Main Sidebar Navigation */}
-      <aside className="w-20 bg-[var(--color-surface)]/90 backdrop-blur-xl border-r border-slate-200/60 hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16 items-center py-6 z-20">
+      <aside className="w-20 bg-[var(--color-surface)] backdrop-blur-xl border-r border-[var(--color-border)] hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16 items-center py-6 z-20">
         <nav className="flex-1 w-full px-4 space-y-3 custom-scrollbar overflow-y-auto mt-2">
           {mainNavItems.map((item) => (
             <SidebarItem key={item.name} item={item} />
           ))}
         </nav>
         
-        <div className="w-10 h-px bg-slate-200 my-4 rounded-full shrink-0"></div>
+        <div className="w-10 h-px bg-[var(--color-border)] my-4 rounded-full shrink-0"></div>
         
         <nav className="w-full px-4 space-y-3 pb-2 shrink-0">
           {bottomNavItems.map((item) => (
@@ -152,14 +152,14 @@ export default function Sidebar() {
       <div className="fixed bottom-8 right-8 z-50 group">
         <button 
           onClick={fabAction}
-          className="flex items-center justify-center w-14 h-14 bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-full shadow-xl shadow-blue-500/40 hover:shadow-blue-500/60 hover:scale-110 hover:-translate-y-1 transition-all duration-300 relative focus:outline-none focus:ring-4 focus:ring-blue-500/30"
+          className="flex items-center justify-center w-14 h-14 bg-[var(--color-primary)] text-[var(--color-surface)] rounded-full shadow-xl shadow-[rgba(37,99,235,0.24)] hover:shadow-[rgba(37,99,235,0.32)] hover:scale-110 hover:-translate-y-1 transition-all duration-300 relative focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/30"
         >
           <Plus className="w-7 h-7 stroke-[2.5] transition-transform duration-500 group-hover:rotate-90" />
         </button>
         
-        <div className="absolute right-16 top-1/2 -translate-y-1/2 px-4 py-2 bg-slate-900 text-white text-sm font-bold rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 translate-x-4 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl flex items-center">
+        <div className="absolute right-16 top-1/2 -translate-y-1/2 px-4 py-2 bg-[var(--color-tooltip-bg)] text-[var(--color-tooltip-text)] text-sm font-bold rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 translate-x-4 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl flex items-center">
           {fabLabel}
-          <div className="absolute top-1/2 -right-1.5 -translate-y-1/2 border-y-[5px] border-y-transparent border-l-[6px] border-l-slate-900"></div>
+          <div className="absolute top-1/2 -right-1.5 -translate-y-1/2 border-y-[5px] border-y-transparent border-l-[6px] border-l-[var(--color-tooltip-bg)]"></div>
         </div>
       </div>
     </>

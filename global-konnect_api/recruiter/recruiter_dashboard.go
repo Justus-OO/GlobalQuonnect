@@ -11,7 +11,7 @@ import (
 )
 
 // ============================================================================
-// RECRUITER DASHBOARD AGGREGATION
+// RECRUITER DASHBOARD AGGREGATION (FULLY SYNCED TO ATS)
 // ============================================================================
 func GetDashboardSnapshot(c *gin.Context) {
 	companyID, _ := c.Get("companyID")
@@ -19,13 +19,19 @@ func GetDashboardSnapshot(c *gin.Context) {
 
 	// 1. Fetch High-Level KPIs
 	var activeJobs, totalTalent int
-	config.DB.QueryRow(ctx, "SELECT COUNT(*) FROM jobs WHERE company_id = $1 AND status = 'Active'", companyID).Scan(&activeJobs)
-	config.DB.QueryRow(ctx, `
-		SELECT COUNT(DISTINCT a.user_id) 
-		FROM job_applications a 
-		JOIN jobs j ON a.job_id = j.id 
-		WHERE j.company_id = $1
-	`, companyID).Scan(&totalTalent)
+	if err := config.DB.QueryRow(ctx, "SELECT COUNT(*) FROM jobs WHERE company_id = $1 AND status = 'Active'", companyID).Scan(&activeJobs); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Dashboard metrics unavailable"})
+		return
+	}
+	if err := config.DB.QueryRow(ctx, `
+       SELECT COUNT(DISTINCT a.user_id) 
+       FROM job_applications a 
+       JOIN jobs j ON a.job_id = j.id 
+       WHERE j.company_id = $1
+    `, companyID).Scan(&totalTalent); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Dashboard metrics unavailable"})
+		return
+	}
 
 	// Simulated analytics for fields requiring complex tracking tables
 	kpis := map[string]interface{}{
@@ -36,29 +42,37 @@ func GetDashboardSnapshot(c *gin.Context) {
 	}
 
 	// 2. Fetch Priority Active Jobs (Top 3 by applicant volume)
+	// FIX: Synced the funnel filters to match the exact ATS Kanban stages
 	jobsQuery := `
-		SELECT 
-			j.id, j.title, j.location, j.type, j.status,
-			COUNT(a.id) as total_applicants,
-			COUNT(a.id) FILTER (WHERE a.status = 'Screening') as funnel_screen,
-			COUNT(a.id) FILTER (WHERE a.status = 'Interview') as funnel_interview,
-			COUNT(a.id) FILTER (WHERE a.status = 'Offer') as funnel_offer,
-			COUNT(a.id) FILTER (WHERE a.applied_at >= NOW() - INTERVAL '24 HOURS') as new_matches
-		FROM jobs j
-		LEFT JOIN job_applications a ON j.id = a.job_id
-		WHERE j.company_id = $1 AND j.status IN ('Active', 'Expiring Soon')
-		GROUP BY j.id
-		ORDER BY total_applicants DESC
-		LIMIT 3
-	`
-	jobsRows, _ := config.DB.Query(ctx, jobsQuery, companyID)
+       SELECT 
+          j.id, j.title, COALESCE(j.location, 'Remote'), COALESCE(j.type, 'Full-time'), j.status,
+          COUNT(a.id) as total_applicants,
+          COUNT(a.id) FILTER (WHERE a.status = 'Applied') as funnel_screen,
+          COUNT(a.id) FILTER (WHERE a.status = 'Interviewing') as funnel_interview,
+          COUNT(a.id) FILTER (WHERE a.status = 'Offered') as funnel_offer,
+          COUNT(a.id) FILTER (WHERE a.applied_at >= NOW() - INTERVAL '24 HOURS') as new_matches
+       FROM jobs j
+       LEFT JOIN job_applications a ON j.id = a.job_id
+       WHERE j.company_id = $1 AND j.status IN ('Active', 'Expiring Soon')
+       GROUP BY j.id
+       ORDER BY total_applicants DESC
+       LIMIT 3
+    `
+	jobsRows, err := config.DB.Query(ctx, jobsQuery, companyID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Active jobs unavailable"})
+		return
+	}
 	defer jobsRows.Close()
 
 	var activeJobsList []map[string]interface{}
 	for jobsRows.Next() {
 		var id, title, location, jobType, status string
 		var apps, screen, interview, offer, newMatches int
-		jobsRows.Scan(&id, &title, &location, &jobType, &status, &apps, &screen, &interview, &offer, &newMatches)
+		if err := jobsRows.Scan(&id, &title, &location, &jobType, &status, &apps, &screen, &interview, &offer, &newMatches); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Active jobs unavailable"})
+			return
+		}
 
 		activeJobsList = append(activeJobsList, map[string]interface{}{
 			"id":         id,
@@ -75,21 +89,29 @@ func GetDashboardSnapshot(c *gin.Context) {
 			},
 		})
 	}
+	if err := jobsRows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Active jobs unavailable"})
+		return
+	}
 
 	// 3. Fetch Top AI Matches / Recent Applicants
 	appsQuery := `
-		SELECT 
-			a.id, u.full_name, j.title as role, 
-			COALESCE(a.match_score, 0) as match_score, 
-			a.status, a.applied_at
-		FROM job_applications a
-		JOIN users u ON a.user_id = u.id
-		JOIN jobs j ON a.job_id = j.id
-		WHERE j.company_id = $1
-		ORDER BY a.applied_at DESC
-		LIMIT 4
-	`
-	appsRows, _ := config.DB.Query(ctx, appsQuery, companyID)
+       SELECT 
+          a.id, u.full_name, j.title as role, 
+          COALESCE(a.match_score, 0) as match_score, 
+          a.status, a.applied_at
+       FROM job_applications a
+       JOIN users u ON a.user_id = u.id
+       JOIN jobs j ON a.job_id = j.id
+       WHERE j.company_id = $1
+       ORDER BY a.applied_at DESC
+       LIMIT 4
+    `
+	appsRows, err := config.DB.Query(ctx, appsQuery, companyID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Recent applicants unavailable"})
+		return
+	}
 	defer appsRows.Close()
 
 	var recentApplicants []map[string]interface{}
@@ -97,9 +119,13 @@ func GetDashboardSnapshot(c *gin.Context) {
 		var id, name, role, status string
 		var matchScore int
 		var appliedAt time.Time
-		appsRows.Scan(&id, &name, &role, &matchScore, &status, &appliedAt)
+		if err := appsRows.Scan(&id, &name, &role, &matchScore, &status, &appliedAt); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Recent applicants unavailable"})
+			return
+		}
 
-		initials, color := generateAvatarContext(name) // Reusing your helper function
+		// Reusing your helper function from the recruiter package
+		initials, color := generateAvatarContext(name)
 
 		recentApplicants = append(recentApplicants, map[string]interface{}{
 			"id":             id,
@@ -111,6 +137,10 @@ func GetDashboardSnapshot(c *gin.Context) {
 			"avatarInitials": initials,
 			"avatarColor":    color,
 		})
+	}
+	if err := appsRows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Recent applicants unavailable"})
+		return
 	}
 
 	// 4. Generate Chart Data (Last 7 Days Applications)

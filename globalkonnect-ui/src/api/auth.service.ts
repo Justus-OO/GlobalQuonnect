@@ -5,11 +5,20 @@ export interface LoginCredentials {
   password: string;
 }
 
-export interface RegisterCredentials {
+export interface RegisterSeekerCredentials {
   email: string;
   password: string;
   full_name: string;
-  role: 'seeker' | 'recruiter';
+}
+
+export interface RegisterRecruiterCredentials {
+  email: string;
+  password: string;
+  full_name: string;
+  company_name: string;
+  industry: string;
+  company_size: string;
+  location: string;
 }
 
 export interface GoogleAuthPayload {
@@ -31,13 +40,21 @@ export interface User {
 export interface AuthResponse {
   message: string;
   token?: string;   
-  user_id?: string; 
+  user_id?: string;
+  company_id?: string; // Added to capture the newly created company ID
   role?: string;
 }
 
 export const authService = {
-  register: async (data: RegisterCredentials): Promise<AuthResponse> => {
-    const response = await apiClient.post<AuthResponse>('/auth/register', data);
+  // 1a. Seeker Registration
+  registerSeeker: async (data: RegisterSeekerCredentials): Promise<AuthResponse> => {
+    const response = await apiClient.post<AuthResponse>('/auth/register/seeker', data);
+    return response.data;
+  },
+
+  // 1b. Recruiter Registration
+  registerRecruiter: async (data: RegisterRecruiterCredentials): Promise<AuthResponse> => {
+    const response = await apiClient.post<AuthResponse>('/auth/register/recruiter', data);
     return response.data;
   },
 

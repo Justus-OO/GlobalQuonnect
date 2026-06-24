@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"global-konnect-api/config"
 
@@ -13,21 +15,48 @@ import (
 	"google.golang.org/genai"
 )
 
-// 1. Fetch & Filter Jobs (Blazing fast, 100% database-driven)
 func GetJobs(c *gin.Context) {
 	searchQuery := c.Query("search")
 	locationQuery := c.Query("location")
 	filterQuery := c.Query("filter")
 
-	whereClause := "WHERE ($1 = '' OR title ILIKE '%' || $1 || '%' OR company ILIKE '%' || $1 || '%') AND ($2 = '' OR location ILIKE '%' || $2 || '%')"
+	// 1. Dynamic Parameterized Query Builder (Prevents timeouts & SQL Injection)
+	whereClause := "WHERE 1=1"
+	var queryArgs []interface{}
+	argCount := 1
+
+	// [NEW] Extract User ID to filter out already applied jobs
+	userIDContext, exists := c.Get("userID")
+	if exists && userIDContext != nil {
+		userIDStr := fmt.Sprintf("%v", userIDContext)
+
+		// Hide jobs where a record exists in job_applications for this user
+		whereClause += fmt.Sprintf(" AND NOT EXISTS (SELECT 1 FROM job_applications ja WHERE ja.job_id = jobs.id AND ja.user_id = $%d)", argCount)
+		queryArgs = append(queryArgs, userIDStr)
+		argCount++
+	}
+
+	if searchQuery != "" {
+		whereClause += fmt.Sprintf(" AND (title ILIKE $%d OR company ILIKE $%d)", argCount, argCount)
+		queryArgs = append(queryArgs, "%"+searchQuery+"%")
+		argCount++
+	}
+
+	if locationQuery != "" {
+		whereClause += fmt.Sprintf(" AND location ILIKE $%d", argCount)
+		queryArgs = append(queryArgs, "%"+locationQuery+"%")
+		argCount++
+	}
 
 	if filterQuery == "Visa Sponsored" {
 		whereClause += " AND sponsorship = true"
 	} else if filterQuery == "Remote" {
-		whereClause += " AND work_model ILIKE '%Remote%'"
+		whereClause += fmt.Sprintf(" AND work_model ILIKE $%d", argCount)
+		queryArgs = append(queryArgs, "%Remote%")
+		argCount++
 	}
 
-	// Powerful SQL query handling deadlines, routing, and NULL values safely
+	// 2. Execute powerful SQL combining COALESCE safety
 	query := fmt.Sprintf(`
        SELECT 
           id::text, 
@@ -39,10 +68,10 @@ func GetJobs(c *gin.Context) {
           COALESCE(work_model, 'Flexible') AS work_model, 
           COALESCE(sponsorship, false) AS sponsorship, 
           COALESCE(logo_gradient, 'from-slate-400 to-slate-500') AS logo_gradient, 
-          culture, 
+          COALESCE(culture, '[]'::jsonb) AS culture, 
           COALESCE(about, '') AS about, 
-          requirements, 
-          benefits,
+          COALESCE(requirements, '[]'::jsonb) AS requirements, 
+          COALESCE(benefits, '[]'::jsonb) AS benefits,
           TO_CHAR(created_at, 'Mon DD') AS posted_at,
           COALESCE(TO_CHAR(deadline, 'Mon DD, YYYY'), 'Open') AS deadline_str,
           COALESCE(deadline > CURRENT_TIMESTAMP, true) AS is_active,
@@ -54,7 +83,7 @@ func GetJobs(c *gin.Context) {
        ORDER BY created_at DESC LIMIT 50
     `, whereClause)
 
-	rows, err := config.DB.Query(context.Background(), query, searchQuery, locationQuery)
+	rows, err := config.DB.Query(context.Background(), query, queryArgs...)
 	if err != nil {
 		fmt.Printf("[JOB BOARD DB ERROR] Fetch failed: %v\n", err)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load jobs"))
@@ -107,12 +136,14 @@ func GetJobs(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, jobsList)
 }
-
-// 3. AI Cover Letter Generator
 func DraftCoverLetter(c *gin.Context) {
 	ctx := context.Background()
-	userID, _ := c.Get("userID")
-	userIDStr := fmt.Sprintf("%v", userID)
+	userIDContext, exists := c.Get("userID")
+	if !exists || userIDContext == nil {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+	userIDStr := fmt.Sprintf("%v", userIDContext)
 	jobID := c.Param("id")
 
 	var input struct {
@@ -136,17 +167,29 @@ func DraftCoverLetter(c *gin.Context) {
 	}
 
 	var title, company, requirements string
-	err = config.DB.QueryRow(ctx, "SELECT title, company, requirements::text FROM jobs WHERE id = $1", jobID).Scan(&title, &company, &requirements)
+
+	// FIX: Added COALESCE to safely handle NULL values in the jobs table.
+	err = config.DB.QueryRow(ctx, `
+       SELECT 
+          COALESCE(title, 'Target Role'), 
+          COALESCE(company, 'Hiring Company'), 
+          COALESCE(requirements::text, '[]') 
+       FROM jobs WHERE id = $1
+    `, jobID).Scan(&title, &company, &requirements)
+
 	if err != nil {
+		fmt.Printf("[DB ERROR] DraftCoverLetter Job Fetch Failed: %v\n", err)
 		c.AbortWithError(http.StatusNotFound, errors.New("Job not found"))
 		return
 	}
 
 	apiKey := config.Get("GEMINI_API_KEY", "")
-	fmt.Printf("[DEBUG] Loaded API Key: %s (Length: %d)\n", apiKey, len(apiKey))
 	if len(apiKey) < 10 {
-		fmt.Println("[ERROR] API Key is suspiciously short!")
+		fmt.Println("[AI ERROR] Gemini API Key is missing or invalid in system_configs")
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "AI Engine configuration error"})
+		return
 	}
+
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
 	if err != nil {
 		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine offline"))
@@ -164,14 +207,51 @@ CRITICAL INSTRUCTIONS:
 1. Tone: The letter MUST be strictly written in a %s tone.
 2. Anti-Cliché Rule: Start immediately with a strong, confident hook about their value.
 3. Show, Don't Tell: Weave the user's specific skills naturally against the job requirements.
-4. Output ONLY the final cover letter text.`,
+4. Output ONLY the final cover letter text. Do not include introductory conversational text.`,
 		name, title, company, about, skills, requirements, tone)
 
-	contents := []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}
-	result, err := client.Models.GenerateContent(ctx, "gemini-2.5-flash", contents, nil)
+	// ==========================================
+	// ENTERPRISE RETRY LOGIC (Protects against Overloads)
+	// ==========================================
+	var result *genai.GenerateContentResponse
+	var apiErr error
+	maxRetries := 3
 
-	if err != nil || len(result.Candidates) == 0 {
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		contents := []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}
+		// USING THE LIGHTEST CURRENT MODEL: gemini-2.5-flash-lite
+		result, apiErr = client.Models.GenerateContent(ctx, "gemini-2.5-flash-lite", contents, nil)
+
+		if apiErr == nil {
+			break // Success! Exit the retry loop.
+		}
+
+		fmt.Printf("[AI WARNING] Cover Letter attempt %d failed: %v\n", attempt, apiErr)
+
+		if attempt < maxRetries {
+			// Wait before retrying (2 seconds, then 4 seconds)
+			time.Sleep(time.Duration(attempt*2) * time.Second)
+		}
+	}
+
+	// Handle ultimate failure after all retries are exhausted
+	if apiErr != nil {
+		fmt.Printf("[AI CRITICAL] Cover Letter generation failed after %d attempts: %v\n", maxRetries, apiErr)
+
+		// Send a clean, specific error to the frontend if it's a 503
+		if strings.Contains(apiErr.Error(), "503") || strings.Contains(apiErr.Error(), "high demand") {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Google's AI servers are currently overloaded. Please try again in a few moments."})
+			return
+		}
+
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to generate cover letter"))
+		return
+	}
+
+	// Strict Safety Filters Check
+	if result == nil || len(result.Candidates) == 0 || result.Candidates[0].Content == nil || len(result.Candidates[0].Content.Parts) == 0 {
+		fmt.Println("[AI ERROR] Cover Letter returned an empty response or was blocked by safety filters.")
+		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine returned an empty response"))
 		return
 	}
 
@@ -179,16 +259,14 @@ CRITICAL INSTRUCTIONS:
 		"coverLetter": result.Candidates[0].Content.Parts[0].Text,
 	})
 }
-
-// 4. Generate AI Resume (CV)
 func GenerateCV(c *gin.Context) {
 	ctx := context.Background()
-	userID, exists := c.Get("userID")
-	if !exists {
+	userIDContext, exists := c.Get("userID")
+	if !exists || userIDContext == nil {
 		c.AbortWithError(http.StatusUnauthorized, errors.New("Unauthorized"))
 		return
 	}
-	userIDStr := fmt.Sprintf("%v", userID)
+	userIDStr := fmt.Sprintf("%v", userIDContext)
 
 	var name, headline, location, about, skills, experience, education, links string
 	query := `
@@ -207,15 +285,18 @@ func GenerateCV(c *gin.Context) {
 	)
 
 	if err != nil {
+		fmt.Printf("[DB ERROR] Failed to load profile for CV: %v\n", err)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load user profile for CV generation"))
 		return
 	}
 
 	apiKey := config.Get("GEMINI_API_KEY", "")
-	fmt.Printf("[DEBUG] Loaded API Key: %s (Length: %d)\n", apiKey, len(apiKey))
 	if len(apiKey) < 10 {
-		fmt.Println("[ERROR] API Key is suspiciously short!")
+		fmt.Println("[AI ERROR] Gemini API Key is missing or invalid in system_configs")
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "AI Engine configuration error"})
+		return
 	}
+
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
 	if err != nil {
 		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine offline"))
@@ -235,20 +316,64 @@ Education: %s
 CRITICAL INSTRUCTIONS:
 1. Format using elegant Markdown.
 2. If the Experience or Education arrays are empty '[]', DO NOT mention those sections.
-3. Fix grammar to make it action-oriented.
-4. Output ONLY the Markdown content.`,
+3. Fix grammar to make it action-oriented and professional.
+4. Output ONLY the raw Markdown content. Do not include markdown code block wrappers (like `+"```markdown"+` or `+"```"+`).`,
 		name, headline, location, about, skills, experience, education)
 
-	contents := []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}
-	result, err := client.Models.GenerateContent(ctx, "gemini-2.5-flash", contents, nil)
+	// ==========================================
+	// ENTERPRISE RETRY LOGIC (Protects against Overloads)
+	// ==========================================
+	var result *genai.GenerateContentResponse
+	var apiErr error
+	maxRetries := 3
 
-	if err != nil || len(result.Candidates) == 0 {
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		contents := []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}
+		// USING THE LIGHTEST CURRENT MODEL: gemini-2.5-flash-lite
+		result, apiErr = client.Models.GenerateContent(ctx, "gemini-2.5-flash-lite", contents, nil)
+
+		if apiErr == nil {
+			break // Success! Exit the retry loop.
+		}
+
+		fmt.Printf("[AI WARNING] CV attempt %d failed: %v\n", attempt, apiErr)
+
+		if attempt < maxRetries {
+			// Wait before retrying (2 seconds, then 4 seconds)
+			time.Sleep(time.Duration(attempt*2) * time.Second)
+		}
+	}
+
+	// Handle ultimate failure after all retries are exhausted
+	if apiErr != nil {
+		fmt.Printf("[AI CRITICAL] CV generation failed after %d attempts: %v\n", maxRetries, apiErr)
+
+		if strings.Contains(apiErr.Error(), "503") || strings.Contains(apiErr.Error(), "high demand") {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Google's AI servers are currently overloaded. Please try again in a few moments."})
+			return
+		}
+
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to generate CV"))
 		return
 	}
 
+	// Strict Safety Filters Check
+	if result == nil || len(result.Candidates) == 0 || result.Candidates[0].Content == nil || len(result.Candidates[0].Content.Parts) == 0 {
+		fmt.Println("[AI ERROR] CV Generation returned an empty response or was blocked by safety filters.")
+		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine returned an empty response"))
+		return
+	}
+
+	// Safely extract the generated text directly
+	cvText := result.Candidates[0].Content.Parts[0].Text
+
+	// Clean up any rogue backticks the AI might have still forced in
+	cvText = strings.TrimPrefix(cvText, "```markdown\n")
+	cvText = strings.TrimPrefix(cvText, "```\n")
+	cvText = strings.TrimSuffix(cvText, "\n```")
+
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"cvText":  result.Candidates[0].Content.Parts[0].Text,
+		"cvText":  cvText,
 	})
 }

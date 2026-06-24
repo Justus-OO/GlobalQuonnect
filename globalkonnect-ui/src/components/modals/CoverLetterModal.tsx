@@ -105,33 +105,33 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
       {/* Invisible Backdrop */}
       <div 
-        className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" 
+        className="fixed inset-0 theme-backdrop backdrop-blur-sm transition-opacity" 
         onClick={onClose}
       ></div>
       
       {/* Sleek Modal Container */}
-      <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in zoom-in-95 duration-200 h-[85vh] flex flex-col border border-slate-100">
+      <div className="relative theme-surface rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in zoom-in-95 duration-200 h-[85vh] flex flex-col border theme-border">
         
         {/* Premium Header */}
-        <div className="px-6 py-4 flex justify-between items-center bg-white border-b border-slate-100 shrink-0 z-10">
+        <div className="px-6 py-4 flex justify-between items-center theme-surface border-b theme-border shrink-0 z-10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 text-white rounded-xl flex items-center justify-center shadow-md shadow-indigo-200">
+            <div className="w-10 h-10 theme-primary-gradient text-[var(--color-surface)] rounded-xl flex items-center justify-center shadow-md shadow-[rgba(0,0,0,0.08)]">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 leading-tight">AI Drafting Assistant</h3>
-              <p className="text-xs font-semibold text-slate-500">Tailoring for {job.company}</p>
+              <h3 className="text-base font-extrabold theme-text leading-tight">AI Drafting Assistant</h3>
+              <p className="text-xs font-semibold theme-muted">Tailoring for {job.company}</p>
             </div>
           </div>
           
           {!isGenerating && (
             <div className="flex items-center gap-2">
-              <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 flex items-center gap-2">
-                <Settings2 className="w-3.5 h-3.5 text-slate-400" />
+              <div className="theme-surface-alt border theme-border rounded-lg px-3 py-1.5 flex items-center gap-2">
+                <Settings2 className="w-3.5 h-3.5 theme-muted" />
                 <select 
                   value={tone}
                   onChange={(e) => setTone(e.target.value)}
-                  className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+                  className="bg-transparent text-xs font-bold theme-text outline-none cursor-pointer"
                 >
                   <option value="Professional">Professional</option>
                   <option value="Enthusiastic & Passionate">Enthusiastic</option>
@@ -139,10 +139,10 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
                   <option value="Highly Technical">Highly Technical</option>
                 </select>
               </div>
-              <div className="w-px h-6 bg-slate-200 mx-1"></div>
+              <div className="w-px h-6 bg-[var(--color-border)] mx-1"></div>
               <button 
                 onClick={onClose} 
-                className="text-slate-400 hover:bg-slate-100 hover:text-slate-900 p-2 rounded-full transition-colors"
+                className="theme-muted hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] p-2 rounded-full transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -151,42 +151,42 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
         </div>
 
         {/* Body Area */}
-        <div className="flex-1 bg-slate-50/50 relative overflow-hidden flex flex-col">
+        <div className="flex-1 theme-backdrop-alt relative overflow-hidden flex flex-col">
           {isGenerating ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/50 backdrop-blur-sm z-20 animate-in fade-in">
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--color-surface)]/70 backdrop-blur-sm z-20 animate-in fade-in">
               <div className="relative mb-8">
-                <div className="w-20 h-20 bg-indigo-50 rounded-2xl flex items-center justify-center shadow-inner relative z-10 border border-indigo-100">
-                  <Wand2 className="w-8 h-8 text-indigo-600 animate-pulse" />
+                <div className="w-20 h-20 bg-[var(--color-primary-bg)] rounded-2xl flex items-center justify-center shadow-inner relative z-10 border border-[var(--color-primary-bg)]">
+                  <Wand2 className="w-8 h-8 theme-primary animate-pulse" />
                 </div>
                 {/* Expanding ping rings */}
-                <div className="absolute inset-0 bg-indigo-400 rounded-2xl animate-ping opacity-20"></div>
-                <div className="absolute -inset-4 bg-purple-300 rounded-3xl animate-pulse opacity-10"></div>
+                <div className="absolute inset-0 bg-[var(--color-primary)] rounded-2xl animate-ping opacity-20"></div>
+                <div className="absolute -inset-4 bg-[var(--color-primary-strong)] rounded-3xl animate-pulse opacity-10"></div>
               </div>
               
               <div className="h-6 overflow-hidden mb-4">
                 <p 
                   key={loadingStep} 
-                  className="text-sm font-bold text-indigo-900 animate-in slide-in-from-bottom-4 fade-in"
+                  className="text-sm font-bold text-[var(--color-primary-strong)] animate-in slide-in-from-bottom-4 fade-in"
                 >
                   {AI_STEPS[loadingStep]}
                 </p>
               </div>
 
-              <div className="w-64 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full animate-[progress_3.2s_ease-in-out_forwards]"></div>
+              <div className="w-64 h-1.5 bg-[var(--color-border)] rounded-full overflow-hidden">
+                <div className="h-full theme-primary-gradient rounded-full animate-[progress_3.2s_ease-in-out_forwards]"></div>
               </div>
             </div>
           ) : (
             <div className="flex-1 p-6 md:p-8 overflow-y-auto custom-scrollbar flex justify-center">
               {/* Distraction-Free "Paper" Editor */}
-              <div className="w-full max-w-2xl bg-white shadow-sm border border-slate-200 rounded-2xl p-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-4">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Draft v1.0 • {tone}</span>
+              <div className="w-full max-w-2xl theme-surface shadow-sm border theme-border rounded-2xl p-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                <div className="flex justify-between items-center mb-6 border-b theme-border pb-4">
+                  <span className="text-xs font-bold theme-muted uppercase tracking-wider">Draft v1.0 • {tone}</span>
                   <button 
                     onClick={handleCopy}
-                    className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition-colors bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200"
+                    className="flex items-center gap-1.5 text-xs font-bold theme-muted hover:text-[var(--color-text)] transition-colors bg-[var(--color-surface-alt)] hover:bg-[var(--color-surface)] px-3 py-1.5 rounded-lg border theme-border"
                   >
-                    {isCopied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    {isCopied ? <CheckCircle2 className="w-3.5 h-3.5 theme-success" /> : <Copy className="w-3.5 h-3.5" />}
                     {isCopied ? 'Copied' : 'Copy Text'}
                   </button>
                 </div>
@@ -194,7 +194,7 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
                 <textarea 
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  className="w-full h-[55vh] bg-transparent outline-none resize-none text-[15px] leading-loose text-slate-700 font-medium custom-scrollbar"
+                  className="w-full h-[55vh] bg-transparent outline-none resize-none text-[15px] leading-loose theme-text font-medium custom-scrollbar"
                   spellCheck="false"
                 />
               </div>
@@ -204,23 +204,23 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
 
         {/* Footer Actions */}
         {!isGenerating && (
-          <div className="p-5 border-t border-slate-100 bg-white shrink-0 flex justify-between items-center">
+          <div className="p-5 border-t theme-border theme-surface shrink-0 flex justify-between items-center">
             <button 
               onClick={handleRegenerate}
-              className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors flex items-center gap-2 shadow-sm active:scale-95"
+              className="px-5 py-2.5 theme-surface border theme-border theme-text text-sm font-bold rounded-xl hover:bg-[var(--color-surface-alt)] transition-colors flex items-center gap-2 shadow-sm active:scale-95"
             >
-              <RefreshCcw className="w-4 h-4 text-slate-400" /> Regenerate
+              <RefreshCcw className="w-4 h-4 theme-muted" /> Regenerate
             </button>
             <div className="flex gap-3">
               <button 
                 onClick={onClose} 
-                className="px-6 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-sm"
+                className="px-6 py-2.5 theme-surface border theme-border theme-text text-sm font-bold rounded-xl hover:bg-[var(--color-surface-alt)] transition-colors shadow-sm"
               >
                 Cancel
               </button>
               <button 
                 onClick={onClose} 
-                className="px-8 py-2.5 bg-indigo-600 text-white text-sm font-bold rounded-xl shadow-[0_4px_14px_0_rgb(79,70,229,0.39)] hover:shadow-[0_6px_20px_rgba(79,70,229,0.23)] transition-all flex items-center gap-2 active:scale-95"
+                className="px-8 py-2.5 theme-btn-primary text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-2 active:scale-95"
               >
                 <Check className="w-4 h-4" /> Save & Attach
               </button>

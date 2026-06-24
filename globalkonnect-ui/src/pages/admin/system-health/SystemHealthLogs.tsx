@@ -104,10 +104,10 @@ export default function SystemHealthLogs() {
   };
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-(--body-bg) font-sans">
       
       {/* --- HEADER & KPIs --- */}
-      <div className="shrink-0 p-6 lg:px-8 border-b border-slate-200 bg-white z-10">
+      <div className="shrink-0 p-6 lg:px-8 border-b theme-border theme-surface z-10">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
           <div>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
@@ -127,7 +127,7 @@ export default function SystemHealthLogs() {
             { label: 'Critical Errors (24h)', val: '1', icon: AlertOctagon, color: 'text-red-600 bg-red-50' },
             { label: 'Admin Actions Logged', val: '1,402', icon: Shield, color: 'text-indigo-600 bg-indigo-50' },
           ].map((m, i) => (
-            <div key={i} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between hover:shadow-sm transition-all cursor-default">
+            <div key={i} className="p-4 rounded-2xl border theme-border theme-panel/50 flex flex-col justify-between hover:shadow-sm transition-all cursor-default">
               <div className={`p-2.5 rounded-lg w-max mb-3 ${m.color}`}><m.icon className="w-5 h-5" /></div>
               <div>
                 <p className="text-2xl font-black text-slate-900 tracking-tight">{m.val}</p>
@@ -139,7 +139,7 @@ export default function SystemHealthLogs() {
       </div>
 
       {/* --- TABS & TOOLBAR --- */}
-      <div className="shrink-0 bg-white border-b border-slate-200 px-6 lg:px-8 py-4 flex flex-col md:flex-row justify-between gap-4 z-10">
+      <div className="shrink-0 theme-surface border-b theme-border px-6 lg:px-8 py-4 flex flex-col md:flex-row justify-between gap-4 z-10">
         <div className="flex gap-1 overflow-x-auto custom-scrollbar">
           {[
             { id: 'audit', label: 'Admin Audit Trail', icon: Shield },
@@ -150,7 +150,7 @@ export default function SystemHealthLogs() {
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
               className={`px-4 py-2.5 text-sm font-black flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${
-                activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-700 hover:bg-slate-50'
+                activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-700 hover:theme-panel'
               }`}
             >
               <tab.icon className="w-4 h-4" /> {tab.label}
@@ -164,20 +164,20 @@ export default function SystemHealthLogs() {
             <input 
               type="text" placeholder="Search records..."
               value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:border-blue-500 transition-all"
+              className="w-full pl-9 pr-4 py-2.5 theme-panel border theme-border rounded-xl text-sm font-semibold outline-none focus:theme-surface focus:border-blue-500 transition-all"
             />
           </div>
         )}
       </div>
 
       {/* --- SCROLLABLE CONTENT AREA --- */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[var(--body-bg)]">
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-(--body-bg)">
         
         {/* TAB 1: ADMIN AUDIT TRAIL */}
         {activeTab === 'audit' && (
-          <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden min-w-[900px]">
+          <div className="theme-surface border theme-border rounded-3xl shadow-sm overflow-hidden min-w-[900px]">
             <table className="w-full text-left border-collapse">
-              <thead className="bg-slate-50 border-b border-slate-200">
+              <thead className="theme-panel border-b theme-border">
                 <tr>
                   <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-wider">Action Undertaken</th>
                   <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-wider">Actor / Admin</th>
@@ -188,7 +188,7 @@ export default function SystemHealthLogs() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredAudit.map((audit) => (
-                  <tr key={audit.id} onClick={() => setFocusedAudit(audit)} className="hover:bg-slate-50 transition-colors cursor-pointer group">
+                  <tr key={audit.id} onClick={() => setFocusedAudit(audit)} className="hover:theme-panel transition-colors cursor-pointer group">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2 mb-0.5">
                         {audit.status === 'Success' ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <AlertTriangle className="w-3.5 h-3.5 text-red-500" />}
@@ -201,7 +201,7 @@ export default function SystemHealthLogs() {
                       <p className="text-xs font-medium text-slate-500 mt-0.5">{audit.role}</p>
                     </td>
                     <td className="px-6 py-4">
-                      <span className="px-2.5 py-1 text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded-md">
+                      <span className="px-2.5 py-1 text-xs font-bold theme-input text-slate-700 border theme-border rounded-md">
                         {audit.target}
                       </span>
                     </td>
@@ -211,7 +211,7 @@ export default function SystemHealthLogs() {
                       </div>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <button className="px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg shadow-sm group-hover:border-blue-300 transition-colors flex items-center gap-1.5 ml-auto">
+                      <button className="px-4 py-2 theme-surface border theme-border text-slate-700 text-xs font-bold rounded-lg shadow-sm group-hover:border-blue-300 transition-colors flex items-center gap-1.5 ml-auto">
                         <FileJson className="w-3.5 h-3.5" /> Inspect
                       </button>
                     </td>
@@ -226,10 +226,10 @@ export default function SystemHealthLogs() {
         {activeTab === 'integrations' && (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {filteredIntegrations.map(integration => (
-              <div key={integration.id} className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm hover:shadow-md transition-shadow">
+              <div key={integration.id} className="theme-surface border theme-border rounded-3xl p-6 shadow-sm hover:shadow-md transition-shadow">
                 <div className="flex justify-between items-start mb-6">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl theme-panel border theme-border flex items-center justify-center shrink-0">
                       {integration.type === 'Database' && <Database className="w-5 h-5 text-indigo-600" />}
                       {integration.type === 'AI Engine' && <Zap className="w-5 h-5 text-purple-600" />}
                       {integration.type === 'Payment Gateway' && <Server className="w-5 h-5 text-emerald-600" />}
@@ -241,13 +241,13 @@ export default function SystemHealthLogs() {
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">{integration.type}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 px-2.5 py-1 rounded-full border bg-slate-50 border-slate-200">
+                  <div className="flex items-center gap-2 px-2.5 py-1 rounded-full border theme-panel theme-border">
                     {renderStatusDot(integration.status)}
                     <span className="text-[10px] font-black uppercase text-slate-700">{integration.status}</span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100">
+                <div className="grid grid-cols-2 gap-4 pt-4 border-t theme-border">
                   <div>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Latency</p>
                     <p className={`text-lg font-black ${integration.status === 'Down' ? 'text-red-500' : integration.latency > 500 ? 'text-amber-500' : 'text-emerald-600'}`}>
@@ -271,7 +271,7 @@ export default function SystemHealthLogs() {
 
         {/* TAB 3: RAW SYSTEM LOGS (TERMINAL UI) */}
         {activeTab === 'logs' && (
-          <div className="bg-[var(--color-slate-800)] rounded-3xl shadow-2xl overflow-hidden border border-slate-800 flex flex-col h-full min-h-[600px]">
+          <div className="bg-(--color-slate-800) rounded-3xl shadow-2xl overflow-hidden border border-slate-800 flex flex-col h-full min-h-[600px]">
             
             {/* Terminal Header */}
             <div className="bg-slate-900 p-4 border-b border-slate-800 flex flex-wrap justify-between items-center gap-4 shrink-0">
@@ -290,12 +290,12 @@ export default function SystemHealthLogs() {
                   <input 
                     type="text" placeholder="Grep logs..."
                     value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-48 pl-8 pr-3 py-1.5 bg-[var(--color-slate-200)] border border-slate-700 rounded-md text-xs font-mono text-slate-300 outline-none focus:border-blue-500 transition-colors placeholder-slate-600"
+                    className="w-48 pl-8 pr-3 py-1.5 bg-(--color-slate-200) border border-slate-700 rounded-md text-xs font-mono text-slate-300 outline-none focus:border-blue-500 transition-colors placeholder-slate-600"
                   />
                 </div>
                 <select 
                   value={logLevelFilter} onChange={(e) => setLogLevelFilter(e.target.value)}
-                  className="bg-[var(--color-slate-200)] border border-slate-700 text-xs font-mono font-bold text-slate-300 px-2 py-1.5 rounded-md outline-none cursor-pointer"
+                  className="bg-(--color-slate-200) border border-slate-700 text-xs font-mono font-bold text-slate-300 px-2 py-1.5 rounded-md outline-none cursor-pointer"
                 >
                   <option value="ALL">LEVEL: ALL</option>
                   <option value="INFO">INFO</option>
@@ -316,7 +316,7 @@ export default function SystemHealthLogs() {
             {/* Terminal Body */}
             <div className="flex-1 overflow-y-auto p-4 space-y-1 font-mono text-xs custom-scrollbar">
               {filteredLogs.map((log) => (
-                <div key={log.id} className="flex items-start gap-3 hover:bg-white/5 py-1 px-2 rounded transition-colors group break-all">
+                <div key={log.id} className="flex items-start gap-3 hover:theme-surface/5 py-1 px-2 rounded transition-colors group break-all">
                   <span className="text-slate-500 shrink-0 select-none">[{log.timestamp}]</span>
                   <span className={`shrink-0 w-16 font-bold select-none ${getLogColor(log.level)}`}>{log.level}</span>
                   <span className="text-purple-400 shrink-0 w-32 select-none">[{log.service}]</span>
@@ -338,28 +338,28 @@ export default function SystemHealthLogs() {
       {focusedAudit && (
         <>
           <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity" onClick={() => setFocusedAudit(null)}></div>
-          <div className="fixed top-0 right-0 h-full w-full max-w-2xl bg-white shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
+          <div className="fixed top-0 right-0 h-full w-full max-w-2xl theme-surface shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
             
-            <div className="p-6 border-b border-slate-100 bg-slate-50 flex justify-between items-start shrink-0">
+            <div className="p-6 border-b theme-border theme-panel flex justify-between items-start shrink-0">
               <div className="flex gap-4 items-start">
-                <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm text-slate-700">
+                <div className="p-3 theme-surface border theme-border rounded-xl shadow-sm text-slate-700">
                   <FileJson className="w-6 h-6" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">{focusedAudit.id}</span>
-                    <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-200 text-slate-700">{focusedAudit.timestamp}</span>
+                    <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-[var(--color-surface-alt)] text-slate-700">{focusedAudit.timestamp}</span>
                   </div>
                   <h2 className="text-xl font-black text-slate-900 leading-tight">Action Payload Inspector</h2>
                 </div>
               </div>
-              <button onClick={() => setFocusedAudit(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5" /></button>
+              <button onClick={() => setFocusedAudit(null)} className="p-2 text-slate-400 hover:bg-[var(--color-surface-alt)] rounded-full transition-all"><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[var(--body-bg)] space-y-6">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-(--body-bg) space-y-6">
               
               {/* Context Summary */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm grid grid-cols-2 gap-4">
+              <div className="theme-surface border theme-border rounded-2xl p-5 shadow-sm grid grid-cols-2 gap-4">
                 <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Actor Identity</p><p className="text-sm font-bold text-slate-900">{focusedAudit.actor} ({focusedAudit.role})</p></div>
                 <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Target Entity</p><p className="text-sm font-bold text-slate-900">{focusedAudit.target}</p></div>
                 <div><p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Action Attempted</p><p className="text-sm font-bold text-slate-900">{focusedAudit.action}</p></div>
@@ -380,7 +380,7 @@ export default function SystemHealthLogs() {
               {/* Raw JSON Viewer */}
               <div>
                 <h3 className="text-xs font-black text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5"><Terminal className="w-3.5 h-3.5" /> Immutable JSON Payload</h3>
-                <div className="bg-[var(--color-slate-800)] rounded-xl border border-slate-800 p-4 overflow-x-auto custom-scrollbar">
+                <div className="bg-(--color-slate-800) rounded-xl border border-slate-800 p-4 overflow-x-auto custom-scrollbar">
                   <pre className="text-xs font-mono text-emerald-400">
                     <code>{focusedAudit.payload}</code>
                   </pre>

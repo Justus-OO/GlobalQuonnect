@@ -12,15 +12,37 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    color: var(--color-slate-900);
+    color: var(--color-text);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    background-color: var(--body-bg);
   }
+
   :root {
     color-scheme: light;
-    background-color: #f8fafc;
     --body-bg: #f8fafc;
+    --color-text: #0f172a;
+    --color-muted: #64748b;
     --color-surface: #ffffff;
+    --color-surface-alt: #f8fafc;
+    --color-border: #e2e8f0;
+    --color-shadow: rgba(15, 23, 42, 0.08);
+    --color-primary: #2563eb;
+    --color-primary-strong: #1d4ed8;
+    --color-primary-bg: #eff6ff;
+    --color-info: #0ea5e9;
+    --color-info-bg: #e0f2fe;
+    --color-success: #14b8a6;
+    --color-success-bg: #d1fae5;
+    --color-warning: #f59e0b;
+    --color-warning-bg: #fef3c7;
+    --color-danger: #dc2626;
+    --color-danger-bg: #fee2e2;
+    --color-tooltip-bg: #0f172a;
+    --color-tooltip-text: #ffffff;
+    --color-backdrop: rgba(15, 23, 42, 0.6);
+    --color-backdrop-alt: rgba(255, 255, 255, 0.5);
+    --body-bg: #f8fafc;
     --brand-google-blue: #4285F4;
     --brand-google-green: #34A853;
     --brand-google-yellow: #FBBC05;
@@ -30,34 +52,150 @@
 
   :root[data-theme='dark'] {
     color-scheme: dark;
-    background-color: #0f172a;
-  }
-
-  body {
-    background-color: var(--body-bg, #f8fafc);
-  }
-
-  :root[data-theme='dark'] body {
     --body-bg: #020617;
-    --color-slate-900: #e2e8f0;
-    --color-slate-100: #0f172a;
-    --color-slate-200: #1e293b;
-    --color-slate-300: #334155;
-    --color-slate-400: #94a3b8;
-    --color-slate-500: #64748b;
-    --color-slate-600: #475569;
-    --color-slate-700: #334155;
-    --color-slate-800: #0f172a;
-    --color-slate-900: #f8fafc;
-    --color-surface: #000000;
+    --color-text: #f8fafc;
+    --color-muted: #94a3b8;
+    --color-surface: #0f172a;
+    --color-surface-alt: #111827;
+    --color-border: #334155;
+    --color-shadow: rgba(15, 23, 42, 0.45);
+    --color-primary: #60a5fa;
+    --color-primary-strong: #3b82f6;
+    --color-primary-bg: #1e293b;
+    --color-success: #2dd4bf;
+    --color-success-bg: #134e4a;
+    --color-warning: #fbbf24;
+    --color-warning-bg: #78350f;
+    --color-danger: #fb7185;
+    --color-danger-bg: #831843;
+    --color-tooltip-bg: #f8fafc;
+    --color-tooltip-text: #0f172a;
+    --color-backdrop: rgba(15, 23, 42, 0.72);
+    --color-backdrop-alt: rgba(255, 255, 255, 0.15);
     --brand-google-blue: #4285F4;
     --brand-google-green: #34A853;
     --brand-google-yellow: #FBBC05;
     --brand-google-red: #EA4335;
     --brand-linkedin: #0077b5;
   }
-  :root {
-    --accent-success: #f0fdfa;
-    --accent-success-rgb: 240,253,250;
+
+  .theme-surface {
+    background-color: var(--color-surface);
+  }
+
+  .theme-surface-alt {
+    background-color: var(--color-surface-alt);
+  }
+
+  .theme-border {
+    border-color: var(--color-border);
+  }
+
+  .theme-text {
+    color: var(--color-text);
+  }
+
+  .theme-muted {
+    color: var(--color-muted);
+  }
+
+  .theme-primary {
+    color: var(--color-primary);
+  }
+
+  .theme-primary-gradient {
+    background-image: linear-gradient(135deg, var(--color-primary), var(--color-primary-strong));
+  }
+
+  .theme-backdrop {
+    background-color: var(--color-backdrop);
+  }
+
+  .theme-backdrop-alt {
+    background-color: var(--color-backdrop-alt);
+  }
+
+  .theme-btn-primary {
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+  }
+
+  .theme-btn-primary:hover {
+    background-color: var(--color-primary-strong);
+  }
+
+  .theme-tooltip {
+    background-color: var(--color-tooltip-bg);
+    color: var(--color-tooltip-text);
+  }
+
+  .theme-card {
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+  }
+
+  .theme-input {
+    background-color: var(--color-surface-alt);
+    color: var(--color-text);
+    border-color: var(--color-border);
+  }
+
+  .theme-card {
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    border-color: var(--color-border);
+  }
+
+  .theme-panel {
+    background-color: var(--color-surface-alt);
+    color: var(--color-text);
+  }
+
+  .theme-border {
+    border-color: var(--color-border);
+  }
+
+  .theme-text {
+    color: var(--color-text);
+  }
+
+  .theme-muted {
+    color: var(--color-muted);
+  }
+
+  .theme-primary {
+    color: var(--color-primary);
+  }
+
+  .theme-primary-bg {
+    background-color: var(--color-primary-bg);
+    color: var(--color-primary);
+  }
+
+  .theme-success {
+    color: var(--color-success);
+  }
+
+  .theme-success-bg {
+    background-color: var(--color-success-bg);
+    color: var(--color-success);
+  }
+
+  .theme-warning {
+    color: var(--color-warning);
+  }
+
+  .theme-warning-bg {
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning);
+  }
+
+  .theme-danger {
+    color: var(--color-danger);
+  }
+
+  .theme-danger-bg {
+    background-color: var(--color-danger-bg);
+    color: var(--color-danger);
   }
 }

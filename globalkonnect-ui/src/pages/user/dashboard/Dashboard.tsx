@@ -132,16 +132,16 @@ export default function EnterpriseDashboard() {
         <div className="lg:col-span-4 xl:col-span-3 space-y-6 lg:sticky lg:top-24">
           
           {/* STICKY CARD 1: MINI-PROFILE PANEL */}
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden relative">
-            <div className="h-16 bg-gradient-to-r from-blue-600 to-indigo-600 relative">
-              <div className="absolute top-0 right-0 -mr-8 -mt-8 w-24 h-24 rounded-full bg-white/10 blur-xl"></div>
+          <div className="theme-surface rounded-3xl border theme-border shadow-sm overflow-hidden relative">
+            <div className="h-16 bg-linear-to-r from-blue-600 to-indigo-600 relative">
+              <div className="absolute top-0 right-0 -mr-8 -mt-8 w-24 h-24 rounded-full theme-surface/10 blur-xl"></div>
             </div>
             <div className="p-5 pt-0 text-center flex flex-col items-center">
               <div className="relative -mt-10 mb-3">
                 {currentUser?.profile_picture ? (
                   <img src={currentUser.profile_picture} alt="Profile" className="w-20 h-20 rounded-2xl border-4 border-white shadow-md object-cover" />
                 ) : (
-                  <div className="w-20 h-20 rounded-2xl border-4 border-white shadow-md bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white text-2xl font-bold">
+                  <div className="w-20 h-20 rounded-2xl border-4 border-white shadow-md bg-linear-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white text-2xl font-bold">
                     {initials}
                   </div>
                 )}
@@ -156,8 +156,8 @@ export default function EnterpriseDashboard() {
                 <Icon name="location" className="w-3.5 h-3.5 shrink-0" /> {displayLocation}
               </p>
 
-              <div className="grid grid-cols-2 gap-2 w-full mt-4 pt-4 border-t border-slate-100">
-                <button onClick={() => setIsModalOpen(true)} className="px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 transition-colors">
+              <div className="grid grid-cols-2 gap-2 w-full mt-4 pt-4 border-t theme-border">
+                <button onClick={() => setIsModalOpen(true)} className="px-3 py-2 theme-panel hover:theme-input border theme-border rounded-xl text-xs font-bold text-slate-700 transition-colors">
                   Edit Profile
                 </button>
                 <button className="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors shadow-sm">
@@ -168,7 +168,7 @@ export default function EnterpriseDashboard() {
           </div>
 
           {/* STICKY CARD 2: VERTICAL NAVIGATION MATRIX */}
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-3">
+          <div className="theme-surface rounded-3xl border theme-border shadow-sm p-3">
             <nav className="space-y-1">
               {[
                 { id: 'overview', label: 'Overview Matrix', icon: 'shield' },
@@ -185,7 +185,7 @@ export default function EnterpriseDashboard() {
                       w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all duration-200
                       ${isActive 
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-500/10' 
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'}
+                        : 'text-slate-600 hover:text-slate-900 hover:theme-panel'}
                     `}
                   >
                     <Icon name={tab.icon} className={`w-5 h-5 shrink-0 ${isActive ? 'text-blue-100' : 'text-slate-400'}`} />
@@ -205,7 +205,7 @@ export default function EnterpriseDashboard() {
           
           {/* LOADING & FAULT ISOLATION TILES */}
           {isLoading ? (
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-16 flex justify-center items-center">
+            <div className="theme-surface rounded-3xl border theme-border shadow-sm p-16 flex justify-center items-center">
               <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
             </div>
           ) : error ? (
@@ -222,7 +222,7 @@ export default function EnterpriseDashboard() {
                   {/* KPI DATA GRID */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                     {dashboardData?.kpis.map((kpi, idx) => (
-                      <div key={idx} className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow group">
+                      <div key={idx} className="theme-surface p-5 rounded-3xl border theme-border shadow-sm hover:shadow-md transition-shadow group">
                         <div className="flex justify-between items-start">
                           <div className={`p-2.5 rounded-xl ${kpi.status === 'excellent' ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'} group-hover:scale-105 transition-transform`}>
                             <Icon name={kpi.icon} className="w-5 h-5" />
@@ -243,7 +243,7 @@ export default function EnterpriseDashboard() {
                   {/* CHARTS AND GRAPH METRICS MATRIX */}
                   <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                     {/* ACCELERATION LINE DATA COMPONENT */}
-                    <div className="xl:col-span-2 bg-white rounded-3xl border border-slate-200 shadow-sm p-6">
+                    <div className="xl:col-span-2 theme-surface rounded-3xl border theme-border shadow-sm p-6">
                       <div className="flex justify-between items-center mb-6">
                         <h2 className="text-base font-extrabold text-slate-900">Application Velocity</h2>
                         <span className="text-xs font-bold text-slate-400">Last 6 Months</span>
@@ -255,7 +255,7 @@ export default function EnterpriseDashboard() {
                           
                           return (
                             <div key={i} className="relative flex flex-col items-center w-full group">
-                              <div className="w-full bg-slate-50 border border-slate-100/40 rounded-t-xl flex flex-col justify-end h-40 overflow-hidden relative shadow-inner">
+                              <div className="w-full theme-panel border theme-border/40 rounded-t-xl flex flex-col justify-end h-40 overflow-hidden relative shadow-inner">
                                 <div className="w-full bg-indigo-100 transition-all duration-700" style={{ height: `${(data.views / maxViews) * 100}%` }}></div>
                                 <div className="w-full bg-blue-600 absolute bottom-0 transition-all duration-700 group-hover:bg-blue-500 rounded-t-md" style={{ height: `${(data.apps / maxApps) * 100}%` }}></div>
                               </div>
@@ -272,7 +272,7 @@ export default function EnterpriseDashboard() {
                     </div>
 
                     {/* GAUGES PANEL */}
-                    <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 flex flex-col items-center justify-center text-center">
+                    <div className="theme-surface rounded-3xl border theme-border shadow-sm p-6 flex flex-col items-center justify-center text-center">
                       <h2 className="text-base font-extrabold text-slate-900 self-start mb-4">Profile Readiness</h2>
                       <CircularProgress percentage={profileStrength} size={140} strokeWidth={10} />
                       <p className="mt-4 text-xs font-semibold text-slate-500">You stand in the top <strong className="text-slate-900 font-extrabold">8%</strong> of applicants.</p>
@@ -302,29 +302,29 @@ export default function EnterpriseDashboard() {
                   
                   <div className="flex gap-4 overflow-x-auto pb-4 snap-x custom-scrollbar">
                     {Object.entries(pipelineData).map(([stage, items]) => (
-                      <div key={stage} className="flex-none w-72 bg-slate-50 border border-slate-200 rounded-3xl p-4 snap-center flex flex-col max-h-[600px]">
+                      <div key={stage} className="flex-none w-72 theme-panel border theme-border rounded-3xl p-4 snap-center flex flex-col max-h-[600px]">
                         <div className="flex justify-between items-center mb-4 px-1">
                           <h3 className="font-extrabold text-slate-500 uppercase tracking-wider text-[11px]">{stage}</h3>
-                          <span className="bg-slate-200 text-slate-600 text-xs font-extrabold px-2 py-0.5 rounded-full">{items.length}</span>
+                          <span className="bg-[var(--color-surface-alt)] text-slate-600 text-xs font-extrabold px-2 py-0.5 rounded-full">{items.length}</span>
                         </div>
                         
                         <div className="flex-1 overflow-y-auto space-y-3 pr-1 custom-scrollbar">
                           {items.map(item => (
-                            <div key={item.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing">
+                            <div key={item.id} className="theme-surface p-4 rounded-2xl border theme-border shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing">
                               <div className="flex justify-between items-center">
                                 <span className="text-[10px] font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">{item.id.substring(0, 8)}</span>
                                 <button className="text-slate-400 hover:text-slate-600"><Icon name="cog" className="w-3.5 h-3.5" /></button>
                               </div>
                               <h4 className="font-extrabold text-slate-900 mt-2 text-sm leading-snug">{item.company}</h4>
                               <p className="text-xs font-semibold text-slate-500 mt-0.5">{item.role}</p>
-                              <div className="mt-3 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] text-slate-400 font-bold">
+                              <div className="mt-3 pt-2 border-t theme-border flex items-center gap-1.5 text-[11px] text-slate-400 font-bold">
                                 <Icon name="calendar" className="w-3.5 h-3.5" />
                                 {item.date}
                               </div>
                             </div>
                           ))}
                           {items.length === 0 && (
-                            <div className="h-24 border-2 border-dashed border-slate-200 rounded-2xl flex items-center justify-center text-xs text-slate-400 font-bold italic p-4 text-center">
+                            <div className="h-24 border-2 border-dashed theme-border rounded-2xl flex items-center justify-center text-xs text-slate-400 font-bold italic p-4 text-center">
                               No {stage} metrics active
                             </div>
                           )}
@@ -337,8 +337,8 @@ export default function EnterpriseDashboard() {
 
               {/* TAB CONTAINER: RECOMMENDED JOB MARKET MATCH MATRICES */}
               {activeTab === 'job market' && (
-                <div className="animate-in slide-in-from-bottom-4 duration-500 bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div className="p-5 border-b border-slate-200 bg-slate-50/40 flex flex-col sm:flex-row justify-between items-center gap-4">
+                <div className="animate-in slide-in-from-bottom-4 duration-500 theme-surface rounded-3xl border theme-border shadow-sm overflow-hidden">
+                  <div className="p-5 border-b theme-border theme-panel/40 flex flex-col sm:flex-row justify-between items-center gap-4">
                     <div className="self-start sm:self-auto">
                       <h2 className="text-base font-extrabold text-slate-900">Recommended Matches</h2>
                       <p className="text-xs font-bold text-slate-400 mt-0.5">Based on your Stack & Profile indicators.</p>
@@ -351,7 +351,7 @@ export default function EnterpriseDashboard() {
                         type="text" 
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-9 pr-4 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                        className="w-full pl-9 pr-4 py-2 theme-surface border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none transition-all"
                         placeholder="Search roles or companies..."
                       />
                     </div>
@@ -359,7 +359,7 @@ export default function EnterpriseDashboard() {
                   
                   <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-slate-200 text-left">
-                      <thead className="bg-slate-50">
+                      <thead className="theme-panel">
                         <tr>
                           <th className="px-5 py-3 text-xs font-extrabold text-slate-400 uppercase tracking-wider">Role & Company</th>
                           <th className="px-5 py-3 text-xs font-extrabold text-slate-400 uppercase tracking-wider">Location</th>
@@ -368,9 +368,9 @@ export default function EnterpriseDashboard() {
                           <th className="px-5 py-3 text-right text-xs font-extrabold text-slate-400 uppercase tracking-wider">Action</th>
                         </tr>
                       </thead>
-                      <tbody className="bg-white divide-y divide-slate-100">
+                      <tbody className="theme-surface divide-y divide-slate-100">
                         {filteredJobs.map((job) => (
-                          <tr key={job.id} className="hover:bg-slate-50/60 transition-colors group">
+                          <tr key={job.id} className="hover:theme-panel/60 transition-colors group">
                             <td className="px-5 py-3 whitespace-nowrap">
                               <div className="font-extrabold text-slate-900 text-sm group-hover:text-blue-600 transition-colors">{job.title}</div>
                               <div className="text-xs font-bold text-slate-400 mt-0.5">{job.company}</div>
@@ -387,7 +387,7 @@ export default function EnterpriseDashboard() {
                             </td>
                             <td className="px-5 py-3 whitespace-nowrap">
                               <div className="flex items-center gap-2">
-                                <div className="w-14 bg-slate-100 rounded-full h-1.5 border border-slate-200/40 shadow-inner">
+                                <div className="w-14 theme-input rounded-full h-1.5 border theme-border/40 shadow-inner">
                                   <div className={`h-1.5 rounded-full ${job.match > 90 ? 'bg-green-500' : 'bg-amber-500'}`} style={{ width: `${job.match}%` }}></div>
                                 </div>
                                 <span className="text-xs font-extrabold text-slate-700">{job.match}%</span>
@@ -413,21 +413,21 @@ export default function EnterpriseDashboard() {
 
               {/* TAB CONTAINER: PREFERENCES MODERATION SETTINGS */}
               {activeTab === 'settings' && (
-                <div className="animate-in slide-in-from-bottom-4 duration-500 bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
-                  <h2 className="text-base font-extrabold text-slate-900 mb-6 pb-3 border-b border-slate-200">Account Preferences</h2>
+                <div className="animate-in slide-in-from-bottom-4 duration-500 theme-surface rounded-3xl border theme-border shadow-sm p-6 sm:p-8">
+                  <h2 className="text-base font-extrabold text-slate-900 mb-6 pb-3 border-b theme-border">Account Preferences</h2>
                   <form className="space-y-6">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2">Full Name</label>
-                        <input type="text" defaultValue={displayName} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all" />
+                        <input type="text" defaultValue={displayName} className="w-full px-4 py-2.5 theme-panel border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:theme-surface focus:ring-2 focus:ring-blue-500 outline-none transition-all" />
                       </div>
                       <div>
                         <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2">Primary Role</label>
-                        <input type="text" defaultValue={displayRole} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all" />
+                        <input type="text" defaultValue={displayRole} className="w-full px-4 py-2.5 theme-panel border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:theme-surface focus:ring-2 focus:ring-blue-500 outline-none transition-all" />
                       </div>
                     </div>
-                    <div className="pt-4 border-t border-slate-200 flex justify-end gap-2.5">
-                      <button type="button" className="px-5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
+                    <div className="pt-4 border-t theme-border flex justify-end gap-2.5">
+                      <button type="button" className="px-5 py-2.5 theme-surface border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:theme-panel transition-colors">Cancel</button>
                       <button type="button" className="px-5 py-2.5 bg-blue-600 rounded-xl text-xs font-bold text-white shadow-md hover:bg-blue-700 transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-blue-600">Save Changes</button>
                     </div>
                   </form>
@@ -447,15 +447,15 @@ export default function EnterpriseDashboard() {
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0">
           <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onClick={() => setIsModalOpen(false)}></div>
-          <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden anonymity-modal animate-in zoom-in-95 duration-200">
-            <div className="px-5 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50/60">
+          <div className="relative theme-surface rounded-3xl shadow-2xl w-full max-w-md overflow-hidden anonymity-modal animate-in zoom-in-95 duration-200">
+            <div className="px-5 py-4 border-b theme-border flex justify-between items-center theme-panel/60">
               <h3 className="text-sm font-extrabold text-slate-900">Quick Profile Edit</h3>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 font-bold text-lg leading-none">&times;</button>
             </div>
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2">Location Strategy</label>
-                <select className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer">
+                <select className="w-full px-4 py-2.5 theme-surface border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer">
                   <option>Relocation (UK/EU)</option>
                   <option>Remote Only</option>
                   <option>Hybrid Local</option>
@@ -466,7 +466,7 @@ export default function EnterpriseDashboard() {
                 <p>Your profile metrics are currently visible to verified global tech recruiters offering visa sponsorship paths.</p>
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/60 flex justify-end">
+            <div className="px-5 py-3 border-t theme-border theme-panel/60 flex justify-end">
               <button onClick={() => setIsModalOpen(false)} className="px-5 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold shadow-md hover:bg-slate-800 transition-all">Done</button>
             </div>
           </div>

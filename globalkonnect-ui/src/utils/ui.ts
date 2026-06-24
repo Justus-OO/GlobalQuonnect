@@ -32,6 +32,12 @@ export const notify = ({ title, message, type = 'info' }: NotificationPayload) =
   useUiStore.getState().pushNotification({ title, message, type });
 };
 
+export const useTheme = () => {
+  return {
+    background: 'var(--body-bg)',
+  };
+};
+
 export const setLoading = (value: boolean) => {
   useUiStore.getState().setLoading(value);
 };

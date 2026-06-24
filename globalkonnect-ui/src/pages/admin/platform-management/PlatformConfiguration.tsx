@@ -91,11 +91,11 @@ export default function PlatformConfiguration() {
           <input 
             type="text" placeholder="Search categories, skills, or industries..."
             value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold outline-none focus:border-blue-500 shadow-sm transition-all"
+            className="w-full pl-9 pr-4 py-2 theme-surface border theme-border rounded-xl text-sm font-semibold outline-none focus:border-blue-500 shadow-sm transition-all"
           />
         </div>
         <div className="flex gap-2 shrink-0">
-          <button onClick={() => setIsMergingTaxonomy(true)} className="px-4 py-2 bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-sm font-bold rounded-xl shadow-sm transition-all flex items-center gap-2">
+          <button onClick={() => setIsMergingTaxonomy(true)} className="px-4 py-2 theme-surface text-slate-700 border theme-border hover:theme-panel text-sm font-bold rounded-xl shadow-sm transition-all flex items-center gap-2">
             <GitMerge className="w-4 h-4" /> Merge Tags
           </button>
           <button className="px-4 py-2 bg-slate-900 text-white hover:bg-slate-800 text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2">
@@ -104,9 +104,9 @@ export default function PlatformConfiguration() {
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+      <div className="theme-surface border theme-border rounded-3xl shadow-sm overflow-hidden">
         <table className="w-full text-left border-collapse">
-          <thead className="bg-slate-50 border-b border-slate-200">
+          <thead className="theme-panel border-b theme-border">
             <tr>
               <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-wider">Taxonomy Name</th>
               <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-wider">Classification</th>
@@ -117,7 +117,7 @@ export default function PlatformConfiguration() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filteredTaxonomy.map((item) => (
-              <tr key={item.id} className="hover:bg-slate-50 transition-colors group">
+              <tr key={item.id} className="hover:theme-panel transition-colors group">
                 <td className="px-6 py-4">
                   <p className="text-sm font-black text-slate-900 group-hover:text-blue-600 transition-colors">{item.name}</p>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">{item.id}</p>
@@ -160,7 +160,7 @@ export default function PlatformConfiguration() {
           <input 
             type="text" placeholder="Search cities or countries..."
             value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold outline-none focus:border-blue-500 shadow-sm transition-all"
+            className="w-full pl-9 pr-4 py-2 theme-surface border theme-border rounded-xl text-sm font-semibold outline-none focus:border-blue-500 shadow-sm transition-all"
           />
         </div>
         <button className="px-4 py-2 bg-slate-900 text-white hover:bg-slate-800 text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 shrink-0">
@@ -168,9 +168,9 @@ export default function PlatformConfiguration() {
         </button>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+      <div className="theme-surface border theme-border rounded-3xl shadow-sm overflow-hidden">
         <table className="w-full text-left border-collapse">
-          <thead className="bg-slate-50 border-b border-slate-200">
+          <thead className="theme-panel border-b theme-border">
             <tr>
               <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-wider">City / Region</th>
               <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-wider">Country</th>
@@ -181,14 +181,14 @@ export default function PlatformConfiguration() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filteredLocations.map((loc) => (
-              <tr key={loc.id} className={`transition-colors group ${loc.status === 'Inactive' ? 'bg-slate-50/50 grayscale-[50%]' : 'hover:bg-slate-50'}`}>
+              <tr key={loc.id} className={`transition-colors group ${loc.status === 'Inactive' ? 'theme-panel/50 grayscale-[50%]' : 'hover:theme-panel'}`}>
                 <td className="px-6 py-4">
                   <p className="text-sm font-black text-slate-900 group-hover:text-blue-600 transition-colors">{loc.city}</p>
                   <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">{loc.state}</p>
                 </td>
                 <td className="px-6 py-4">
                   <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
-                    <Globe className="w-4 h-4 text-slate-400" /> {loc.country} <span className="text-[10px] bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-slate-500">{loc.code}</span>
+                    <Globe className="w-4 h-4 text-slate-400" /> {loc.country} <span className="text-[10px] theme-input border theme-border px-1.5 py-0.5 rounded text-slate-500">{loc.code}</span>
                   </div>
                 </td>
                 <td className="px-6 py-4 text-sm font-bold text-slate-600">
@@ -202,7 +202,7 @@ export default function PlatformConfiguration() {
                 <td className="px-6 py-4 text-right">
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" checked={loc.status === 'Active'} readOnly className="sr-only peer" />
-                    <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                    <div className="w-9 h-5 bg-[var(--color-surface-alt)] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:theme-surface after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
                   </label>
                 </td>
               </tr>
@@ -221,7 +221,7 @@ export default function PlatformConfiguration() {
           <input 
             type="text" placeholder="Search templates..."
             value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold outline-none focus:border-blue-500 shadow-sm transition-all"
+            className="w-full pl-9 pr-4 py-2 theme-surface border theme-border rounded-xl text-sm font-semibold outline-none focus:border-blue-500 shadow-sm transition-all"
           />
         </div>
         <button className="px-4 py-2 bg-slate-900 text-white hover:bg-slate-800 text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 shrink-0">
@@ -231,7 +231,7 @@ export default function PlatformConfiguration() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {filteredEmails.map(template => (
-          <div key={template.id} className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md hover:border-blue-300 transition-all group flex flex-col h-full">
+          <div key={template.id} className="theme-surface p-6 rounded-3xl border theme-border shadow-sm hover:shadow-md hover:border-blue-300 transition-all group flex flex-col h-full">
             <div className="flex justify-between items-start mb-4">
               <div className="p-3 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-600 group-hover:text-white transition-colors">
                 <Mail className="w-6 h-6" />
@@ -241,14 +241,14 @@ export default function PlatformConfiguration() {
               </span>
             </div>
             <h3 className="text-lg font-black text-slate-900 mb-1">{template.name}</h3>
-            <p className="text-xs font-semibold text-slate-500 mb-4 line-clamp-1 border-l-2 border-slate-200 pl-2">Subj: {template.subject}</p>
+            <p className="text-xs font-semibold text-slate-500 mb-4 line-clamp-1 border-l-2 theme-border pl-2">Subj: {template.subject}</p>
             
-            <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between">
+            <div className="mt-auto pt-4 border-t theme-border flex items-center justify-between">
               <div>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Trigger Event</p>
                 <p className="text-xs font-bold text-slate-700 mt-0.5"><Zap className="w-3 h-3 inline text-amber-500 mr-1" /> {template.trigger}</p>
               </div>
-              <button onClick={() => setEditingEmail(template)} className="px-4 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5">
+              <button onClick={() => setEditingEmail(template)} className="px-4 py-2 theme-input text-slate-700 hover:bg-[var(--color-surface-alt)] text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5">
                 <Edit3 className="w-3.5 h-3.5" /> Edit Template
               </button>
             </div>
@@ -259,10 +259,10 @@ export default function PlatformConfiguration() {
   );
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-(--body-bg) font-sans">
       
       {/* --- HEADER & KPIs --- */}
-      <div className="shrink-0 p-6 lg:px-8 border-b border-slate-200 bg-white z-10">
+      <div className="shrink-0 p-6 lg:px-8 border-b theme-border theme-surface z-10">
         <div className="mb-6">
           <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
             <Settings className="w-6 h-6 text-blue-600" /> Platform Architecture & Master Data
@@ -277,7 +277,7 @@ export default function PlatformConfiguration() {
             { label: 'Active Active Cities', val: '4,210', icon: MapPin, color: 'text-blue-600 bg-blue-50' },
             { label: 'Automated Emails', val: '12', icon: Mail, color: 'text-amber-600 bg-amber-50' },
           ].map((m, i) => (
-            <div key={i} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center gap-4 hover:shadow-sm transition-all cursor-default">
+            <div key={i} className="p-4 rounded-2xl border theme-border theme-panel/50 flex items-center gap-4 hover:shadow-sm transition-all cursor-default">
               <div className={`p-3 rounded-xl shrink-0 ${m.color}`}><m.icon className="w-6 h-6" /></div>
               <div>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">{m.label}</p>
@@ -289,7 +289,7 @@ export default function PlatformConfiguration() {
       </div>
 
       {/* --- TABS --- */}
-      <div className="shrink-0 bg-white border-b border-slate-200 px-6 lg:px-8 flex gap-2 pt-4 z-10 overflow-x-auto custom-scrollbar">
+      <div className="shrink-0 theme-surface border-b theme-border px-6 lg:px-8 flex gap-2 pt-4 z-10 overflow-x-auto custom-scrollbar">
         {[
           { id: 'taxonomy', label: 'Taxonomy & Skills', icon: Tags },
           { id: 'locations', label: 'Geographic Data', icon: MapPin },
@@ -299,7 +299,7 @@ export default function PlatformConfiguration() {
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
             className={`px-5 py-3 text-sm font-black flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${
-              activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-700 hover:bg-slate-50'
+              activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-700 hover:theme-panel'
             }`}
           >
             <tab.icon className="w-4 h-4" /> {tab.label}
@@ -321,31 +321,31 @@ export default function PlatformConfiguration() {
       {editingEmail && (
         <>
           <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity" onClick={() => setEditingEmail(null)}></div>
-          <div className="fixed top-0 right-0 h-full w-full max-w-3xl bg-white shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
+          <div className="fixed top-0 right-0 h-full w-full max-w-3xl theme-surface shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
             
-            <div className="p-6 border-b border-slate-100 bg-slate-50 flex justify-between items-start shrink-0">
+            <div className="p-6 border-b theme-border theme-panel flex justify-between items-start shrink-0">
               <div>
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1"><Mail className="w-3 h-3" /> Template Builder</span>
                 <h2 className="text-xl font-black text-slate-900">{editingEmail.name}</h2>
               </div>
-              <button onClick={() => setEditingEmail(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5" /></button>
+              <button onClick={() => setEditingEmail(null)} className="p-2 text-slate-400 hover:bg-[var(--color-surface-alt)] rounded-full transition-all"><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 flex flex-col gap-6 bg-[var(--body-bg)]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 flex flex-col gap-6 bg-(--body-bg)">
               
               {/* Config Block */}
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-2 gap-4">
+              <div className="theme-surface p-5 rounded-2xl border theme-border shadow-sm grid grid-cols-2 gap-4">
                 <div className="col-span-2">
                   <label className="block text-xs font-black text-slate-400 uppercase tracking-wider mb-1.5">Email Subject Line</label>
-                  <input type="text" defaultValue={editingEmail.subject} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-blue-500 outline-none text-sm font-bold text-slate-900" />
+                  <input type="text" defaultValue={editingEmail.subject} className="w-full p-3 theme-panel border theme-border rounded-xl focus:border-blue-500 outline-none text-sm font-bold text-slate-900" />
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 uppercase tracking-wider mb-1.5">System Trigger</label>
-                  <input type="text" defaultValue={editingEmail.trigger} readOnly className="w-full p-3 bg-slate-100 border border-slate-200 rounded-xl outline-none text-sm font-bold text-slate-500 cursor-not-allowed" />
+                  <input type="text" defaultValue={editingEmail.trigger} readOnly className="w-full p-3 theme-input border theme-border rounded-xl outline-none text-sm font-bold text-slate-500 cursor-not-allowed" />
                 </div>
                 <div>
                   <label className="block text-xs font-black text-slate-400 uppercase tracking-wider mb-1.5">Status</label>
-                  <select defaultValue={editingEmail.status} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-blue-500 outline-none text-sm font-bold text-slate-900 cursor-pointer">
+                  <select defaultValue={editingEmail.status} className="w-full p-3 theme-panel border theme-border rounded-xl focus:border-blue-500 outline-none text-sm font-bold text-slate-900 cursor-pointer">
                     <option value="Active">Active (Live)</option>
                     <option value="Draft">Draft (Disabled)</option>
                   </select>
@@ -353,21 +353,21 @@ export default function PlatformConfiguration() {
               </div>
 
               {/* Rich Text Editor Mock */}
-              <div className="bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col flex-1 overflow-hidden min-h-[400px]">
+              <div className="theme-surface border theme-border rounded-2xl shadow-sm flex flex-col flex-1 overflow-hidden min-h-[400px]">
                 {/* Editor Toolbar */}
-                <div className="p-2 border-b border-slate-100 bg-slate-50 flex flex-wrap gap-1 items-center shrink-0">
-                  <select className="p-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded outline-none cursor-pointer">
+                <div className="p-2 border-b theme-border theme-panel flex flex-wrap gap-1 items-center shrink-0">
+                  <select className="p-1.5 text-xs font-bold text-slate-700 theme-surface border theme-border rounded outline-none cursor-pointer">
                     <option>Paragraph</option><option>Heading 1</option><option>Heading 2</option>
                   </select>
                   <div className="w-px h-5 bg-slate-300 mx-1"></div>
-                  <button className="p-1.5 text-slate-600 hover:bg-slate-200 rounded transition-colors"><Type className="w-4 h-4 font-bold" /></button>
-                  <button className="p-1.5 text-slate-600 hover:bg-slate-200 rounded transition-colors italic font-serif">I</button>
-                  <button className="p-1.5 text-slate-600 hover:bg-slate-200 rounded transition-colors underline">U</button>
+                  <button className="p-1.5 text-slate-600 hover:bg-[var(--color-surface-alt)] rounded transition-colors"><Type className="w-4 h-4 font-bold" /></button>
+                  <button className="p-1.5 text-slate-600 hover:bg-[var(--color-surface-alt)] rounded transition-colors italic font-serif">I</button>
+                  <button className="p-1.5 text-slate-600 hover:bg-[var(--color-surface-alt)] rounded transition-colors underline">U</button>
                   <div className="w-px h-5 bg-slate-300 mx-1"></div>
-                  <button className="p-1.5 text-slate-600 hover:bg-slate-200 rounded transition-colors"><AlignLeft className="w-4 h-4" /></button>
-                  <button className="p-1.5 text-slate-600 hover:bg-slate-200 rounded transition-colors"><LinkIcon className="w-4 h-4" /></button>
-                  <button className="p-1.5 text-slate-600 hover:bg-slate-200 rounded transition-colors"><ImageIcon className="w-4 h-4" /></button>
-                  <button className="p-1.5 text-slate-600 hover:bg-slate-200 rounded transition-colors ml-auto flex items-center gap-1 text-xs font-bold"><Code className="w-3.5 h-3.5" /> HTML</button>
+                  <button className="p-1.5 text-slate-600 hover:bg-[var(--color-surface-alt)] rounded transition-colors"><AlignLeft className="w-4 h-4" /></button>
+                  <button className="p-1.5 text-slate-600 hover:bg-[var(--color-surface-alt)] rounded transition-colors"><LinkIcon className="w-4 h-4" /></button>
+                  <button className="p-1.5 text-slate-600 hover:bg-[var(--color-surface-alt)] rounded transition-colors"><ImageIcon className="w-4 h-4" /></button>
+                  <button className="p-1.5 text-slate-600 hover:bg-[var(--color-surface-alt)] rounded transition-colors ml-auto flex items-center gap-1 text-xs font-bold"><Code className="w-3.5 h-3.5" /> HTML</button>
                 </div>
                 
                 {/* Editor Body */}
@@ -382,7 +382,7 @@ export default function PlatformConfiguration() {
                 <div className="p-3 bg-blue-50 border-t border-blue-100 flex gap-2 overflow-x-auto custom-scrollbar shrink-0">
                   <span className="text-[10px] font-black text-blue-800 uppercase tracking-wider self-center mr-2">Available Variables:</span>
                   {['{{user_first_name}}', '{{company_name}}', '{{verification_button}}', '{{reset_link}}'].map(v => (
-                    <button key={v} className="px-2 py-1 bg-white border border-blue-200 text-blue-700 text-xs font-mono rounded hover:bg-blue-600 hover:text-white transition-colors shrink-0">
+                    <button key={v} className="px-2 py-1 theme-surface border border-blue-200 text-blue-700 text-xs font-mono rounded hover:bg-blue-600 hover:text-white transition-colors shrink-0">
                       {v}
                     </button>
                   ))}
@@ -391,8 +391,8 @@ export default function PlatformConfiguration() {
 
             </div>
 
-            <div className="p-6 border-t border-slate-100 bg-white shrink-0 flex gap-3">
-              <button className="px-6 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-bold rounded-xl transition-all shadow-sm flex items-center gap-2">
+            <div className="p-6 border-t theme-border theme-surface shrink-0 flex gap-3">
+              <button className="px-6 py-3 theme-surface border theme-border hover:theme-panel text-slate-700 text-sm font-bold rounded-xl transition-all shadow-sm flex items-center gap-2">
                 <Send className="w-4 h-4" /> Send Test Email
               </button>
               <button className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 active:scale-95">

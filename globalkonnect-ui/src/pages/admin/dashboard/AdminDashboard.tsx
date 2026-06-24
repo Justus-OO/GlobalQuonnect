@@ -56,10 +56,10 @@ export default function AdminDashboard() {
   }, []);
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-y-auto custom-scrollbar bg-[var(--body-bg)] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-y-auto custom-scrollbar bg-(--body-bg) font-sans">
       
       {/* --- TOP NAV / GREETING --- */}
-      <div className="bg-white border-b border-slate-200 px-6 lg:px-10 py-6 sticky top-0 z-20 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="theme-surface border-b theme-border px-6 lg:px-10 py-6 sticky top-0 z-20 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
             Mission Control
@@ -76,10 +76,10 @@ export default function AdminDashboard() {
             <input 
               type="text" 
               placeholder="Global Search (Jobs, Users, TXNs)..." 
-              className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:border-blue-500 transition-all"
+              className="w-full pl-9 pr-4 py-2 theme-panel border theme-border rounded-xl text-xs font-semibold outline-none focus:theme-surface focus:border-blue-500 transition-all"
             />
           </div>
-          <button className="p-2.5 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 transition-colors shadow-sm relative">
+          <button className="p-2.5 theme-surface border theme-border text-slate-600 rounded-xl hover:theme-panel transition-colors shadow-sm relative">
             <Bell className="w-4 h-4" />
             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
           </button>
@@ -91,7 +91,7 @@ export default function AdminDashboard() {
         {/* --- ROW 1: KPI CARDS --- */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
           {KPI_STATS.map((stat, i) => (
-            <div key={i} className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-all group">
+            <div key={i} className="theme-surface p-6 rounded-3xl border theme-border shadow-sm hover:shadow-md transition-all group">
               <div className="flex justify-between items-start mb-4">
                 <div className={`p-3 rounded-2xl ${stat.color} transition-transform group-hover:scale-110`}>
                   <stat.icon className="w-5 h-5" />
@@ -111,7 +111,7 @@ export default function AdminDashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           
           {/* Main Growth Chart (CSS-Only) */}
-          <div className="lg:col-span-2 bg-white p-6 md:p-8 rounded-3xl border border-slate-200 shadow-sm flex flex-col">
+          <div className="lg:col-span-2 theme-surface p-6 md:p-8 rounded-3xl border theme-border shadow-sm flex flex-col">
             <div className="flex justify-between items-center mb-8">
               <div>
                 <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
@@ -125,7 +125,7 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="flex-1 flex items-end justify-between gap-2 sm:gap-6 mt-auto h-56 border-b border-slate-100 pb-2">
+            <div className="flex-1 flex items-end justify-between gap-2 sm:gap-6 mt-auto h-56 border-b theme-border pb-2">
               {CHART_DATA.map((d, i) => {
                 const maxVal = Math.max(...CHART_DATA.map(x => Math.max(x.jobs, x.users)));
                 const userHeight = (d.users / maxVal) * 100;
@@ -151,7 +151,7 @@ export default function AdminDashboard() {
           </div>
 
           {/* Urgent Action Inbox */}
-          <div className="bg-white p-6 md:p-8 rounded-3xl border border-slate-200 shadow-sm flex flex-col">
+          <div className="theme-surface p-6 md:p-8 rounded-3xl border theme-border shadow-sm flex flex-col">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5 text-amber-500" /> Action Inbox
@@ -161,11 +161,11 @@ export default function AdminDashboard() {
             
             <div className="flex-1 space-y-4 overflow-y-auto custom-scrollbar pr-2">
               {URGENT_ACTIONS.map(action => (
-                <div key={action.id} className="p-4 bg-slate-50 border border-slate-100 rounded-2xl hover:border-slate-300 hover:shadow-sm transition-all cursor-pointer group">
+                <div key={action.id} className="p-4 theme-panel border theme-border rounded-2xl hover:border-slate-300 hover:shadow-sm transition-all cursor-pointer group">
                   <div className="flex justify-between items-start mb-2">
                     <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
                       action.priority === 'Critical' ? 'bg-red-100 text-red-700' :
-                      action.priority === 'High' ? 'bg-orange-100 text-orange-700' : 'bg-slate-200 text-slate-700'
+                      action.priority === 'High' ? 'bg-orange-100 text-orange-700' : 'bg-[var(--color-surface-alt)] text-slate-700'
                     }`}>
                       {action.type}
                     </span>
@@ -185,7 +185,7 @@ export default function AdminDashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* Live Activity Pulse */}
-          <div className="lg:col-span-5 bg-white p-6 md:p-8 rounded-3xl border border-slate-200 shadow-sm">
+          <div className="lg:col-span-5 theme-surface p-6 md:p-8 rounded-3xl border theme-border shadow-sm">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
                 <div className="relative flex h-3 w-3">
@@ -197,13 +197,13 @@ export default function AdminDashboard() {
               <button className="text-slate-400 hover:text-slate-900"><RefreshCcw className="w-4 h-4" /></button>
             </div>
             
-            <div className="space-y-5 relative before:absolute before:inset-0 before:ml-[17px] before:h-full before:w-0.5 before:bg-gradient-to-b before:from-slate-100 before:to-transparent">
+            <div className="space-y-5 relative before:absolute before:inset-0 before:ml-[17px] before:h-full before:w-0.5 before:bg-linear-to-b before:from-slate-100 before:to-transparent">
               {LIVE_ACTIVITY.map(event => (
                 <div key={event.id} className="relative flex gap-4 items-start animate-in slide-in-from-left-2 duration-300">
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 z-10 shadow-sm border border-white ${event.color}`}>
                     <event.icon className="w-4 h-4" />
                   </div>
-                  <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 flex-1 shadow-sm">
+                  <div className="theme-panel border theme-border rounded-xl p-3 flex-1 shadow-sm">
                     <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1 flex justify-between">
                       {event.action} <span className="lowercase font-semibold text-slate-400">{event.time}</span>
                     </p>
@@ -260,14 +260,14 @@ export default function AdminDashboard() {
               { label: 'Create Job', icon: Briefcase, color: 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 hover:border-indigo-200' },
               { label: 'Add User', icon: UserPlus, color: 'bg-blue-50 text-blue-700 hover:bg-blue-100 hover:border-blue-200' },
               { label: 'Run Report', icon: FileText, color: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:border-emerald-200' },
-              { label: 'Settings', icon: Settings, color: 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:border-slate-300' },
+              { label: 'Settings', icon: Settings, color: 'theme-input text-slate-700 hover:bg-[var(--color-surface-alt)] hover:border-slate-300' },
             ].map((action, i) => (
               <button key={i} className={`flex flex-col items-center justify-center p-6 rounded-3xl border border-transparent shadow-sm transition-all group ${action.color}`}>
                 <action.icon className="w-8 h-8 mb-3 group-hover:scale-110 transition-transform" />
                 <span className="text-xs font-black uppercase tracking-wider text-center">{action.label}</span>
               </button>
             ))}
-            <div className="col-span-2 bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-3xl p-6 shadow-lg flex flex-col justify-between relative overflow-hidden group cursor-pointer">
+            <div className="col-span-2 bg-linear-to-br from-slate-900 to-slate-800 text-white rounded-3xl p-6 shadow-lg flex flex-col justify-between relative overflow-hidden group cursor-pointer">
               <Globe className="w-24 h-24 absolute -bottom-6 -right-6 text-slate-700 opacity-30 group-hover:rotate-12 transition-transform duration-700" />
               <div className="relative z-10">
                 <h4 className="font-black text-lg mb-1">Global Broadcast</h4>

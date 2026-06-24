@@ -1,8 +1,8 @@
 export default function Home() {
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center justify-center text-center px-6 selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen theme-surface flex flex-col items-center justify-center text-center px-6 selection:bg-blue-100 selection:text-blue-900">
       <div className="w-full space-y-8 mt-[-10vh]">
-        <div className="inline-block px-4 py-1.5 rounded-full bg-slate-100 text-sm font-semibold text-slate-800 mb-4">
+        <div className="inline-block px-4 py-1.5 rounded-full theme-input text-sm font-semibold text-slate-800 mb-4">
           GlobalKonnect Public Pages
         </div>
         
@@ -18,7 +18,7 @@ export default function Home() {
           <button className="px-8 py-4 bg-black text-white rounded-full font-semibold text-lg hover:bg-slate-800 transition-all shadow-lg hover:shadow-xl">
             Get Started
           </button>
-          <button className="px-8 py-4 bg-white text-slate-900 border border-slate-200 rounded-full font-semibold text-lg hover:bg-slate-50 transition-all">
+          <button className="px-8 py-4 theme-surface text-slate-900 border theme-border rounded-full font-semibold text-lg hover:theme-panel transition-all">
             Contact Sales
           </button>
         </div>

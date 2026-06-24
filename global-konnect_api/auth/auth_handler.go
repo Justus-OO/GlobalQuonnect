@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"global-konnect-api/config"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"google.golang.org/api/idtoken"
 )
@@ -41,11 +43,15 @@ func generateResetToken() string {
 
 func GenerateJWT(userID string, companyID *string, role string) (string, error) {
 	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		return "", errors.New("JWT_SECRET is not configured")
+	}
 
 	claims := jwt.MapClaims{
 		"sub":  userID,
 		"role": role,
 		"exp":  time.Now().Add(time.Hour * 72).Unix(),
+		"iat":  time.Now().Unix(),
 	}
 
 	if companyID != nil {
@@ -56,17 +62,16 @@ func GenerateJWT(userID string, companyID *string, role string) (string, error) 
 	return token.SignedString([]byte(secret))
 }
 
-// 1. Standard Email/Password Registration (Upgraded with Verification Code)
-func RegisterLocal(c *gin.Context) {
+// 1a. Standard Seeker Registration
+func RegisterSeeker(c *gin.Context) {
 	var input struct {
 		Email    string `json:"email" binding:"required,email"`
 		Password string `json:"password" binding:"required,min=6"`
 		FullName string `json:"full_name" binding:"required"`
-		Role     string `json:"role" binding:"required"` // 'seeker' or 'recruiter'
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.AbortWithError(http.StatusBadRequest, err)
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Invalid input parameters"})
 		return
 	}
 
@@ -80,23 +85,23 @@ func RegisterLocal(c *gin.Context) {
 	var newUserID string
 	err := config.DB.QueryRow(context.Background(),
 		`INSERT INTO users (email, password_hash, full_name, role, provider, email_verification_code, email_verification_expires, is_email_verified) 
-        VALUES ($1, $2, $3, $4, 'local', $5, $6, false) RETURNING id`,
-		input.Email, &hashString, input.FullName, input.Role, verificationCode, expiryTime,
+        VALUES ($1, $2, $3, 'seeker', 'local', $4, $5, false) RETURNING id`,
+		input.Email, &hashString, input.FullName, verificationCode, expiryTime,
 	).Scan(&newUserID)
 
 	if err != nil {
-		c.AbortWithError(http.StatusConflict, fmt.Errorf("Database rejected the insert: %v", err))
+		fmt.Printf("[DB ERROR - RegisterSeeker]: %v\n", err)
+		c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "Email already exists or registration failed."})
 		return
 	}
 
+	// Async Email Verification Dispatch
 	go func(userEmail, userName, code string) {
 		templateData := map[string]interface{}{
 			"FullName":         userName,
 			"Email":            userEmail,
-			"VerificationCode": code, // The 6-digit code injected into the email
+			"VerificationCode": code,
 		}
-
-		// Make sure you have a template with slug 'verify_email' in your db!
 		err := mailer.SendTemplateEmail([]string{userEmail}, "verify_email", templateData)
 		if err != nil {
 			fmt.Printf("[Mailer Error] Failed to send verification email to %s: %v\n", userEmail, err)
@@ -104,8 +109,92 @@ func RegisterLocal(c *gin.Context) {
 	}(input.Email, input.FullName, verificationCode)
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message": "User registered. Please check your email for the verification code.",
+		"message": "Seeker registered. Please check your email for the verification code.",
 		"user_id": newUserID,
+	})
+}
+
+// 1b. Recruiter & Company Workspace Registration
+func RegisterRecruiter(c *gin.Context) {
+	var input struct {
+		Email       string `json:"email" binding:"required,email"`
+		Password    string `json:"password" binding:"required,min=6"`
+		FullName    string `json:"full_name" binding:"required"`
+		CompanyName string `json:"company_name" binding:"required"`
+		Industry    string `json:"industry"`
+		CompanySize string `json:"company_size"`
+		Location    string `json:"location"`
+	}
+
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Invalid company or user parameters"})
+		return
+	}
+
+	hashed, _ := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+	hashString := string(hashed)
+
+	verificationCode := generateVerificationCode()
+	expiryTime := time.Now().Add(24 * time.Hour)
+
+	ctx := context.Background()
+
+	// Start a Database Transaction (If company creation fails, user creation aborts, and vice versa)
+	tx, err := config.DB.Begin(ctx)
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to initialize workspace creation."})
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	// 1. Create the Company first
+	var newCompanyID string
+	companyQuery := `INSERT INTO companies (name, industry, size, location) VALUES ($1, $2, $3, $4) RETURNING id`
+	err = tx.QueryRow(ctx, companyQuery, input.CompanyName, input.Industry, input.CompanySize, input.Location).Scan(&newCompanyID)
+
+	if err != nil {
+		fmt.Printf("[DB ERROR - Company Creation]: %v\n", err)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to register company workspace."})
+		return
+	}
+
+	// 2. Create the Recruiter linked to the new Company ID
+	var newUserID string
+	userQuery := `
+        INSERT INTO users (email, password_hash, full_name, role, provider, company_id, email_verification_code, email_verification_expires, is_email_verified) 
+        VALUES ($1, $2, $3, 'recruiter', 'local', $4, $5, $6, false) RETURNING id`
+
+	err = tx.QueryRow(ctx, userQuery, input.Email, &hashString, input.FullName, newCompanyID, verificationCode, expiryTime).Scan(&newUserID)
+
+	if err != nil {
+		fmt.Printf("[DB ERROR - Recruiter Creation]: %v\n", err)
+		c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "Email already exists or registration failed."})
+		return
+	}
+
+	// Commit the transaction to save both records
+	if err = tx.Commit(ctx); err != nil {
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to finalize account."})
+		return
+	}
+
+	// Async Email Verification Dispatch
+	go func(userEmail, userName, code string) {
+		templateData := map[string]interface{}{
+			"FullName":         userName,
+			"Email":            userEmail,
+			"VerificationCode": code,
+		}
+		err := mailer.SendTemplateEmail([]string{userEmail}, "verify_email", templateData)
+		if err != nil {
+			fmt.Printf("[Mailer Error] Failed to send verification email to %s: %v\n", userEmail, err)
+		}
+	}(input.Email, input.FullName, verificationCode)
+
+	c.JSON(http.StatusCreated, gin.H{
+		"message":    "Workspace created. Please check your email for the verification code.",
+		"user_id":    newUserID,
+		"company_id": newCompanyID,
 	})
 }
 
@@ -172,7 +261,16 @@ func GoogleAuth(c *gin.Context) {
 		return
 	}
 
-	token, _ := GenerateJWT(user.ID.String(), companyID, user.Role)
+	if isUserSuspended(user.ID.String()) {
+		c.AbortWithError(http.StatusForbidden, errors.New("Your account has been suspended"))
+		return
+	}
+
+	token, err := GenerateJWT(user.ID.String(), companyID, user.Role)
+	if err != nil {
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to generate session token"))
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Login successful",
@@ -215,6 +313,11 @@ func LoginLocal(c *gin.Context) {
 	err = bcrypt.CompareHashAndPassword([]byte(*user.PasswordHash), []byte(input.Password))
 	if err != nil {
 		c.AbortWithError(http.StatusUnauthorized, errors.New("Invalid email or password"))
+		return
+	}
+
+	if isUserSuspended(user.ID.String()) {
+		c.AbortWithError(http.StatusForbidden, errors.New("Your account has been suspended"))
 		return
 	}
 
@@ -406,4 +509,81 @@ func ResetPassword(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Password has been reset successfully. You can now log in."})
+}
+func ValidateToken(tokenString string) (*UserClaims, error) {
+	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		return nil, errors.New("JWT_SECRET is not configured")
+	}
+
+	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method")
+		}
+		return []byte(secret), nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok || !token.Valid {
+		return nil, errors.New("invalid token claims")
+	}
+
+	sub, ok := claims["sub"].(string)
+	if !ok || sub == "" {
+		return nil, errors.New("missing subject claim")
+	}
+
+	userID, err := uuid.Parse(sub)
+	if err != nil {
+		return nil, fmt.Errorf("invalid subject claim: %w", err)
+	}
+
+	userClaims := &UserClaims{
+		UserID: userID,
+		Role:   fmt.Sprintf("%v", claims["role"]),
+	}
+
+	if companyIDRaw, ok := claims["company_id"].(string); ok && companyIDRaw != "" {
+		companyID, err := uuid.Parse(companyIDRaw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid company claim: %w", err)
+		}
+		userClaims.CompanyID = &companyID
+	}
+
+	if isTokenRevoked(userID.String(), claims) {
+		return nil, errors.New("token has been revoked")
+	}
+
+	return userClaims, nil
+}
+
+func isUserSuspended(userID string) bool {
+	var status string
+	err := config.DB.QueryRow(context.Background(), "SELECT status FROM admin_user_controls WHERE user_id = $1", userID).Scan(&status)
+	return err == nil && strings.EqualFold(status, "Suspended")
+}
+
+func isTokenRevoked(userID string, claims jwt.MapClaims) bool {
+	var revokedAt time.Time
+	err := config.DB.QueryRow(context.Background(), `
+		SELECT sessions_revoked_at
+		FROM admin_user_controls
+		WHERE user_id = $1 AND sessions_revoked_at IS NOT NULL
+	`, userID).Scan(&revokedAt)
+	if err != nil {
+		return false
+	}
+
+	issuedAtRaw, ok := claims["iat"].(float64)
+	if !ok {
+		return true
+	}
+
+	issuedAt := time.Unix(int64(issuedAtRaw), 0)
+	return !issuedAt.After(revokedAt)
 }

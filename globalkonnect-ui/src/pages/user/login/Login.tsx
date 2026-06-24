@@ -116,41 +116,41 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[var(--body-bg)] font-sans relative overflow-hidden selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen w-full flex items-center justify-center bg-(--body-bg) font-sans relative overflow-hidden selection:bg-blue-100 selection:text-blue-900">
       
       {/* --- Ambient Background Effects --- */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-gradient-to-br from-blue-400/20 to-cyan-300/20 blur-[120px] rounded-full pointer-events-none"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-gradient-to-br from-slate-300/30 to-blue-200/20 blur-[120px] rounded-full pointer-events-none"></div>
+      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-linear-to-br from-blue-400/20 to-cyan-300/20 blur-[120px] rounded-full pointer-events-none"></div>
+      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-linear-to-br from-slate-300/30 to-blue-200/20 blur-[120px] rounded-full pointer-events-none"></div>
 
       {/* --- Main Login Card --- */}
-      <div className="w-full flex rounded-[2.5rem] bg-white/70 backdrop-blur-xl border border-white/80 shadow-[0_8px_40px_rgb(0,0,0,0.04)] relative z-10 m-4 animate-in fade-in slide-in-from-bottom-8 duration-700 overflow-hidden">
+      <div className="w-full flex rounded-[2.5rem] theme-surface/70 backdrop-blur-xl border border-white/80 shadow-[0_8px_40px_rgb(0,0,0,0.04)] relative z-10 m-4 animate-in fade-in slide-in-from-bottom-8 duration-700 overflow-hidden">
         
         {/* Left Side: Branding & Marketing */}
-        <div className="hidden md:flex flex-col justify-between w-1/2 p-12 bg-gradient-to-br from-slate-900 to-slate-800 text-white relative overflow-hidden">
+        <div className="hidden md:flex flex-col justify-between w-1/2 p-12 bg-linear-to-br from-slate-900 to-slate-800 text-white relative overflow-hidden">
           <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 mix-blend-overlay pointer-events-none"></div>
           <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-blue-500/30 blur-3xl rounded-full pointer-events-none"></div>
           
           <div className="relative z-10">
             <div className="flex items-center gap-2 mb-12">
-              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-slate-900">
+              <div className="w-10 h-10 theme-surface rounded-xl flex items-center justify-center text-slate-900">
                 <Globe className="w-6 h-6 stroke-[2.5]" />
               </div>
               <span className="font-extrabold text-xl tracking-tight">GlobalKonnect</span>
             </div>
             
             <h1 className="text-4xl lg:text-5xl font-extrabold leading-[1.15] mb-6">
-              Your next big <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">career move</span> is waiting.
+              Your next big <span className="text-transparent bg-clip-text bg-linear-to-r from-blue-400 to-cyan-300">career move</span> is waiting.
             </h1>
             <p className="text-slate-300 text-lg leading-relaxed font-medium">
               Join thousands of professionals finding visa-sponsored roles and remote opportunities worldwide.
             </p>
           </div>
 
-          <div className="relative z-10 bg-white/10 backdrop-blur-md border border-white/10 p-6 rounded-3xl mt-12">
+          <div className="relative z-10 theme-surface/10 backdrop-blur-md border border-white/10 p-6 rounded-3xl mt-12">
             <div className="flex items-center gap-4 mb-4">
               <div className="flex -space-x-3">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className={`w-10 h-10 rounded-full border-2 border-slate-800 bg-gradient-to-br ${i === 1 ? 'from-emerald-400 to-teal-500' : i === 2 ? 'from-amber-400 to-orange-500' : 'from-indigo-400 to-purple-500'} flex items-center justify-center text-white font-bold text-xs`}>
+                  <div key={i} className={`w-10 h-10 rounded-full border-2 border-slate-800 bg-linear-to-br ${i === 1 ? 'from-emerald-400 to-teal-500' : i === 2 ? 'from-amber-400 to-orange-500' : 'from-indigo-400 to-purple-500'} flex items-center justify-center text-white font-bold text-xs`}>
                     User
                   </div>
                 ))}
@@ -164,7 +164,7 @@ export default function Login() {
         </div>
 
         {/* Right Side: Form & Routing Logic */}
-        <div className="w-full md:w-1/2 p-8 sm:p-12 lg:p-16 flex flex-col justify-center bg-white relative">
+        <div className="w-full md:w-1/2 p-8 sm:p-12 lg:p-16 flex flex-col justify-center theme-surface relative">
           <div className="w-full">
             
             <div className="mb-8 text-center md:text-left">
@@ -201,7 +201,7 @@ export default function Login() {
                 <form onSubmit={handleLogin} className="space-y-5 animate-in fade-in duration-300">
                   <div className="space-y-1.5">
                     <label className="text-sm font-bold text-slate-700 ml-1">Email Address</label>
-                    <div className="flex items-center gap-3 px-4 py-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 focus-within:bg-white transition-all group">
+                    <div className="flex items-center gap-3 px-4 py-3.5 theme-panel border theme-border/80 rounded-2xl focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 focus-within:theme-surface transition-all group">
                       <Mail className="w-5 h-5 text-slate-400 group-focus-within:text-blue-600 transition-colors shrink-0" />
                       <input 
                         type="email" 
@@ -221,7 +221,7 @@ export default function Login() {
                         Forgot?
                       </button>
                     </div>
-                    <div className="flex items-center gap-3 px-4 py-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 focus-within:bg-white transition-all group">
+                    <div className="flex items-center gap-3 px-4 py-3.5 theme-panel border theme-border/80 rounded-2xl focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 focus-within:theme-surface transition-all group">
                       <Lock className="w-5 h-5 text-slate-400 group-focus-within:text-blue-600 transition-colors shrink-0" />
                       <input 
                         type={showPassword ? "text" : "password"} 
@@ -234,7 +234,7 @@ export default function Login() {
                       <button 
                         type="button" 
                         onClick={() => setShowPassword(!showPassword)}
-                        className="p-1 rounded-lg hover:bg-slate-200/50 text-slate-400 hover:text-slate-600 transition-colors"
+                        className="p-1 rounded-lg hover:bg-[var(--color-surface-alt)]/50 text-slate-400 hover:text-slate-600 transition-colors"
                       >
                         {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                       </button>
@@ -255,12 +255,12 @@ export default function Login() {
                 </form>
 
                 <div className="flex items-center gap-4 my-8">
-                  <div className="h-px bg-slate-200 flex-1"></div>
+                  <div className="h-px bg-[var(--color-surface-alt)] flex-1"></div>
                   <span className="text-sm font-bold text-slate-400">OR</span>
-                  <div className="h-px bg-slate-200 flex-1"></div>
+                  <div className="h-px bg-[var(--color-surface-alt)] flex-1"></div>
                 </div>
 
-                <button type="button" className="w-full flex items-center justify-center gap-3 py-3.5 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-2xl shadow-sm transition-all transform active:scale-[0.98]">
+                <button type="button" className="w-full flex items-center justify-center gap-3 py-3.5 theme-surface border theme-border hover:border-slate-300 hover:theme-panel text-slate-700 font-bold rounded-2xl shadow-sm transition-all transform active:scale-[0.98]">
                   <svg className="w-5 h-5" viewBox="0 0 24 24">
                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="var(--brand-google-blue)"/>
                     <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="var(--brand-google-green)"/>
@@ -290,7 +290,7 @@ export default function Login() {
                 
                 <div className="space-y-1.5">
                   <label className="text-sm font-bold text-slate-700 ml-1">Account Email</label>
-                  <div className="flex items-center gap-3 px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus-within:border-slate-400 transition-all group">
+                  <div className="flex items-center gap-3 px-4 py-3.5 theme-panel border theme-border rounded-2xl focus-within:border-slate-400 transition-all group">
                     <Mail className="w-5 h-5 text-slate-400 group-focus-within:text-slate-600 transition-colors shrink-0" />
                     <input 
                       type="email" 
@@ -348,7 +348,7 @@ export default function Login() {
               <form onSubmit={handleExecuteReset} className="space-y-5 animate-in slide-in-from-right-4 duration-300">
                 <div className="space-y-1.5">
                   <label className="text-sm font-bold text-slate-700 ml-1">New Password</label>
-                  <div className="flex items-center gap-3 px-4 py-3.5 bg-slate-50 border border-slate-200 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 rounded-2xl transition-all group">
+                  <div className="flex items-center gap-3 px-4 py-3.5 theme-panel border theme-border focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10 rounded-2xl transition-all group">
                     <KeyRound className="w-5 h-5 text-slate-400 group-focus-within:text-blue-600 transition-colors shrink-0" />
                     <input 
                       type={showPassword ? "text" : "password"} 
@@ -362,7 +362,7 @@ export default function Login() {
                     <button 
                       type="button" 
                       onClick={() => setShowPassword(!showPassword)}
-                      className="p-1 rounded-lg hover:bg-slate-200/50 text-slate-400 hover:text-slate-600 transition-colors"
+                      className="p-1 rounded-lg hover:bg-[var(--color-surface-alt)]/50 text-slate-400 hover:text-slate-600 transition-colors"
                     >
                       {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                     </button>

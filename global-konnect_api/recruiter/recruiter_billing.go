@@ -3,6 +3,7 @@ package recruiter
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"global-konnect-api/config"
 	"net/http"
 
@@ -118,7 +119,6 @@ func GetComplianceInfo(c *gin.Context) {
 		"billingEmails":  emails,
 	})
 }
-
 func UpdateComplianceInfo(c *gin.Context) {
 	companyID, _ := c.Get("companyID")
 
@@ -133,25 +133,29 @@ func UpdateComplianceInfo(c *gin.Context) {
 		return
 	}
 
+	// FIX: Marshal the slice into a JSON string so Postgres can store it in the JSONB column
+	emailsJSON, err := json.Marshal(payload.BillingEmails)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process email list"})
+		return
+	}
+
 	ctx := context.Background()
 	query := `
-		UPDATE companies 
-		SET tax_id = $1, billing_address = $2, billing_emails = $3
-		WHERE id = $4
-	`
+       UPDATE companies 
+       SET tax_id = $1, billing_address = $2, billing_emails = $3
+       WHERE id = $4
+    `
 
-	_, err := config.DB.Exec(ctx, query, payload.TaxID, payload.BillingAddress, payload.BillingEmails, companyID)
+	_, err = config.DB.Exec(ctx, query, payload.TaxID, payload.BillingAddress, emailsJSON, companyID)
 	if err != nil {
+		fmt.Printf("[SQL ERROR - UpdateCompliance]: %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update compliance information"})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
-
-// ============================================================================
-// 4. PAYMENT METHODS
-// ============================================================================
 func GetPaymentMethods(c *gin.Context) {
 	companyID, _ := c.Get("companyID")
 	ctx := context.Background()

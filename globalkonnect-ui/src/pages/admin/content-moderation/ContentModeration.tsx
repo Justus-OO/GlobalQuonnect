@@ -147,10 +147,10 @@ export default function ContentModeration() {
   };
 
   return (
-    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[var(--body-bg)] font-sans">
+    <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-(--body-bg) font-sans">
       
       {/* --- HEADER & THREAT ENGINE --- */}
-      <div className="shrink-0 p-6 lg:px-8 border-b border-slate-200 bg-white z-10 relative">
+      <div className="shrink-0 p-6 lg:px-8 border-b theme-border theme-surface z-10 relative">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
           <div>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
@@ -160,14 +160,14 @@ export default function ContentModeration() {
           </div>
           
           {/* DEFCON Threat Level Controller */}
-          <div className="flex items-center bg-slate-50 border border-slate-200 p-1.5 rounded-xl shadow-inner">
+          <div className="flex items-center theme-panel border theme-border p-1.5 rounded-xl shadow-inner">
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider px-3 flex items-center gap-1.5">
               <Activity className="w-3 h-3" /> System Threat Level
             </span>
-            <div className="w-px h-6 bg-slate-200 mx-1"></div>
-            <button onClick={() => setThreatLevel('Normal')} className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all ${threatLevel === 'Normal' ? 'bg-emerald-500 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100'}`}>Normal</button>
-            <button onClick={() => setThreatLevel('Elevated')} className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all ${threatLevel === 'Elevated' ? 'bg-amber-500 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100'}`}>Elevated</button>
-            <button onClick={() => setThreatLevel('Lockdown')} className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all flex items-center gap-1 ${threatLevel === 'Lockdown' ? 'bg-red-600 text-white shadow-[0_0_15px_rgba(220,38,38,0.5)]' : 'text-slate-500 hover:bg-slate-100'}`}>
+            <div className="w-px h-6 bg-[var(--color-surface-alt)] mx-1"></div>
+            <button onClick={() => setThreatLevel('Normal')} className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all ${threatLevel === 'Normal' ? 'bg-emerald-500 text-white shadow-md' : 'text-slate-500 hover:theme-input'}`}>Normal</button>
+            <button onClick={() => setThreatLevel('Elevated')} className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all ${threatLevel === 'Elevated' ? 'bg-amber-500 text-white shadow-md' : 'text-slate-500 hover:theme-input'}`}>Elevated</button>
+            <button onClick={() => setThreatLevel('Lockdown')} className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all flex items-center gap-1 ${threatLevel === 'Lockdown' ? 'bg-red-600 text-white shadow-[0_0_15px_rgba(220,38,38,0.5)]' : 'text-slate-500 hover:theme-input'}`}>
               <Lock className="w-3 h-3" /> Lockdown
             </button>
           </div>
@@ -190,7 +190,7 @@ export default function ContentModeration() {
             { label: 'Active Filter Rules', val: '89', icon: ShieldX, color: 'text-blue-600 bg-blue-50' },
             { label: 'False Positive Rate', val: '1.2%', icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50' },
           ].map((m, i) => (
-            <div key={i} className="p-5 rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col justify-between hover:border-blue-300 transition-all group">
+            <div key={i} className="p-5 rounded-2xl border theme-border theme-surface shadow-sm flex flex-col justify-between hover:border-blue-300 transition-all group">
               <div className="flex justify-between items-start mb-3">
                 <div className={`p-2.5 rounded-xl ${m.color} group-hover:scale-110 transition-transform`}><m.icon className="w-5 h-5" /></div>
               </div>
@@ -207,7 +207,7 @@ export default function ContentModeration() {
       <div className="flex-1 flex overflow-hidden">
         
         {/* LEFT SIDEBAR: NAVIGATION & FILTERS */}
-        <div className="w-64 bg-white border-r border-slate-200 p-5 overflow-y-auto hidden md:flex flex-col shrink-0 relative z-10 shadow-[2px_0_10px_rgba(0,0,0,0.02)]">
+        <div className="w-64 theme-surface border-r theme-border p-5 overflow-y-auto hidden md:flex flex-col shrink-0 relative z-10 shadow-[2px_0_10px_rgba(0,0,0,0.02)]">
           <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-4">Operations</h3>
           
           <div className="space-y-1 mb-8">
@@ -219,10 +219,10 @@ export default function ContentModeration() {
             ].map(tab => (
               <button 
                 key={tab.id} onClick={() => setActiveTab(tab.id as any)}
-                className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-50'}`}
+                className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 hover:theme-panel'}`}
               >
                 <span className="flex items-center gap-2"><tab.icon className="w-4 h-4" /> {tab.label}</span>
-                {tab.count && <span className={`px-1.5 py-0.5 rounded text-[10px] ${activeTab === tab.id ? 'bg-blue-800 text-white' : 'bg-slate-100 text-slate-500 border border-slate-200'}`}>{tab.count}</span>}
+                {tab.count && <span className={`px-1.5 py-0.5 rounded text-[10px] ${activeTab === tab.id ? 'bg-blue-800 text-white' : 'theme-input text-slate-500 border theme-border'}`}>{tab.count}</span>}
               </button>
             ))}
           </div>
@@ -234,7 +234,7 @@ export default function ContentModeration() {
               <input 
                 type="text" placeholder="Search entity..."
                 value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:border-blue-500 transition-all"
+                className="w-full pl-9 pr-3 py-2 theme-panel border theme-border rounded-xl text-xs font-semibold outline-none focus:theme-surface focus:border-blue-500 transition-all"
               />
             </div>
 
@@ -243,7 +243,7 @@ export default function ContentModeration() {
                 <label className="text-xs font-bold text-slate-900 mb-2 block">Resolution Status</label>
                 <div className="space-y-1">
                   {['All', 'Pending', 'Investigating', 'Resolved'].map(stat => (
-                    <button key={stat} onClick={() => setStatusFilter(stat)} className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all ${statusFilter === stat ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50'}`}>
+                    <button key={stat} onClick={() => setStatusFilter(stat)} className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all ${statusFilter === stat ? 'theme-input text-slate-900' : 'text-slate-600 hover:theme-panel'}`}>
                       {stat}
                     </button>
                   ))}
@@ -254,14 +254,14 @@ export default function ContentModeration() {
         </div>
 
         {/* RIGHT PANE: DATA GRIDS */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-[var(--body-bg)]">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-(--body-bg)">
           
           {/* TAB 1: USER REPORTS */}
           {activeTab === 'reports' && (
             <div className="space-y-4">
-              <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+              <div className="theme-surface border theme-border rounded-3xl shadow-sm overflow-hidden">
                 <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200">
+                  <thead className="theme-panel border-b theme-border">
                     <tr>
                       <th className="px-6 py-4 w-12 text-center"><input type="checkbox" className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" /></th>
                       <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-wider">Reported Content</th>
@@ -273,11 +273,11 @@ export default function ContentModeration() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredReports.map((report) => (
-                      <tr key={report.id} onClick={() => setFocusedReport(report)} className="hover:bg-slate-50 transition-colors cursor-pointer group">
+                      <tr key={report.id} onClick={() => setFocusedReport(report)} className="hover:theme-panel transition-colors cursor-pointer group">
                         <td className="px-6 py-4 text-center" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="w-4 h-4 rounded border-slate-300 text-blue-600 cursor-pointer" /></td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-xl border shrink-0 ${report.targetType === 'Job' ? 'bg-indigo-50 border-indigo-100 text-indigo-600' : report.targetType === 'User' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
+                            <div className={`p-2 rounded-xl border shrink-0 ${report.targetType === 'Job' ? 'bg-indigo-50 border-indigo-100 text-indigo-600' : report.targetType === 'User' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'theme-input theme-border text-slate-600'}`}>
                               {report.targetType === 'Job' ? <Briefcase className="w-4 h-4" /> : report.targetType === 'User' ? <User className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
                             </div>
                             <div>
@@ -299,7 +299,7 @@ export default function ContentModeration() {
                         </td>
                         <td className="px-6 py-4">{renderRiskBadge(report.riskScore)}</td>
                         <td className="px-6 py-4 text-right">
-                          <button className="px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg shadow-sm group-hover:border-blue-300 transition-colors">Investigate</button>
+                          <button className="px-4 py-2 theme-surface border theme-border text-slate-700 text-xs font-bold rounded-lg shadow-sm group-hover:border-blue-300 transition-colors">Investigate</button>
                         </td>
                       </tr>
                     ))}
@@ -311,9 +311,9 @@ export default function ContentModeration() {
 
           {/* TAB 2: AI ALERTS */}
           {activeTab === 'ai-alerts' && (
-            <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+            <div className="theme-surface border theme-border rounded-3xl shadow-sm overflow-hidden">
               <table className="w-full text-left border-collapse">
-                <thead className="bg-slate-50 border-b border-slate-200">
+                <thead className="theme-panel border-b theme-border">
                   <tr>
                     <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-wider">Flagged Entity</th>
                     <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-wider">AI Trigger Context</th>
@@ -324,7 +324,7 @@ export default function ContentModeration() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredAlerts.map((alert) => (
-                    <tr key={alert.id} onClick={() => setFocusedAlert(alert)} className="hover:bg-slate-50 transition-colors cursor-pointer group">
+                    <tr key={alert.id} onClick={() => setFocusedAlert(alert)} className="hover:theme-panel transition-colors cursor-pointer group">
                       <td className="px-6 py-4">
                         <p className="text-sm font-black text-slate-900 group-hover:text-blue-600 transition-colors">{alert.entityName}</p>
                         <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">{alert.entityType}</p>
@@ -342,7 +342,7 @@ export default function ContentModeration() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <button className="px-4 py-1.5 bg-white border border-slate-200 text-xs font-bold rounded-lg shadow-sm group-hover:border-blue-300 transition-colors">Details</button>
+                        <button className="px-4 py-1.5 theme-surface border theme-border text-xs font-bold rounded-lg shadow-sm group-hover:border-blue-300 transition-colors">Details</button>
                       </td>
                     </tr>
                   ))}
@@ -354,7 +354,7 @@ export default function ContentModeration() {
           {/* TAB 3: CONTENT FIREWALL & RULES ENGINE */}
           {activeTab === 'rules' && (
             <div className="space-y-6 max-w-6xl">
-              <div className="flex justify-between items-center bg-gradient-to-br from-indigo-900 to-slate-900 p-6 rounded-3xl shadow-lg border border-slate-800">
+              <div className="flex justify-between items-center bg-linear-to-br from-indigo-900 to-slate-900 p-6 rounded-3xl shadow-lg border border-slate-800">
                 <div>
                   <h3 className="text-lg font-black text-white flex items-center gap-2"><Shield className="w-5 h-5 text-indigo-400" /> Banned Words & Regex Firewall</h3>
                   <p className="text-sm font-medium text-indigo-200 mt-1">Configure automated content blocking across the entire platform. Rules execute securely during database ingestion.</p>
@@ -366,20 +366,20 @@ export default function ContentModeration() {
 
               {/* Add New Rule Form & Regex Simulator */}
               {isAddingRule && (
-                <div className="bg-white border-2 border-indigo-200 rounded-3xl shadow-xl flex flex-col md:flex-row overflow-hidden animate-in slide-in-from-top-4 duration-300">
+                <div className="theme-surface border-2 border-indigo-200 rounded-3xl shadow-xl flex flex-col md:flex-row overflow-hidden animate-in slide-in-from-top-4 duration-300">
                   
                   {/* Left: Configuration Form */}
-                  <div className="flex-1 p-6 md:p-8 bg-white">
-                    <h4 className="text-sm font-black text-slate-900 uppercase tracking-wider mb-6 border-b border-slate-100 pb-2">Rule Configuration</h4>
+                  <div className="flex-1 p-6 md:p-8 theme-surface">
+                    <h4 className="text-sm font-black text-slate-900 uppercase tracking-wider mb-6 border-b theme-border pb-2">Rule Configuration</h4>
                     <div className="space-y-5">
                       <div>
                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Keyword / Pattern</label>
-                        <input type="text" placeholder="e.g. \b(scam)\b or 'western union'" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono outline-none focus:border-indigo-500 focus:bg-white" />
+                        <input type="text" placeholder="e.g. \b(scam)\b or 'western union'" className="w-full p-3 theme-panel border theme-border rounded-xl text-sm font-mono outline-none focus:border-indigo-500 focus:theme-surface" />
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Match Logic</label>
-                          <select className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-indigo-500 focus:bg-white cursor-pointer">
+                          <select className="w-full p-3 theme-panel border theme-border rounded-xl text-sm font-bold outline-none focus:border-indigo-500 focus:theme-surface cursor-pointer">
                             <option>Exact Word</option>
                             <option>Fuzzy/Partial</option>
                             <option>Regex Pattern</option>
@@ -387,7 +387,7 @@ export default function ContentModeration() {
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Target Scope</label>
-                          <select className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-indigo-500 focus:bg-white cursor-pointer">
+                          <select className="w-full p-3 theme-panel border theme-border rounded-xl text-sm font-bold outline-none focus:border-indigo-500 focus:theme-surface cursor-pointer">
                             <option>All Content</option>
                             <option>Job Descriptions Only</option>
                             <option>Direct Messages</option>
@@ -398,7 +398,7 @@ export default function ContentModeration() {
                         <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Triggered Action</label>
                         <div className="grid grid-cols-2 gap-3">
                           {['Auto-Ban User', 'Block Content Upload', 'Flag for Review', 'Mask (Asterisks)'].map(act => (
-                            <label key={act} className="flex items-center gap-2 p-3 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors">
+                            <label key={act} className="flex items-center gap-2 p-3 border theme-border rounded-xl cursor-pointer hover:theme-panel transition-colors">
                               <input type="radio" name="ruleAction" className="w-4 h-4 text-indigo-600 focus:ring-indigo-500" />
                               <span className="text-xs font-bold text-slate-700">{act}</span>
                             </label>
@@ -406,14 +406,14 @@ export default function ContentModeration() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex justify-end gap-3 mt-8 pt-4 border-t border-slate-100">
+                    <div className="flex justify-end gap-3 mt-8 pt-4 border-t theme-border">
                       <button onClick={() => setIsAddingRule(false)} className="px-5 py-2.5 text-sm font-bold text-slate-500 hover:text-slate-800 transition-colors">Cancel</button>
                       <button className="px-6 py-2.5 bg-slate-900 text-white text-sm font-bold rounded-xl shadow-md hover:bg-slate-800 transition-colors">Save & Activate Rule</button>
                     </div>
                   </div>
 
                   {/* Right: Real-time Simulator Terminal */}
-                  <div className="w-full md:w-96 bg-[var(--color-slate-800)] p-6 md:p-8 flex flex-col border-l border-slate-800">
+                  <div className="w-full md:w-96 bg-(--color-slate-800) p-6 md:p-8 flex flex-col border-l border-slate-800">
                     <h4 className="text-xs font-black text-indigo-400 uppercase tracking-wider mb-4 flex items-center gap-2">
                       <Terminal className="w-4 h-4" /> Pattern Simulator
                     </h4>
@@ -445,7 +445,7 @@ export default function ContentModeration() {
               {/* Active Rules Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {filteredRules.map(rule => (
-                  <div key={rule.id} className={`bg-white border p-5 rounded-3xl flex flex-col justify-between transition-colors ${rule.status === 'Active' ? 'border-slate-200 shadow-sm' : 'border-slate-200/50 bg-slate-50/50 opacity-70'}`}>
+                  <div key={rule.id} className={`theme-surface border p-5 rounded-3xl flex flex-col justify-between transition-colors ${rule.status === 'Active' ? 'theme-border shadow-sm' : 'theme-border/50 theme-panel/50 opacity-70'}`}>
                     <div className="flex justify-between items-start mb-5">
                       <div className="bg-slate-900 text-emerald-400 font-mono text-sm px-3 py-1.5 rounded-lg border border-slate-700 shadow-inner flex items-center gap-2 max-w-[200px] truncate">
                         {rule.matchType === 'Regex Pattern' ? <span className="text-slate-500 font-sans text-[10px] shrink-0">REGEX</span> : <span className="text-slate-500 font-sans text-[10px] shrink-0">WORD</span>}
@@ -465,7 +465,7 @@ export default function ContentModeration() {
                         <span className="text-slate-400">Action</span>
                         <span className={`px-2 py-0.5 rounded border ${rule.action === 'Auto-Ban User' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>{rule.action}</span>
                       </div>
-                      <div className="flex justify-between text-xs font-bold pt-3 border-t border-slate-100">
+                      <div className="flex justify-between text-xs font-bold pt-3 border-t theme-border">
                         <span className="text-slate-400">Total Intercepts</span>
                         <span className="text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">{rule.triggerCount.toLocaleString()} blocks</span>
                       </div>
@@ -478,18 +478,18 @@ export default function ContentModeration() {
 
           {/* TAB 4: GLOBAL AUDIT SEARCH */}
           {activeTab === 'audit' && (
-            <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
-              <div className="p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div className="theme-surface border theme-border rounded-3xl shadow-sm overflow-hidden">
+              <div className="p-5 border-b theme-border theme-panel flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-black text-slate-900">Global Entity Index</h3>
                   <p className="text-xs font-medium text-slate-500 mt-0.5">Read-only view of all active/removed content across the platform for manual auditing.</p>
                 </div>
-                <button className="px-4 py-2 bg-white text-slate-700 border border-slate-200 text-xs font-bold rounded-lg shadow-sm hover:bg-slate-100">
+                <button className="px-4 py-2 theme-surface text-slate-700 border theme-border text-xs font-bold rounded-lg shadow-sm hover:theme-input">
                   Export Audit Log
                 </button>
               </div>
               <table className="w-full text-left border-collapse">
-                <thead className="bg-white border-b border-slate-200">
+                <thead className="theme-surface border-b theme-border">
                   <tr>
                     <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-wider">Job Requisition</th>
                     <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-wider">AI Trust Score</th>
@@ -500,14 +500,14 @@ export default function ContentModeration() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredAudit.map((job) => (
-                    <tr key={job.id} className="hover:bg-slate-50 transition-colors group">
+                    <tr key={job.id} className="hover:theme-panel transition-colors group">
                       <td className="px-6 py-4">
                         <p className="text-sm font-black text-slate-900 group-hover:text-blue-600 transition-colors">{job.title}</p>
                         <p className="text-xs font-bold text-slate-500 mt-0.5 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> {job.company} • {job.id}</p>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden max-w-[100px]">
+                          <div className="flex-1 h-2 theme-input rounded-full overflow-hidden max-w-[100px]">
                             <div className={`h-full rounded-full ${job.trustScore > 80 ? 'bg-emerald-500' : job.trustScore > 40 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${job.trustScore}%` }}></div>
                           </div>
                           <span className={`text-xs font-bold ${job.trustScore > 80 ? 'text-emerald-700' : job.trustScore > 40 ? 'text-amber-700' : 'text-red-700'}`}>{job.trustScore}%</span>
@@ -520,7 +520,7 @@ export default function ContentModeration() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <button className="px-4 py-2 bg-white text-slate-700 border border-slate-200 text-xs font-bold rounded-lg shadow-sm hover:text-blue-600 hover:border-blue-300 transition-colors flex items-center gap-1.5 ml-auto">
+                        <button className="px-4 py-2 theme-surface text-slate-700 border theme-border text-xs font-bold rounded-lg shadow-sm hover:text-blue-600 hover:border-blue-300 transition-colors flex items-center gap-1.5 ml-auto">
                           Force Remove <ExternalLink className="w-3.5 h-3.5" />
                         </button>
                       </td>
@@ -547,51 +547,51 @@ export default function ContentModeration() {
       {focusedReport && (
         <>
           <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity" onClick={() => setFocusedReport(null)}></div>
-          <div className="fixed top-0 right-0 h-full w-full max-w-2xl bg-white shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
-            <div className="p-6 border-b border-slate-100 bg-slate-50 flex justify-between items-start shrink-0">
+          <div className="fixed top-0 right-0 h-full w-full max-w-2xl theme-surface shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
+            <div className="p-6 border-b theme-border theme-panel flex justify-between items-start shrink-0">
               <div>
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1"><Flag className="w-3 h-3" /> User Report: {focusedReport.id}</span>
                 <h2 className="text-xl font-black text-slate-900">Investigating {focusedReport.targetType}</h2>
               </div>
-              <button onClick={() => setFocusedReport(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5" /></button>
+              <button onClick={() => setFocusedReport(null)} className="p-2 text-slate-400 hover:bg-[var(--color-surface-alt)] rounded-full transition-all"><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[var(--body-bg)]">
+            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-(--body-bg)">
               <div className="bg-amber-50 border border-amber-200 p-5 rounded-3xl shadow-sm">
                 <div className="flex justify-between items-start mb-3">
                   <h3 className="text-sm font-black text-amber-900 uppercase tracking-wider">The Complaint</h3>
-                  <span className="px-2.5 py-1 text-[10px] font-black rounded-md bg-white border border-amber-200 text-amber-700 shadow-sm">{focusedReport.reason}</span>
+                  <span className="px-2.5 py-1 text-[10px] font-black rounded-md theme-surface border border-amber-200 text-amber-700 shadow-sm">{focusedReport.reason}</span>
                 </div>
-                <p className="text-sm font-semibold text-amber-800 leading-relaxed bg-white/60 p-4 rounded-2xl">
+                <p className="text-sm font-semibold text-amber-800 leading-relaxed theme-surface/60 p-4 rounded-2xl">
                   "This job listing asks candidates to pay a processing fee before the interview via WhatsApp. I am almost certain this is a phishing scam targeting juniors."
                 </p>
                 <div className="mt-4 flex items-center justify-between border-t border-amber-200/50 pt-4">
                   <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
                     <User className="w-4 h-4" /> {focusedReport.reporter} <span className="text-amber-700/60 font-medium ml-1">• {focusedReport.date}</span>
                   </div>
-                  <span className={`px-2 py-0.5 text-[10px] font-bold rounded flex items-center gap-1 bg-white border ${focusedReport.reporterReputation === 'High Trust' ? 'text-emerald-700 border-emerald-200' : 'text-slate-700 border-slate-200'}`}>
+                  <span className={`px-2 py-0.5 text-[10px] font-bold rounded flex items-center gap-1 theme-surface border ${focusedReport.reporterReputation === 'High Trust' ? 'text-emerald-700 border-emerald-200' : 'text-slate-700 theme-border'}`}>
                     {focusedReport.reporterReputation === 'High Trust' && <CheckCircle2 className="w-3 h-3" />} Reporter Rep: {focusedReport.reporterReputation}
                   </span>
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 p-6 rounded-3xl shadow-sm">
-                <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-3 mb-5">Target Snapshot: {focusedReport.title}</h3>
+              <div className="theme-surface border theme-border p-6 rounded-3xl shadow-sm">
+                <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider border-b theme-border pb-3 mb-5">Target Snapshot: {focusedReport.title}</h3>
                 <div className="grid grid-cols-2 gap-4 mb-5">
                   <div><span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Entity</span><span className="text-sm font-bold text-slate-900">{focusedReport.company}</span></div>
                   <div><span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Target ID</span><span className="text-sm font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">{focusedReport.targetId}</span></div>
                 </div>
                 <div>
                   <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Description Snippet</span>
-                  <div className="text-xs font-medium text-slate-600 bg-slate-50 p-4 rounded-2xl border border-slate-100 leading-relaxed max-h-32 overflow-y-auto custom-scrollbar">
+                  <div className="text-xs font-medium text-slate-600 theme-panel p-4 rounded-2xl border theme-border leading-relaxed max-h-32 overflow-y-auto custom-scrollbar">
                     We are hiring Data Entry Clerks. Earn up to $5,000/week from home! No experience required. <mark className="bg-red-100 text-red-800 font-bold px-1 rounded">To secure your interview slot, please send a refundable $50 background check fee to our HR WhatsApp line</mark> at +1-555-0199.
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="p-6 border-t border-slate-100 bg-white shrink-0 flex gap-3">
-              <button className="px-6 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-bold rounded-xl transition-all">Dismiss False Alarm</button>
+            <div className="p-6 border-t theme-border theme-surface shrink-0 flex gap-3">
+              <button className="px-6 py-3 theme-surface border theme-border hover:theme-panel text-slate-700 text-sm font-bold rounded-xl transition-all">Dismiss False Alarm</button>
               <button className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
                 <Trash2 className="w-4 h-4" /> Delete Content & Apply Strike
               </button>
@@ -604,16 +604,16 @@ export default function ContentModeration() {
       {focusedAlert && (
         <>
           <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity" onClick={() => setFocusedAlert(null)}></div>
-          <div className="fixed top-0 right-0 h-full w-full max-w-2xl bg-white shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
-            <div className="p-6 border-b border-slate-100 bg-slate-50 flex justify-between items-start shrink-0">
+          <div className="fixed top-0 right-0 h-full w-full max-w-2xl theme-surface shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
+            <div className="p-6 border-b theme-border theme-panel flex justify-between items-start shrink-0">
               <div>
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1"><Bot className="w-3 h-3" /> AI Integrity Engine Alert: {focusedAlert.id}</span>
                 <h2 className="text-xl font-black text-slate-900">{focusedAlert.entityName}</h2>
               </div>
-              <button onClick={() => setFocusedAlert(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5" /></button>
+              <button onClick={() => setFocusedAlert(null)} className="p-2 text-slate-400 hover:bg-[var(--color-surface-alt)] rounded-full transition-all"><X className="w-5 h-5" /></button>
             </div>
             
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[var(--body-bg)]">
+            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-(--body-bg)">
               
               <div className="flex items-center justify-between p-6 bg-slate-900 rounded-3xl border border-slate-800 shadow-xl relative overflow-hidden">
                 <div className="absolute right-0 top-0 w-32 h-32 bg-red-500/10 blur-3xl rounded-full"></div>
@@ -627,8 +627,8 @@ export default function ContentModeration() {
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 p-6 rounded-3xl shadow-sm">
-                <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-3 mb-5">Diagnostic Evidence</h3>
+              <div className="theme-surface border theme-border p-6 rounded-3xl shadow-sm">
+                <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider border-b theme-border pb-3 mb-5">Diagnostic Evidence</h3>
                 <div className="mb-5">
                   <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Trigger Condition</span>
                   <p className="text-sm font-bold text-slate-800">{focusedAlert.triggerReason}</p>
@@ -643,8 +643,8 @@ export default function ContentModeration() {
 
             </div>
 
-            <div className="p-6 border-t border-slate-100 bg-white shrink-0 flex gap-3">
-              <button className="px-6 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-bold rounded-xl transition-all shadow-sm">Mark False Positive</button>
+            <div className="p-6 border-t theme-border theme-surface shrink-0 flex gap-3">
+              <button className="px-6 py-3 theme-surface border theme-border hover:theme-panel text-slate-700 text-sm font-bold rounded-xl transition-all shadow-sm">Mark False Positive</button>
               <button className="flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2">
                 <Ban className="w-4 h-4" /> Confirm Rule Violation & Ban
               </button>

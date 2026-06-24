@@ -68,7 +68,10 @@ func UpdateMyProfile(c *gin.Context) {
 
 	// Update the full_name in the users table first
 	if input.Name != "" {
-		config.DB.Exec(ctx, "UPDATE users SET full_name = $1 WHERE id = $2", input.Name, userIDStr)
+		if _, err := config.DB.Exec(ctx, "UPDATE users SET full_name = $1 WHERE id = $2", input.Name, userIDStr); err != nil {
+			c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to update profile name"))
+			return
+		}
 	}
 
 	// UPSERT: If the profile doesn't exist, INSERT it. If it does, UPDATE it.

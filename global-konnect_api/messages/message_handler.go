@@ -2,15 +2,36 @@ package messages
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"global-konnect-api/config"
+	"global-konnect-api/storage"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/genai"
 )
+
+// =========================
+// Data Structures
+// =========================
+
+// Helper to format file sizes (e.g., 2.4 MB)
+func formatFileSize(bytes int64) string {
+	const unit = 1024
+	if bytes < unit {
+		return fmt.Sprintf("%d B", bytes)
+	}
+	div, exp := int64(unit), 0
+	for n := bytes / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
+}
 
 func GetConversations(c *gin.Context) {
 	userID, _ := c.Get("userID")
@@ -35,7 +56,7 @@ func GetConversations(c *gin.Context) {
        LEFT JOIN users u ON (u.id = c.recruiter_id OR u.id = c.seeker_id) AND u.id != $1
        LEFT JOIN user_profiles up ON up.user_id = u.id
        WHERE c.recruiter_id = $1 OR c.seeker_id = $1
-       ORDER BY last_time DESC
+       ORDER BY COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id = c.id), c.created_at) DESC
     `
 
 	rows, err := config.DB.Query(context.Background(), query, userIDStr)
@@ -76,11 +97,21 @@ func GetConversations(c *gin.Context) {
 	c.JSON(http.StatusOK, convos)
 }
 
-// 2. Fetch the Middle Pane (Message History)
 func GetChatHistory(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	userIDStr := fmt.Sprintf("%v", userID)
 	conversationID := c.Param("id")
+
+	var isParticipant bool
+	if err := config.DB.QueryRow(context.Background(), `
+		SELECT EXISTS(
+			SELECT 1 FROM conversations 
+			WHERE id = $1 AND (recruiter_id = $2 OR seeker_id = $2)
+		)
+	`, conversationID, userIDStr).Scan(&isParticipant); err != nil || !isParticipant {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Unauthorized conversation access"})
+		return
+	}
 
 	_, err := config.DB.Exec(context.Background(),
 		"UPDATE messages SET is_read = TRUE WHERE conversation_id = $1 AND (sender_id != $2 OR sender_id IS NULL) AND is_read = FALSE",
@@ -90,7 +121,7 @@ func GetChatHistory(c *gin.Context) {
 	}
 
 	query := `
-       SELECT id, COALESCE(sender_id::text, 'SYSTEM'), content, TO_CHAR(created_at, 'Mon DD, HH12:MI AM'), is_read 
+       SELECT id, COALESCE(sender_id::text, 'SYSTEM'), content, TO_CHAR(created_at, 'Mon DD, HH12:MI AM'), is_read, attachment_data 
        FROM messages 
        WHERE conversation_id = $1 
        ORDER BY created_at ASC
@@ -109,8 +140,9 @@ func GetChatHistory(c *gin.Context) {
 		var msg Message
 		var dbSenderID string
 		var isRead bool
+		var attachmentJSON []byte
 
-		err := rows.Scan(&msg.ID, &dbSenderID, &msg.Text, &msg.Time, &isRead)
+		err := rows.Scan(&msg.ID, &dbSenderID, &msg.Text, &msg.Time, &isRead, &attachmentJSON)
 		if err != nil {
 			fmt.Printf("[MESSAGES ROW SCAN ERROR]: %v\n", err)
 			continue
@@ -123,6 +155,14 @@ func GetChatHistory(c *gin.Context) {
 			msg.Sender = "them"
 			msg.Status = "read"
 		}
+
+		if len(attachmentJSON) > 0 {
+			var att AttachmentData
+			if err := json.Unmarshal(attachmentJSON, &att); err == nil {
+				msg.Attachment = &att
+			}
+		}
+
 		messages = append(messages, msg)
 	}
 
@@ -132,52 +172,108 @@ func GetChatHistory(c *gin.Context) {
 	c.JSON(http.StatusOK, messages)
 }
 
-// 3. Send Message & Trigger AI Chatbot Response
 func SendMessage(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	userIDStr := fmt.Sprintf("%v", userID)
 	conversationID := c.Param("id")
 
-	var input struct {
-		Text string `json:"text" binding:"required"`
+	var textContent string
+	var attachment *AttachmentData
+
+	// 1. DYNAMIC PAYLOAD ROUTING
+	// Use HasPrefix because Content-Type for multipart includes "; boundary=..."
+	contentType := c.GetHeader("Content-Type")
+	isMultipart := strings.HasPrefix(contentType, "multipart/form-data")
+
+	fmt.Printf("[DEBUG] SendMessage invoked. Content-Type: %s | IsMultipart: %v\n", contentType, isMultipart)
+
+	if isMultipart {
+		// --- HANDLE PHYSICAL FILE UPLOADS ---
+		textContent = c.PostForm("text")
+		attType := c.PostForm("attachmentType")
+		file, err := c.FormFile("file")
+
+		if err != nil {
+			fmt.Printf("[MULTIPART FORM ERROR] Failed to parse file from request: %v\n", err)
+			c.AbortWithError(http.StatusBadRequest, errors.New("Invalid file upload payload"))
+			return
+		}
+
+		if file != nil && attType != "" {
+			fmt.Printf("[DEBUG] Processing file: %s (Type: %s)\n", file.Filename, attType)
+
+			folderPath := fmt.Sprintf("chat_attachments/%s", conversationID)
+			fileURL, uploadErr := storage.UploadFile(file, folderPath)
+			if uploadErr != nil {
+				fmt.Printf("[STORAGE ERROR] Failed to upload: %v\n", uploadErr)
+				c.AbortWithError(http.StatusInternalServerError, errors.New("Storage upload failed"))
+				return
+			}
+
+			attachment = &AttachmentData{
+				Type:     attType,
+				URL:      fileURL,
+				FileName: file.Filename,
+				FileSize: formatFileSize(file.Size),
+			}
+		}
+	} else {
+		// --- HANDLE STANDARD JSON OR POLLS ---
+		var input struct {
+			Text       string          `json:"text"`
+			Attachment *AttachmentData `json:"attachment"`
+		}
+
+		if err := c.ShouldBindJSON(&input); err != nil {
+			fmt.Printf("[JSON ERROR] Failed to bind JSON: %v\n", err)
+			c.AbortWithError(http.StatusBadRequest, err)
+			return
+		}
+		textContent = input.Text
+		attachment = input.Attachment
 	}
 
-	if err := c.ShouldBindJSON(&input); err != nil {
-		c.AbortWithError(http.StatusBadRequest, err)
-		return
+	// Format attachment for Database (JSONB)
+	var attachmentJSON interface{} = nil
+	if attachment != nil {
+		jsonBytes, _ := json.Marshal(attachment)
+		attachmentJSON = jsonBytes
 	}
 
+	// 2. Fetch conversation details
 	var isAIChat bool
-	var seekerID, recruiterID *string // Pointers to handle potential NULLs safely
-
-	// 1. Fetch conversation details to determine recipient
-	err := config.DB.QueryRow(context.Background(), "SELECT is_ai_chat, seeker_id, recruiter_id FROM conversations WHERE id = $1", conversationID).Scan(&isAIChat, &seekerID, &recruiterID)
+	var seekerID, recruiterID *string
+	err := config.DB.QueryRow(context.Background(), `
+		SELECT is_ai_chat, seeker_id, recruiter_id 
+		FROM conversations 
+		WHERE id = $1 AND (seeker_id = $2 OR recruiter_id = $2)
+	`, conversationID, userIDStr).Scan(&isAIChat, &seekerID, &recruiterID)
 	if err != nil {
-		fmt.Printf("[MESSAGES DB ERROR] Failed to check chat type: %v\n", err)
+		fmt.Printf("[DB ERROR] Failed to load conversation context: %v\n", err)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load conversation context"))
 		return
 	}
 
-	// 2. Insert User's Message
+	// 3. Insert into DB
 	var newMessageID, timestamp string
-	query := `INSERT INTO messages (conversation_id, sender_id, content) VALUES ($1, $2, $3) RETURNING id, TO_CHAR(created_at, 'Mon DD, HH12:MI AM')`
-	err = config.DB.QueryRow(context.Background(), query, conversationID, userIDStr, input.Text).Scan(&newMessageID, &timestamp)
+	query := `INSERT INTO messages (conversation_id, sender_id, content, attachment_data) VALUES ($1, $2, $3, $4) RETURNING id, TO_CHAR(created_at, 'Mon DD, HH12:MI AM')`
+	err = config.DB.QueryRow(context.Background(), query, conversationID, userIDStr, textContent, attachmentJSON).Scan(&newMessageID, &timestamp)
 	if err != nil {
-		fmt.Printf("[MESSAGES DB ERROR] Insert failed: %v\n", err)
-		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to send message"))
+		fmt.Printf("[DB ERROR] Insert failed: %v\n", err)
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to save message to DB"))
 		return
 	}
 
-	// 3. Create Message Payload
+	// 4. Broadcast to WebSockets
 	msgPayload := Message{
-		ID:     newMessageID,
-		Sender: "them", // Sent to WS as "them"
-		Text:   input.Text,
-		Time:   timestamp,
-		Status: "delivered",
+		ID:         newMessageID,
+		Sender:     "them",
+		Text:       textContent,
+		Time:       timestamp,
+		Status:     "delivered",
+		Attachment: attachment,
 	}
 
-	// 4. Identify recipient for WebSocket broadcast
 	var recipientID string
 	if seekerID != nil && *seekerID != userIDStr {
 		recipientID = *seekerID
@@ -185,7 +281,6 @@ func SendMessage(c *gin.Context) {
 		recipientID = *recruiterID
 	}
 
-	// 5. Broadcast instantly over WebSocket
 	if recipientID != "" {
 		go Hub.SendToUser(recipientID, WSNotification{
 			Type:           "NEW_MESSAGE",
@@ -194,17 +289,15 @@ func SendMessage(c *gin.Context) {
 		})
 	}
 
-	// 6. If it's an AI chat, trigger the Bot Response securely
 	if isAIChat {
-		go triggerAIBotResponse(conversationID, userIDStr, input.Text) // Runs asynchronously
+		go triggerAIBotResponse(conversationID, userIDStr, textContent)
 	}
 
-	// Return successful dispatch to sender
+	// Return successful dispatch
 	msgPayload.Sender = "me"
 	c.JSON(http.StatusOK, msgPayload)
 }
 
-// 4. Background AI Bot Reply Engine
 func triggerAIBotResponse(conversationID string, userID string, userMessage string) {
 	ctx := context.Background()
 
@@ -216,7 +309,6 @@ func triggerAIBotResponse(conversationID string, userID string, userMessage stri
        WHERE u.id = $1
     `, userID).Scan(&name, &headline, &about, &skills)
 	if err != nil {
-		fmt.Printf("[AI ENGINE DB ERROR] Failed to fetch context profile for agent: %v\n", err)
 		return
 	}
 
@@ -232,12 +324,17 @@ func triggerAIBotResponse(conversationID string, userID string, userMessage stri
 		defer rows.Close()
 		for rows.Next() {
 			var dbSender, content string
-			rows.Scan(&dbSender, &content)
+			if err := rows.Scan(&dbSender, &content); err != nil {
+				return
+			}
 			if dbSender == userID {
 				chatContextHistory += "User: " + content + "\n"
 			} else {
 				chatContextHistory += "AI Assistant: " + content + "\n"
 			}
+		}
+		if err := rows.Err(); err != nil {
+			return
 		}
 	}
 
@@ -246,19 +343,18 @@ func triggerAIBotResponse(conversationID string, userID string, userMessage stri
 		APIKey: apiKey,
 	})
 	if err != nil {
-		fmt.Printf("[AI SDK ERROR] Failed to spin up client: %v\n", err)
 		return
 	}
 
-	systemInstructions := fmt.Sprintf(`You are GlobalKonnect AI, an elite career-sourcing companion and application assistant.
-You are talking to %s, whose role/headline is: "%s".
-User Profile Summary/Bio: "%s".
-User Core Technical Competencies: %s.
+	systemInstructions := fmt.Sprintf(`You are GlobalKonnect AI, an assistant helping this user with professional networking and career communication.
 
-Operational Instructions:
-- Act as an autonomous, high-intelligence agent.
-- If the user explicitly asks you to write, generate, or optimize a cover letter, do so immediately using their background data. Tailor it beautifully to whatever company or role they specify (or make it a top-tier generic template matching their profile).
-- For regular message flow, keep your answers engaging, clean, clear, and perfectly precise. Speak like a supportive tech-industry peer, never robotic or overly verbose.`, name, headline, about, skills)
+User profile:
+- Name: %s
+- Headline: %s
+- About: %s
+- Skills: %s
+
+Write a concise, helpful response that fits the conversation context.`, name, headline, about, skills)
 
 	payloadText := fmt.Sprintf("%s\n\nConversational Memory:\n%s\nCurrent inbound request: %s\n\nResponse:", systemInstructions, chatContextHistory, userMessage)
 
@@ -270,7 +366,6 @@ Operational Instructions:
 
 	result, err := client.Models.GenerateContent(ctx, "gemini-2.5-flash", contents, nil)
 	if err != nil {
-		fmt.Printf("[AI SDK INFERENCE ENGINE FAULT] %v\n", err)
 		return
 	}
 
@@ -278,27 +373,24 @@ Operational Instructions:
 	if len(result.Candidates) > 0 && len(result.Candidates[0].Content.Parts) > 0 {
 		generatedResponse = result.Candidates[0].Content.Parts[0].Text
 	} else {
-		generatedResponse = "I experienced a brief cognitive interruption. Could you please rephrase that?"
+		generatedResponse = "I experienced a brief cognitive interruption."
 	}
 
-	// Insert AI message into DB
 	var newMsgID, timestamp string
 	err = config.DB.QueryRow(ctx,
 		"INSERT INTO messages (conversation_id, sender_id, content) VALUES ($1, NULL, $2) RETURNING id, TO_CHAR(created_at, 'Mon DD, HH12:MI AM')",
 		conversationID, generatedResponse).Scan(&newMsgID, &timestamp)
 
 	if err != nil {
-		fmt.Printf("[AI AGENT DISPATCH FAULT] Could not write message: %v\n", err)
 		return
 	}
 
-	// 🚀 INSTANT WS PUSH: Send AI response directly to user's active session
 	Hub.SendToUser(userID, WSNotification{
 		Type:           "NEW_MESSAGE",
 		ConversationID: conversationID,
 		Message: Message{
 			ID:     newMsgID,
-			Sender: "them", // Appears as 'them' to the user
+			Sender: "them",
 			Text:   generatedResponse,
 			Time:   timestamp,
 			Status: "delivered",
@@ -437,4 +529,52 @@ func StartNewConversation(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"conversationId": newConvoID})
+}
+
+// GetMessageableApplicants fetches users who applied to jobs posted by this recruiter
+func GetMessageableApplicants(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	userIDStr := fmt.Sprintf("%v", userID)
+
+	query := `
+       SELECT DISTINCT u.id, u.full_name, COALESCE(j.title, 'Candidate'), 'from-emerald-500 to-teal-500' AS avatar_gradient
+       FROM job_applications a
+       JOIN jobs j ON a.job_id = j.id
+       JOIN users u ON a.user_id = u.id
+       WHERE j.recruiter_id = $1
+       AND u.id != $1
+       AND NOT EXISTS (
+           SELECT 1 FROM conversations c WHERE 
+           (c.recruiter_id = $1 AND c.seeker_id = u.id) OR 
+           (c.recruiter_id = u.id AND c.seeker_id = $1)
+       )
+       LIMIT 50
+    `
+
+	rows, err := config.DB.Query(context.Background(), query, userIDStr)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load applicants"})
+		return
+	}
+	defer rows.Close()
+
+	type NetworkUser struct {
+		ID             string `json:"id"`
+		Name           string `json:"name"`
+		Role           string `json:"role"`
+		AvatarGradient string `json:"avatarGradient"`
+	}
+
+	var applicants []NetworkUser
+	for rows.Next() {
+		var au NetworkUser
+		if err := rows.Scan(&au.ID, &au.Name, &au.Role, &au.AvatarGradient); err == nil {
+			applicants = append(applicants, au)
+		}
+	}
+
+	if applicants == nil {
+		applicants = []NetworkUser{}
+	}
+	c.JSON(http.StatusOK, applicants)
 }

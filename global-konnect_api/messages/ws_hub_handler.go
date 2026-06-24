@@ -2,18 +2,50 @@ package messages
 
 import (
 	"fmt"
+	"global-konnect-api/auth"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/gorilla/websocket"
 )
 
 // Configure the Upgrader to upgrade HTTP connections to WebSockets
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
-		return true // Allow cross-origin requests from your React frontend
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			return false
+		}
+
+		for _, allowedOrigin := range allowedWebSocketOrigins() {
+			if origin == allowedOrigin {
+				return true
+			}
+		}
+
+		return false
 	},
+}
+
+func allowedWebSocketOrigins() []string {
+	origins := []string{"http://localhost:5173"}
+
+	if frontendURL := strings.TrimSpace(os.Getenv("FRONTEND_URL")); frontendURL != "" {
+		origins = append(origins, frontendURL)
+	}
+
+	for _, origin := range strings.Split(os.Getenv("CORS_ALLOWED_ORIGINS"), ",") {
+		if trimmed := strings.TrimSpace(origin); trimmed != "" {
+			origins = append(origins, trimmed)
+		}
+	}
+
+	return origins
 }
 
 // ClientManager safely maps User IDs to their active WebSocket connection
@@ -34,42 +66,56 @@ type WSNotification struct {
 	Message        Message `json:"message"`
 }
 
-// RegisterConnection upgrades the HTTP request and stores the connection
 func RegisterConnection(c *gin.Context) {
-	// 1. Extract UserID from query parameters since WS doesn't support Auth headers directly
-	userID := c.Query("userId")
-	if userID == "" {
+	tokenString := c.Query("token")
+	if tokenString == "" {
+		fmt.Println("[WS] Rejected: No token provided")
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
 
-	// 2. Upgrade the HTTP connection to a WebSocket
+	// Now correctly using the updated auth package
+	claims, err := auth.ValidateToken(tokenString)
+	if err != nil {
+		fmt.Printf("[WS ERROR] Auth failed: %v\n", err)
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return
+	}
+
+	// Convert UUID to string for your map key
+	userIDStr := claims.UserID.String()
+
+	// Upgrade connection
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		fmt.Printf("[WS ERROR] Upgrade failed: %v\n", err)
 		return
 	}
 
-	// 3. Save connection to the Hub safely
-	Hub.Lock()
-	Hub.clients[userID] = conn
-	Hub.Unlock()
-	fmt.Printf("[WS HUB] User %s connected.\n", userID)
+	conn.SetReadLimit(512)
+	conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	conn.SetPongHandler(func(string) error {
+		conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		return nil
+	})
 
-	// 4. Keep the connection alive and clean up on disconnect
+	Hub.Lock()
+	Hub.clients[userIDStr] = conn // Use the stringified UUID
+	Hub.Unlock()
+	fmt.Printf("[WS HUB] User %s connected.\n", userIDStr)
+
 	defer func() {
 		Hub.Lock()
-		delete(Hub.clients, userID)
+		delete(Hub.clients, userIDStr)
 		Hub.Unlock()
 		conn.Close()
-		fmt.Printf("[WS HUB] User %s disconnected.\n", userID)
+		fmt.Printf("[WS HUB] User %s disconnected.\n", userIDStr)
 	}()
 
-	// Listen for incoming pings/messages from the client to keep connection alive
 	for {
 		_, _, err := conn.ReadMessage()
 		if err != nil {
-			break // Connection closed by client
+			break
 		}
 	}
 }

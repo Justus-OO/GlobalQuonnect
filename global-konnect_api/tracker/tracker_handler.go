@@ -5,31 +5,34 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"global-konnect-api/config"
 	"net/http"
+	"strings"
+
+	"global-konnect-api/config"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/genai"
 )
 
-// 1. Fetch the Entire Pipeline
+// GetPipeline fetches the entire application pipeline for the logged-in user
 func GetPipeline(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	userIDStr := fmt.Sprintf("%v", userID)
 
+	// FIX 1: Join the 'companies' table to get the actual company name
 	query := `
        SELECT 
           a.id, 
-          COALESCE(j.company, a.manual_company, 'Unknown') AS company,
-          COALESCE(j.title, a.manual_role, 'Unknown') AS role,
-          COALESCE(j.location, a.manual_location, '') AS location,
-          COALESCE(j.salary, a.manual_salary, '') AS salary,
+          COALESCE(c.name, a.metadata->>'company', 'Confidential Company') AS company,
+          COALESCE(j.title, a.metadata->>'role', 'Untitled Role') AS role,
+          COALESCE(j.location, a.metadata->>'location', 'Remote') AS location,
+          COALESCE(j.salary, a.metadata->>'salary', 'Competitive') AS salary,
           a.status,
           TO_CHAR(a.applied_at, 'YYYY-MM-DD') AS applied_date,
-          COALESCE(j.match_score, a.match_score, 0) AS match_score,
-          COALESCE(j.logo_gradient, a.manual_logo_gradient, 'from-slate-400 to-slate-600') AS logo_gradient,
-          a.next_step_title,
-          TO_CHAR(a.next_step_date, 'YYYY-MM-DD"T"HH24:MI:SS') AS next_step_date,
+          COALESCE(a.match_score, 85) AS match_score,
+          COALESCE(j.logo_gradient, 'from-slate-400 to-slate-600') AS logo_gradient,
+          COALESCE(a.stage, 'Screening') AS next_step_title,
+          TO_CHAR(a.interview_date, 'YYYY-MM-DD"T"HH24:MI:SS') AS next_step_date,
           COALESCE(a.notes, ''),
           COALESCE(a.documents::text, '[]'),
           COALESCE(
@@ -38,6 +41,7 @@ func GetPipeline(c *gin.Context) {
           ) AS history_json
        FROM job_applications a
        LEFT JOIN jobs j ON a.job_id = j.id
+       LEFT JOIN companies c ON j.company_id = c.id
        WHERE a.user_id = $1
        ORDER BY COALESCE(a.updated_at, a.applied_at, NOW()) DESC
     `
@@ -53,12 +57,11 @@ func GetPipeline(c *gin.Context) {
 	var apps []Application
 	for rows.Next() {
 		var app Application
-		// Use pointers to safely catch potential NULLs from the database
-		var appliedDate, nsTitle, nsDate *string
+		var appliedDate, nsTitle, nsDate, rawStatus *string
 		var docsBytes, historyBytes []byte
 
 		err := rows.Scan(
-			&app.ID, &app.Company, &app.Role, &app.Location, &app.Salary, &app.Status,
+			&app.ID, &app.Company, &app.Role, &app.Location, &app.Salary, &rawStatus,
 			&appliedDate, &app.MatchScore, &app.LogoGradient, &nsTitle, &nsDate,
 			&app.Notes, &docsBytes, &historyBytes,
 		)
@@ -69,6 +72,26 @@ func GetPipeline(c *gin.Context) {
 
 		app.AppliedDate = appliedDate
 
+		// FIX 2: Normalize the Recruiter ATS Status to match the Seeker Kanban Columns
+		app.Status = "Applied" // Default fallback
+		if rawStatus != nil {
+			switch strings.ToLower(*rawStatus) {
+			case "saved":
+				app.Status = "Saved"
+			case "applied", "new", "sourced", "screening":
+				// If a recruiter is screening them, the seeker still sees it as "Applied"
+				app.Status = "Applied"
+			case "interview", "interviewing":
+				app.Status = "Interviewing"
+			case "offer", "offered":
+				app.Status = "Offered"
+			case "rejected", "closed":
+				app.Status = "Rejected"
+			default:
+				app.Status = *rawStatus // Fallback if it somehow matches perfectly
+			}
+		}
+
 		if nsTitle != nil && *nsTitle != "" {
 			app.NextStep = &NextStep{Title: *nsTitle}
 			if nsDate != nil {
@@ -76,7 +99,6 @@ func GetPipeline(c *gin.Context) {
 			}
 		}
 
-		// Dynamically pull relative time from history or default
 		app.LastUpdate = "Recently updated"
 
 		json.Unmarshal(docsBytes, &app.Documents)
@@ -91,12 +113,14 @@ func GetPipeline(c *gin.Context) {
 	c.JSON(http.StatusOK, apps)
 }
 
-// 2. Update Application Status (Drag & Drop or Button)
+// ==========================================
+// 3. PIPELINE UPDATES
+// ==========================================
+
 func UpdateStatus(c *gin.Context) {
 	appID := c.Param("id")
 
 	var input struct {
-		// oneof enforces strict Enum validation natively in Gin
 		Status string `json:"status" binding:"required,oneof=Saved Applied Interviewing Offered Rejected"`
 	}
 
@@ -112,8 +136,9 @@ func UpdateStatus(c *gin.Context) {
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Database error"))
 		return
 	}
-	defer tx.Rollback(ctx) // Silently catches panics/errors safely
+	defer tx.Rollback(ctx)
 
+	// Note: We use 'status' here which aligns with the seeker tracker view
 	_, err = tx.Exec(ctx, "UPDATE job_applications SET status = $1, updated_at = NOW() WHERE id = $2", input.Status, appID)
 	if err != nil {
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Database error"))
@@ -121,7 +146,7 @@ func UpdateStatus(c *gin.Context) {
 	}
 
 	historyText := fmt.Sprintf("Application moved to %s", input.Status)
-	_, err = tx.Exec(ctx, "INSERT INTO application_history (application_id, event_type, event_text) VALUES ($1, 'system', $2)", appID, historyText)
+	_, err = tx.Exec(ctx, "INSERT INTO application_history (application_id, event_type, event_text, event_date) VALUES ($1, 'system', $2, NOW())", appID, historyText)
 	if err != nil {
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to log history"))
 		return
@@ -135,7 +160,10 @@ func UpdateStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Status updated successfully"})
 }
 
-// 3. AI Interview Prep Generator
+// ==========================================
+// 4. AI PREP GENERATION
+// ==========================================
+
 func GenerateAIPrep(c *gin.Context) {
 	ctx := context.Background()
 	var input struct {
@@ -149,7 +177,14 @@ func GenerateAIPrep(c *gin.Context) {
 		return
 	}
 
-	client, err := genai.NewClient(ctx, nil)
+	apiKey := config.Get("GEMINI_API_KEY", "")
+	if len(apiKey) < 10 {
+		fmt.Println("[AI ERROR] Gemini API Key is missing or invalid in system_configs")
+		c.JSON(http.StatusOK, gin.H{"prepText": "Focus on your core competencies and be ready to discuss times you demonstrated extreme ownership. Good luck!"})
+		return
+	}
+
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
 	if err != nil {
 		c.AbortWithError(http.StatusInternalServerError, errors.New("AI offline"))
 		return
@@ -163,7 +198,6 @@ Upcoming Stage: %s
 Provide a highly insightful, concise, 2-sentence strategy focusing on the likely culture of %s and the technical/behavioral focus for this specific interview stage. Be direct, actionable, and human.`,
 		input.Company, input.Role, input.NextStep, input.Company)
 
-	// Strict JSON Schema Enforcement guarantees the frontend won't break
 	configObj := &genai.GenerateContentConfig{
 		ResponseMIMEType: "application/json",
 		ResponseSchema: &genai.Schema{
@@ -178,13 +212,18 @@ Provide a highly insightful, concise, 2-sentence strategy focusing on the likely
 	result, err := client.Models.GenerateContent(ctx, "gemini-2.5-flash", []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}, configObj)
 
 	if err != nil || len(result.Candidates) == 0 {
-		// Safe fallback mechanism
 		c.JSON(http.StatusOK, gin.H{"prepText": "Focus on your core competencies and be ready to discuss times you demonstrated extreme ownership. Good luck!"})
 		return
 	}
 
 	var response map[string]string
-	json.Unmarshal([]byte(result.Candidates[0].Content.Parts[0].Text), &response)
+	jsonText := result.Candidates[0].Content.Parts[0].Text
+
+	if err := json.Unmarshal([]byte(jsonText), &response); err != nil {
+		fmt.Printf("[AI PARSE ERROR]: %v\n", err)
+		c.JSON(http.StatusOK, gin.H{"prepText": "Be prepared to demonstrate your technical depth and alignment with the company's core values."})
+		return
+	}
 
 	c.JSON(http.StatusOK, response)
 }

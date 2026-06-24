@@ -1,10 +1,13 @@
 package middleware
 
 import (
+	"context"
 	"fmt"
+	"global-konnect-api/config"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -21,7 +24,7 @@ func RequireAuth(c *gin.Context) {
 	}
 
 	// 2. Extract the token
-	parts := strings.Split(authHeader, " ")
+	parts := strings.Fields(authHeader)
 	if len(parts) != 2 || parts[0] != "Bearer" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid authorization format"})
 		c.Abort()
@@ -29,12 +32,19 @@ func RequireAuth(c *gin.Context) {
 	}
 	tokenString := parts[1]
 
+	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Authentication is not configured"})
+		c.Abort()
+		return
+	}
+
 	// 3. Parse and validate the token
 	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("unexpected signing method")
 		}
-		return []byte(os.Getenv("JWT_SECRET")), nil
+		return []byte(secret), nil
 	})
 
 	if err != nil || !token.Valid {
@@ -46,7 +56,19 @@ func RequireAuth(c *gin.Context) {
 	// 4. Extract claims and attach to the context
 	if claims, ok := token.Claims.(jwt.MapClaims); ok {
 		// Attach User ID
-		c.Set("userID", claims["sub"])
+		sub, ok := claims["sub"].(string)
+		if !ok || sub == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token subject"})
+			c.Abort()
+			return
+		}
+		c.Set("userID", sub)
+
+		if isTokenRevoked(sub, claims) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Session has been revoked"})
+			c.Abort()
+			return
+		}
 
 		// Attach User Role (Ensure it's parsed as a string to avoid type assertion panics later)
 		if role, ok := claims["role"].(string); ok {
@@ -63,6 +85,26 @@ func RequireAuth(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Failed to parse token claims"})
 		c.Abort()
 	}
+}
+
+func isTokenRevoked(userID string, claims jwt.MapClaims) bool {
+	var revokedAt time.Time
+	err := config.DB.QueryRow(context.Background(), `
+		SELECT sessions_revoked_at
+		FROM admin_user_controls
+		WHERE user_id = $1 AND sessions_revoked_at IS NOT NULL
+	`, userID).Scan(&revokedAt)
+	if err != nil {
+		return false
+	}
+
+	issuedAtRaw, ok := claims["iat"].(float64)
+	if !ok {
+		return true
+	}
+
+	issuedAt := time.Unix(int64(issuedAtRaw), 0)
+	return !issuedAt.After(revokedAt)
 }
 
 // RequireRole checks if the authenticated user has the necessary permissions.

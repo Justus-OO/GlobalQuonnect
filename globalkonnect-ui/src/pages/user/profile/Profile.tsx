@@ -203,7 +203,7 @@ export default function MasterProfileRoute() {
     return (
       <div className="w-full min-h-[50vh] flex items-center justify-center">
         <div className="text-center space-y-3">
-          <div className="w-14 h-14 rounded-full border-4 border-slate-200 border-t-blue-600 animate-spin mx-auto"></div>
+          <div className="w-14 h-14 rounded-full border-4 theme-border border-t-blue-600 animate-spin mx-auto"></div>
 
           <p className="text-slate-500 font-semibold">
             Loading profile...
@@ -219,10 +219,10 @@ export default function MasterProfileRoute() {
       {/* HEADER */}
       {/* ================================================= */}
 
-      <div className="bg-white rounded-[2.5rem] border border-slate-200 overflow-hidden shadow-sm">
+      <div className="theme-surface rounded-[2.5rem] border theme-border overflow-hidden shadow-sm">
         {/* COVER */}
 
-        <div className="h-40 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 relative">
+        <div className="h-40 bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 relative">
           <div className="absolute inset-0 opacity-10 bg-[radial-gradient(var(--color-surface)_1px,transparent_1px)] [background-size:16px_16px]"></div>
         </div>
 
@@ -230,7 +230,7 @@ export default function MasterProfileRoute() {
 
         <div className="px-8 pb-8 -mt-12 relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-end">
-            <div className="w-28 h-28 rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white text-4xl font-black ring-4 ring-white shadow-xl">
+            <div className="w-28 h-28 rounded-3xl bg-linear-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white text-4xl font-black ring-4 ring-white shadow-xl">
               {profile.name?.charAt(0)}
             </div>
 
@@ -265,7 +265,7 @@ export default function MasterProfileRoute() {
                     }
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-100 transition-all"
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
                   >
                     <Link className="w-4 h-4 text-blue-600" />
 
@@ -278,7 +278,7 @@ export default function MasterProfileRoute() {
                     href={profile.links.github}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-100 transition-all"
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
                   >
                     <Code className="w-4 h-4" />
 
@@ -293,7 +293,7 @@ export default function MasterProfileRoute() {
                     }
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-100 transition-all"
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
                   >
                     <Globe className="w-4 h-4 text-emerald-600" />
 
@@ -309,7 +309,7 @@ export default function MasterProfileRoute() {
           {/* ACTIONS */}
 
           <div className="flex flex-wrap gap-3">
-            <button className="px-5 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold flex items-center gap-2 transition-all shadow-sm">
+            <button className="px-5 py-3 rounded-xl border theme-border theme-surface hover:theme-panel text-slate-700 text-sm font-bold flex items-center gap-2 transition-all shadow-sm">
               <Settings className="w-4 h-4 text-slate-400" />
 
               Edit Profile
@@ -319,7 +319,7 @@ export default function MasterProfileRoute() {
               onClick={() =>
                 setActiveTab('premium')
               }
-              className="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white text-sm font-black shadow-lg hover:opacity-95 flex items-center gap-2 transition-all"
+              className="px-5 py-3 rounded-xl bg-linear-to-r from-amber-500 to-orange-600 text-white text-sm font-black shadow-lg hover:opacity-95 flex items-center gap-2 transition-all"
             >
               <Sparkles className="w-4 h-4 fill-amber-200 text-amber-200" />
 
@@ -330,7 +330,7 @@ export default function MasterProfileRoute() {
 
         {/* TABS */}
 
-        <div className="flex border-t border-slate-100 px-6 bg-slate-50/50 overflow-x-auto">
+        <div className="flex border-t theme-border px-6 theme-panel/50 overflow-x-auto">
           {[
             {
               id: 'overview',
@@ -395,7 +395,7 @@ export default function MasterProfileRoute() {
           <div className="lg:col-span-2 space-y-8">
             {/* ABOUT */}
 
-            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm">
+            <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
               <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-4">
                 <UserCircle2 className="w-5 h-5 text-slate-400" />
 
@@ -409,14 +409,14 @@ export default function MasterProfileRoute() {
 
             {/* EXPERIENCE */}
 
-            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm">
+            <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
               <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-6">
                 <Briefcase className="w-5 h-5 text-slate-400" />
 
                 Professional Experience
               </h3>
 
-              <div className="space-y-7 border-l border-slate-100 pl-5 ml-2">
+              <div className="space-y-7 border-l theme-border pl-5 ml-2">
                 {profile.experience?.map(
                   (exp, i) => (
                     <div
@@ -449,7 +449,7 @@ export default function MasterProfileRoute() {
 
             {/* SKILLS */}
 
-            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm">
+            <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
               <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-5">
                 <FileText className="w-5 h-5 text-slate-400" />
 
@@ -461,7 +461,7 @@ export default function MasterProfileRoute() {
                   (skill) => (
                     <span
                       key={skill}
-                      className="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-sm shadow-sm"
+                      className="px-4 py-2 rounded-xl theme-panel border theme-border text-slate-700 font-bold text-sm shadow-sm"
                     >
                       {skill}
                     </span>
@@ -476,13 +476,13 @@ export default function MasterProfileRoute() {
           <div className="space-y-6">
             {/* ANALYTICS */}
 
-            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm">
+            <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
               <h3 className="text-xs uppercase tracking-wider font-black text-slate-400 mb-4">
                 Analytics Overview
               </h3>
 
               <div className="grid grid-cols-2 gap-4">
-                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                <div className="p-5 rounded-2xl theme-panel border theme-border">
                   <p className="text-3xl font-black text-slate-900">
                     {profile.views || 0}
                   </p>
@@ -492,7 +492,7 @@ export default function MasterProfileRoute() {
                   </p>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                <div className="p-5 rounded-2xl theme-panel border theme-border">
                   <p className="text-3xl font-black text-blue-600">
                     {profile.ats_matches || 0}%
                   </p>
@@ -502,7 +502,7 @@ export default function MasterProfileRoute() {
                   </p>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                <div className="p-5 rounded-2xl theme-panel border theme-border">
                   <p className="text-3xl font-black text-emerald-600">
                     {connections.length}
                   </p>
@@ -512,7 +512,7 @@ export default function MasterProfileRoute() {
                   </p>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100">
+                <div className="p-5 rounded-2xl theme-panel border theme-border">
                   <p className="text-3xl font-black text-orange-600">
                     {followingCount}
                   </p>
@@ -532,7 +532,7 @@ export default function MasterProfileRoute() {
       {/* ================================================= */}
 
       {activeTab === 'network' && (
-        <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm">
+        <div className="theme-surface p-8 rounded-[2.5rem] border theme-border shadow-sm">
           {/* HEADER */}
 
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
@@ -550,7 +550,7 @@ export default function MasterProfileRoute() {
 
             <button
               onClick={loadData}
-              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm flex items-center gap-2 transition-all"
+              className="px-4 py-2 rounded-xl border theme-border theme-surface hover:theme-panel text-slate-700 font-bold text-sm flex items-center gap-2 transition-all"
             >
               <RefreshCcw
                 className={`w-4 h-4 ${
@@ -588,11 +588,11 @@ export default function MasterProfileRoute() {
               {connections.map((person) => (
                 <div
                   key={person.id}
-                  className="p-5 rounded-3xl border border-slate-200 hover:border-slate-300 bg-white transition-all flex items-center justify-between gap-5 group shadow-sm"
+                  className="p-5 rounded-3xl border theme-border hover:border-slate-300 theme-surface transition-all flex items-center justify-between gap-5 group shadow-sm"
                 >
                   <div className="flex items-center gap-4 min-w-0">
                     <div
-                      className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${person.grad} flex items-center justify-center text-white text-lg font-black shadow-md shrink-0`}
+                      className={`w-14 h-14 rounded-2xl bg-linear-to-br ${person.grad} flex items-center justify-center text-white text-lg font-black shadow-md shrink-0`}
                     >
                       {person.avatarInit}
                     </div>
@@ -618,7 +618,7 @@ export default function MasterProfileRoute() {
                     }
                     className={`px-4 py-2 rounded-xl text-xs font-black transition-all shadow-sm shrink-0 flex items-center gap-2 ${
                       person.isFollowing
-                        ? 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200'
+                        ? 'theme-input text-slate-700 border theme-border hover:bg-[var(--color-surface-alt)]'
                         : 'bg-slate-950 text-white hover:bg-slate-800'
                     }`}
                   >
@@ -651,7 +651,7 @@ export default function MasterProfileRoute() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* FEATURES */}
 
-          <div className="lg:col-span-2 bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm">
+          <div className="lg:col-span-2 theme-surface p-8 rounded-[2.5rem] border theme-border shadow-sm">
             <div>
               <h2 className="text-2xl font-black text-slate-900 tracking-tight">
                 Unlock Elite Market Velocity
@@ -673,7 +673,7 @@ export default function MasterProfileRoute() {
               ].map((item) => (
                 <div
                   key={item}
-                  className="p-5 rounded-2xl border border-slate-100 bg-slate-50 flex gap-3"
+                  className="p-5 rounded-2xl border theme-border theme-panel flex gap-3"
                 >
                   <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
 
@@ -689,9 +689,9 @@ export default function MasterProfileRoute() {
 
           {/* CARD */}
 
-          <div className="bg-gradient-to-b from-slate-900 to-indigo-950 text-white p-8 rounded-[2.5rem] shadow-xl flex flex-col justify-between">
+          <div className="bg-linear-to-b from-slate-900 to-indigo-950 text-white p-8 rounded-[2.5rem] shadow-xl flex flex-col justify-between">
             <div>
-              <span className="bg-white/10 border border-white/10 text-blue-300 px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-wider">
+              <span className="theme-surface/10 border border-white/10 text-blue-300 px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-wider">
                 PREMIUM PASSPORT
               </span>
 
@@ -741,7 +741,7 @@ export default function MasterProfileRoute() {
 
             <button
               onClick={handleUpgrade}
-              className="mt-10 w-full py-4 rounded-2xl bg-white text-slate-900 font-black text-sm hover:bg-slate-100 transition-all flex items-center justify-center gap-2"
+              className="mt-10 w-full py-4 rounded-2xl theme-surface text-slate-900 font-black text-sm hover:theme-input transition-all flex items-center justify-center gap-2"
             >
               Initialize Secure Checkout
 

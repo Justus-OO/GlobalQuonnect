@@ -25,8 +25,8 @@ func ConnectDB() {
 	}
 
 	// Production-grade pooling
-	config.MaxConns = 20                   // Increase for higher production traffic
-	config.MinConns = 5                    // Ensure warmth for quick responses
+	config.MaxConns = 20 // Increase for higher production traffic
+	config.MinConns = 5  // Ensure warmth for quick responses
 	config.MaxConnIdleTime = 30 * time.Minute
 
 	// Exponential backoff for initial connection (Production Resilience)

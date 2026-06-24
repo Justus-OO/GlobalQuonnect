@@ -15,8 +15,8 @@ export default function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[var(--body-bg)]">
         <div className="flex flex-col items-center gap-4 animate-pulse">
-          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-sm font-black text-slate-500 tracking-widest uppercase">Authenticating...</p>
+          <div className="w-12 h-12 border-4 border-[var(--color-primary)] border-t-transparent rounded-full animate-spin"></div>
+          <p className="text-sm font-black theme-muted tracking-widest uppercase">Authenticating...</p>
         </div>
       </div>
     );

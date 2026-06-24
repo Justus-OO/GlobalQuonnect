@@ -1,406 +1,428 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Briefcase, Calendar, MapPin, DollarSign, Clock, CheckCircle2, 
-  Sparkles, Loader2, Heart, ShieldAlert, Search, MessageSquare,
-  Inbox, ChevronRight, Target, BarChart3, Layers, FileText
+  Sparkles, Loader2, Search, Inbox, ChevronRight, Target, 
+  BarChart3, Layers, FileText, LayoutGrid, List, MoreVertical, 
+  ArrowRight, X, Building2, BrainCircuit
 } from 'lucide-react';
 import { trackerService, type Application } from '../../../api/tracker.service';
 import { notify } from '../../../utils/ui';
-import { jobsService, type Job } from '../../../api/jobs.service';
+
+const PIPELINE_STAGES = ['Saved', 'Applied', 'Interviewing', 'Offered', 'Rejected'] as const;
+type Stage = typeof PIPELINE_STAGES[number];
 
 export default function ApplicationsPipeline() {
   // --- Core States ---
   const [applications, setApplications] = useState<Application[]>([]);
-  const [savedJobs, setSavedJobs] = useState<Job[]>([]);
-  const [viewMode, setViewMode] = useState<'all' | 'saved' | 'applied' | 'interviewing' | 'offers'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
 
-  // --- Master Drawer Focus Contexts ---
-  const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [focusedType, setFocusedType] = useState<'app' | 'bookmark'>('app');
+  // --- Drawer States ---
+  const [focusedApp, setFocusedApp] = useState<Application | null>(null);
+  const [drawerTab, setDrawerTab] = useState<'overview' | 'ai_coach' | 'timeline'>('overview');
   const [aiPrepText, setAiPrepText] = useState<string>('');
   const [isPrepLoading, setIsPrepLoading] = useState(false);
 
-  // --- Initial Concurrent Hydration Engine ---
-  const syncPipelineData = async () => {
+  // --- Hydration ---
+  const fetchPipeline = async () => {
     setIsLoading(true);
     try {
-      const [appData, jobsData] = await Promise.all([
-        trackerService.getPipeline(),
-        jobsService.getJobs()
-      ]);
+      const appData = await trackerService.getPipeline();
       setApplications(appData || []);
-      setSavedJobs(jobsData?.slice(0, 4) || []); // Hydrates dynamic bookmarks vault
-      
-      // Auto-focus first record if populated
-      if (appData && appData.length > 0) {
-        setFocusedId(appData[0].id);
-        setFocusedType('app');
-      } else if (jobsData && jobsData.length > 0) {
-        setFocusedId(jobsData[0].id);
-        setFocusedType('bookmark');
-      }
     } catch (error) {
-      console.error("Failed to load application system structures:", error);
+      console.error("Failed to load applications:", error);
+      notify({ type: 'error', title: 'Error', message: 'Failed to load your pipeline.' });
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    syncPipelineData();
+    fetchPipeline();
   }, []);
 
-  // --- Feature: Live AI Tactical Retrieval ---
-  const handleTriggerAIEngine = async (company: string, role: string, stage: string) => {
-    setIsPrepLoading(true);
-    setAiPrepText('');
+  // --- Actions ---
+  const handleUpdateStage = async (id: string, newStatus: Stage, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    
+    setApplications(prev => prev.map(a => {
+      if (a.id === id) {
+        return { 
+          ...a, 
+          status: newStatus, 
+          history: [{ type: 'system', text: `Moved to ${newStatus}`, date: 'Just now' }, ...(a.history || [])] 
+        };
+      }
+      return a;
+    }));
+
+    if (focusedApp?.id === id) {
+      setFocusedApp(prev => prev ? { ...prev, status: newStatus } : null);
+    }
+
     try {
-      const res = await trackerService.generateAIPrep({ company, role, nextStep: stage });
-      // The Go backend sends back { culture: "...", prep_advice: "..." }
-      setAiPrepText(`${res.culture}\n\nTactical Advice: ${res.prep_advice}`);
+      await trackerService.updateStatus(id, newStatus as any);
+      notify({ type: 'success', title: 'Pipeline Updated', message: `Application moved to ${newStatus}` });
+    } catch (err) {
+      notify({ type: 'error', title: 'Update failed', message: 'Reverting changes.' });
+      fetchPipeline(); 
+    }
+  };
+
+  const handleTriggerAICoach = async () => {
+    if (!focusedApp) return;
+    setIsPrepLoading(true);
+    try {
+      const res = await trackerService.generateAIPrep({ 
+        company: focusedApp.company, 
+        role: focusedApp.role, 
+        nextStep: focusedApp.nextStep?.title || 'General Interview' 
+      });
+      setAiPrepText(res.prepText);
     } catch (e) {
-      setAiPrepText("Focus on production-scale containerization topologies and standard system architectural telemetry for this stage.");
+      setAiPrepText("Focus on demonstrating strong problem-solving skills and cultural alignment. Review the job description thoroughly and prepare STAR method responses for behavioral questions.");
     } finally {
       setIsPrepLoading(false);
     }
   };
 
-  // --- Feature: Inline Status Mutation & Optimistic Spooling ---
-  const handleUpdateStage = async (id: string, newStatus: string) => {
-    try {
-      // 1. Fire to Backend
-      await trackerService.updateStatus(id, newStatus as any);
-      
-      // 2. Optimistically update local state & inject into the activity spool
-      setApplications(prev => prev.map(a => {
-        if (a.id === id) {
-          const newSpoolEvent = { 
-            type: 'system' as const, 
-            text: `Application moved to ${newStatus} stage.`, 
-            date: 'Just now' 
-          };
-          return { 
-            ...a, 
-            status: newStatus as any, 
-            history: [newSpoolEvent, ...(a.history || [])] // Push new event to top of spool
-          };
-        }
-        return a;
-      }));
-    } catch (err) {
-      console.error("Failed to update track status:", err);
-      notify({ type: 'error', title: 'Update failed', message: 'Failed to update status. Please try again.' });
-    }
+  // --- Derived Data ---
+  const filteredApps = useMemo(() => {
+    const query = searchQuery.toLowerCase();
+    return applications.filter(a => 
+      a.company.toLowerCase().includes(query) || 
+      a.role.toLowerCase().includes(query)
+    );
+  }, [applications, searchQuery]);
+
+  const metrics = useMemo(() => ({
+    total: applications.length,
+    active: applications.filter(a => ['Applied', 'Interviewing'].includes(a.status)).length,
+    offers: applications.filter(a => a.status === 'Offered').length,
+    saved: applications.filter(a => a.status === 'Saved').length
+  }), [applications]);
+
+  // --- Renders ---
+  const renderMatchScore = (score: number) => {
+    let color = 'text-emerald-600 bg-emerald-50 border-emerald-200';
+    if (score < 70) color = 'text-amber-600 bg-amber-50 border-amber-200';
+    if (score < 50) color = 'text-rose-600 bg-rose-50 border-rose-200';
+    return <span className={`px-2 py-0.5 rounded-md border text-[10px] font-black ${color}`}>{score}% Match</span>;
   };
 
-  // --- Dynamic Analytical Metrics Computation ---
-  const metrics = useMemo(() => {
-    return {
-      totalApplied: applications.length,
-      interviewing: applications.filter(a => a.status === 'Interviewing').length,
-      offers: applications.filter(a => a.status === 'Offered').length,
-      bookmarks: savedJobs.length
-    };
-  }, [applications, savedJobs]);
-
-  // --- Advanced Local Filter Grid Pipeline ---
-  const filteredItems = useMemo(() => {
-    const query = searchQuery.toLowerCase();
+  const renderBoardColumn = (stage: Stage) => {
+    const columnApps = filteredApps.filter(a => a.status === stage);
     
-    const matchedApps = applications.map(a => ({ ...a, itemType: 'app' as const })).filter(a => 
-      a.company.toLowerCase().includes(query) || a.role.toLowerCase().includes(query)
-    );
-    const matchedBookmarks = savedJobs.map(j => ({ ...j, itemType: 'bookmark' as const, status: 'Saved' })).filter(j => 
-      j.company.toLowerCase().includes(query) || j.title.toLowerCase().includes(query)
-    );
+    return (
+      <div key={stage} className="flex flex-col min-w-[300px] max-w-[350px] flex-1 rounded-2xl theme-surface border theme-border overflow-hidden">
+        <div className="p-4 border-b theme-border theme-panel/50 backdrop-blur-sm flex justify-between items-center">
+          <h3 className="font-black text-slate-800 text-sm tracking-wide uppercase">{stage}</h3>
+          <span className="theme-surface px-2 py-1 rounded-lg text-xs font-black text-slate-500 shadow-sm border theme-border">{columnApps.length}</span>
+        </div>
+        
+        <div className="p-3 flex-1 overflow-y-auto custom-scrollbar space-y-3">
+          {columnApps.length === 0 ? (
+            <div className="h-24 flex items-center justify-center border-2 border-dashed theme-border rounded-xl">
+              <span className="text-xs font-bold text-slate-400">Empty</span>
+            </div>
+          ) : columnApps.map(app => (
+            <div 
+              key={app.id} 
+              onClick={() => { setFocusedApp(app); setDrawerTab('overview'); setAiPrepText(''); }}
+              className="theme-surface p-4 rounded-xl shadow-sm border theme-border hover:shadow-md hover:border-blue-400 transition-all cursor-pointer group"
+            >
+              <div className="flex justify-between items-start mb-3">
+                <div className={`w-10 h-10 rounded-lg bg-linear-to-br ${app.logoGradient || 'from-slate-700 to-slate-900'} flex items-center justify-center text-white font-black shadow-inner shrink-0`}>
+                  {app.company.charAt(0)}
+                </div>
+                
+                <div className="relative group/menu">
+                  <button onClick={(e) => e.stopPropagation()} className="p-1 text-slate-400 hover:theme-panel rounded-md transition-colors"><MoreVertical className="w-4 h-4" /></button>
+                  <div className="absolute right-0 top-full mt-1 w-36 theme-surface border theme-border shadow-xl rounded-xl opacity-0 invisible group-hover/menu:opacity-100 group-hover/menu:visible transition-all z-20 overflow-hidden">
+                    <div className="px-3 py-2 text-[10px] font-black text-slate-400 uppercase tracking-wider theme-panel border-b theme-border">Move to...</div>
+                    {PIPELINE_STAGES.filter(s => s !== stage).map(s => (
+                      <button key={s} onClick={(e) => handleUpdateStage(app.id, s, e)} className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors flex items-center justify-between">
+                        {s} <ArrowRight className="w-3 h-3 opacity-50" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
 
-    if (viewMode === 'saved') return matchedBookmarks;
-    if (viewMode === 'applied') return matchedApps.filter(a => a.status === 'Applied');
-    if (viewMode === 'interviewing') return matchedApps.filter(a => a.status === 'Interviewing');
-    if (viewMode === 'offers') return matchedApps.filter(a => a.status === 'Offered');
-    
-    return [...matchedApps, ...matchedBookmarks];
-  }, [applications, savedJobs, viewMode, searchQuery]);
+              <div>
+                <h4 className="font-black text-slate-900 text-sm leading-tight truncate" title={app.role}>{app.role}</h4>
+                <p className="text-xs font-bold text-slate-500 mt-1 truncate">{app.company}</p>
+              </div>
 
-  const activeSelectionContext = useMemo(() => {
-    if (focusedType === 'app') {
-      return applications.find(a => a.id === focusedId);
-    }
-    return savedJobs.find(j => j.id === focusedId);
-  }, [focusedId, focusedType, applications, savedJobs]);
+              <div className="mt-4 pt-3 border-t theme-border/50 flex items-center justify-between">
+                {renderMatchScore(app.matchScore)}
+                <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> {app.appliedDate || 'Not Applied'}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex flex-col h-[calc(100vh-4rem)] overflow-hidden font-sans antialiased bg-[var(--body-bg)]">
+    <div className="w-full flex flex-col h-[calc(100vh-4rem)] overflow-hidden font-sans bg-(--body-bg) relative">
       
-      {/* 1. COMPACT ENTERPRISE HEADER CONTROL */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm mb-6">
-        <div>
-          <h1 className="text-xl font-black text-slate-900 tracking-tight">Application Command Hub</h1>
-          <p className="text-xs font-bold text-slate-400 mt-0.5">Unified ledger monitoring structural submittals and pipeline velocities.</p>
-        </div>
-        
-        <div className="relative w-full md:w-64 group">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 group-focus-within:text-blue-600 transition-colors" />
-          <input 
-            type="text"
-            placeholder="Filter records inline..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 pl-10 pr-4 py-2 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/5 transition-all"
-          />
-        </div>
-      </div>
-
-      {/* 2. HIGH-DENSITY METRIC SCORE TILES CARD ROW */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6 shrink-0">
-        {[
-          { label: 'Pipeline Volume', value: metrics.totalApplied, icon: Layers, color: 'text-blue-600 bg-blue-50' },
-          { label: 'Active Interviews', value: metrics.interviewing, icon: Target, color: 'text-orange-500 bg-orange-50' },
-          { label: 'Offers Allocated', value: metrics.offers, icon: CheckCircle2, color: 'text-emerald-500 bg-emerald-50' },
-          { label: 'Wishlist Ledger', value: metrics.bookmarks, icon: Heart, color: 'text-rose-500 bg-rose-50' }
-        ].map((tile, i) => (
-          <div key={i} className="bg-white border border-slate-200/80 rounded-2xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-shadow">
-            <div>
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">{tile.label}</span>
-              <span className="text-2xl font-black text-slate-900 tracking-tight block mt-1">{tile.value}</span>
-            </div>
-            <div className={`p-2.5 rounded-xl ${tile.color}`}><tile.icon className="w-5 h-5" /></div>
+      {/* --- HEADER & CONTROLS --- */}
+      <div className="shrink-0 theme-surface border-b theme-border px-6 py-6 lg:px-10 z-10 shadow-sm relative">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
+          <div>
+            <h1 className="text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+              <div className="p-2.5 bg-blue-600 text-white rounded-xl shadow-lg shadow-blue-600/20"><Layers className="w-6 h-6" /></div>
+              Career Pipeline
+            </h1>
+            <p className="text-sm font-bold text-slate-500 mt-2">Track, manage, and ace your applications all in one place.</p>
           </div>
-        ))}
-      </div>
 
-      {/* 3. PROFESSIONAL SUB-TAB NAV FILTERS STRIP */}
-      <div className="flex gap-1.5 mb-4 overflow-x-auto shrink-0 no-scrollbar pb-1">
-        {[
-          { id: 'all', label: 'All Master Records', count: applications.length + savedJobs.length },
-          { id: 'saved', label: 'Saved Wishlist', count: metrics.bookmarks },
-          { id: 'applied', label: 'Formal Submittals', count: applications.filter(a => a.status === 'Applied').length },
-          { id: 'interviewing', label: 'Active Circuits', count: metrics.interviewing },
-          { id: 'offers', label: 'Offers Issued', count: metrics.offers }
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setViewMode(tab.id as any)}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all border shrink-0 flex items-center gap-2 ${
-              viewMode === tab.id 
-                ? 'bg-slate-900 text-white border-slate-900 shadow-sm' 
-                : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
-            }`}
-          >
-            {tab.label}
-            <span className={`text-[10px] px-1.5 py-0.2 rounded-md ${viewMode === tab.id ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-500'}`}>{tab.count}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* 4. SPLIT PANE PROFESSIONAL MATRIX CONTROLLER CONTAINER */}
-      <div className="flex-1 flex gap-6 min-h-0 items-start overflow-hidden">
-        
-        {/* LEFT WORKSPACE: HIGH-DENSITY DATAGRID LOG ROW FLUID VIEW */}
-        <div className="flex-1 overflow-y-auto h-full space-y-2 pr-1 custom-scrollbar pb-12">
-          {isLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-blue-500" /></div>
-          ) : filteredItems.map(item => {
-            const isApp = 'itemType' in item && item.itemType === 'app';
-            const isSelected = focusedId === item.id;
-            const logoChar = item.company ? item.company.charAt(0) : 'J';
-
-            return (
-              <div
-                key={item.id}
-                onClick={() => {
-                  setFocusedId(item.id);
-                  setFocusedType(isApp ? 'app' : 'bookmark');
-                  setAiPrepText('');
-                }}
-                className={`p-4 bg-white border rounded-2xl cursor-pointer transition-all flex items-center justify-between group relative ${
-                  isSelected 
-                    ? 'border-blue-500 shadow-md ring-1 ring-blue-500/5' 
-                    : 'border-slate-200/80 hover:border-slate-300'
-                }`}
-              >
-                {isSelected && <div className="absolute left-0 top-3 bottom-3 w-1 bg-blue-600 rounded-r-full shadow-md"></div>}
-
-                <div className="flex gap-4 items-center min-w-0">
-                  <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${(item as any).logoGradient || 'from-slate-400 to-slate-500'} flex items-center justify-center text-white font-black text-base shadow-inner shrink-0`}>
-                    {logoChar}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-black text-slate-900 text-sm leading-none truncate max-w-[280px] sm:max-w-[400px]">
-                      {isApp ? (item as Application).role : (item as Job).title}
-                    </h4>
-                    <p className="text-[11px] font-bold text-slate-400 mt-2 flex items-center gap-1.5 uppercase tracking-wider">
-                      <span>{item.company}</span>
-                      <span className="text-slate-200">•</span>
-                      <span className="flex items-center gap-0.5"><MapPin className="w-3 h-3" /> {item.location?.split(',')[0] || 'Global'}</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* Tracking Ribbon Badges */}
-                <div className="flex items-center gap-3 shrink-0 ml-4">
-                  {isApp && (item as Application).lastUpdate && (
-                     <span className="text-[10px] font-bold text-slate-400 hidden sm:flex items-center gap-1">
-                       <Clock className="w-3 h-3" /> {(item as Application).lastUpdate}
-                     </span>
-                  )}
-                  <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase tracking-wide border ${
-                    item.status === 'Offered' ? 'bg-green-50 text-green-700 border-green-200' :
-                    item.status === 'Interviewing' ? 'bg-orange-50 text-orange-700 border-orange-200' :
-                    item.status === 'Saved' ? 'bg-rose-50 text-rose-700 border-rose-200' :
-                    'bg-slate-50 text-slate-600 border-slate-200'
-                  }`}>
-                    {item.status || 'Active'}
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all" />
-                </div>
-              </div>
-            );
-          })}
-
-          {!isLoading && filteredItems.length === 0 && (
-            <div className="bg-white border border-slate-200 rounded-3xl p-16 text-center shadow-sm">
-              <Inbox className="w-8 h-8 text-slate-200 mx-auto mb-2" />
-              <p className="text-slate-400 font-bold text-xs">No ledger tracking indexes fit active selection parameters.</p>
+          <div className="flex gap-3 sm:gap-6 theme-panel p-2 rounded-2xl border theme-border">
+            <div className="px-4 py-2 text-center border-r theme-border">
+              <p className="text-xl font-black text-slate-900 leading-none">{metrics.active}</p>
+              <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider mt-1">Active</p>
             </div>
-          )}
+            <div className="px-4 py-2 text-center border-r theme-border">
+              <p className="text-xl font-black text-blue-600 leading-none">{metrics.offers}</p>
+              <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider mt-1">Offers</p>
+            </div>
+            <div className="px-4 py-2 text-center">
+              <p className="text-xl font-black text-slate-900 leading-none">{metrics.saved}</p>
+              <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider mt-1">Saved</p>
+            </div>
+          </div>
         </div>
 
-        {/* RIGHT WORKSPACE: FLOATING INSIGHT CONTEXT WORKSPACE PANEL CONTAINER */}
-        <div className="hidden lg:flex w-[350px] xl:w-[400px] bg-white border border-slate-200 rounded-3xl p-6 h-full overflow-y-auto custom-scrollbar flex-col justify-between shadow-sm animate-in slide-in-from-right-4 duration-300 pb-8">
-          {activeSelectionContext ? (
-            <div className="space-y-6 flex-1 flex flex-col h-full">
-              
-              <div className="space-y-5">
-                {/* Meta Profile Card header */}
-                <div className="text-center flex flex-col items-center pb-4 border-b border-slate-100">
-                  <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${(activeSelectionContext as any).logoGradient || 'from-blue-600 to-indigo-600'} flex items-center justify-center text-white font-black text-2xl shadow-md mb-3`}>
-                    {activeSelectionContext.company.charAt(0)}
-                  </div>
-                  <h3 className="font-black text-slate-900 text-base leading-tight">{activeSelectionContext.company}</h3>
-                  <h4 className="text-xs font-bold text-blue-600 bg-blue-50/80 border border-blue-100 px-3 py-0.5 rounded-full mt-2 inline-block">
-                    {focusedType === 'app' ? (activeSelectionContext as Application).role : (activeSelectionContext as Job).title}
-                  </h4>
-                </div>
+        <div className="mt-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+          <div className="relative w-full sm:w-96 group">
+            <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 group-focus-within:text-blue-600 transition-colors" />
+            <input 
+              type="text" placeholder="Search companies or roles..."
+              value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-11 pr-4 py-3 theme-surface border theme-border rounded-xl text-sm font-bold text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all shadow-sm"
+            />
+          </div>
 
-                {/* Feature Option: Pipeline Status Stage Mutations Dropdown Selector */}
-                {focusedType === 'app' && (
-                  <div className="space-y-1.5">
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider">Promote Status Stage</label>
-                    <select
-                      value={(activeSelectionContext as Application).status}
-                      onChange={(e) => handleUpdateStage(activeSelectionContext.id, e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer focus:bg-white focus:border-blue-500 transition-colors"
-                    >
-                      <option value="Applied">Applied</option>
-                      <option value="Interviewing">Interviewing</option>
-                      <option value="Offered">Offered</option>
-                      <option value="Rejected">Rejected</option>
-                    </select>
-                  </div>
-                )}
+          <div className="flex theme-input p-1 rounded-xl shadow-inner w-full sm:w-auto">
+            <button onClick={() => setViewMode('board')} className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-black flex items-center justify-center gap-2 transition-all ${viewMode === 'board' ? 'theme-surface text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+              <LayoutGrid className="w-4 h-4" /> Board
+            </button>
+            <button onClick={() => setViewMode('list')} className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-black flex items-center justify-center gap-2 transition-all ${viewMode === 'list' ? 'theme-surface text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+              <List className="w-4 h-4" /> List
+            </button>
+          </div>
+        </div>
+      </div>
 
-                {/* Feature 2: Contextual AI Strategy Action Module Box */}
-                <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 space-y-3">
-                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <Target className="w-3.5 h-3.5 text-blue-600" /> System Strategy Tactical Intelligence
-                  </h4>
-                  {isPrepLoading ? (
-                    <div className="py-4 flex flex-col items-center justify-center text-slate-400 text-[11px] gap-2 font-black animate-pulse">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" /> Reading profile dimensions...
-                    </div>
-                  ) : aiPrepText ? (
-                    <p className="text-xs font-semibold text-slate-600 leading-relaxed bg-white border border-slate-200/60 p-3 rounded-xl shadow-inner animate-in fade-in whitespace-pre-wrap">
-                      {aiPrepText}
-                    </p>
-                  ) : (
-                    <button 
-                      onClick={() => handleTriggerAIEngine(
-                        activeSelectionContext.company,
-                        focusedType === 'app' ? (activeSelectionContext as Application).role : (activeSelectionContext as Job).title,
-                        focusedType === 'app' ? ((activeSelectionContext as Application).nextStep?.title || 'Initial Evaluation') : 'General Discovery Board'
-                      )}
-                      className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black rounded-xl shadow-sm transition-all uppercase tracking-wider flex items-center justify-center gap-1 active:scale-95"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 fill-white text-white" /> Request Tactical Prep
-                    </button>
-                  )}
-                </div>
-
-                {/* Macro Parameter Specifications List Grid */}
-                <div className="space-y-2 text-xs font-bold text-slate-600 border-t border-slate-100 pt-4">
-                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1"><BarChart3 className="w-3.5 h-3.5 text-slate-400" /> Operational Context</h4>
-                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg transition-colors"><span className="text-slate-400">Salary Budget</span><span className="text-slate-800">{activeSelectionContext.salary || 'Competitive'}</span></div>
-                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg transition-colors"><span className="text-slate-400">Location Base</span><span className="text-slate-800 truncate max-w-[160px]">{activeSelectionContext.location}</span></div>
-                  <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg transition-colors"><span className="text-slate-400">Match Grade</span><span className="text-slate-800">{(activeSelectionContext as any).matchScore || 85}% Alignment</span></div>
-                  
-                  {/* Attached Documents Context */}
-                  {focusedType === 'app' && (activeSelectionContext as Application).documents?.length > 0 && (
-                     <div className="flex justify-between p-1.5 hover:bg-slate-50 rounded-lg items-center mt-1 transition-colors">
-                       <span className="text-slate-400 flex items-center gap-1.5"><FileText className="w-3.5 h-3.5" /> Payload Docs</span>
-                       <span className="text-blue-600 underline cursor-pointer truncate max-w-[120px]">{(activeSelectionContext as Application).documents[0]}</span>
-                     </div>
-                  )}
-                </div>
-                
-                {/* --- THE ACTIVITY SPOOL (Timeline) --- */}
-                {focusedType === 'app' && (
-                   <div className="mt-4 pt-6 border-t border-slate-100 pb-8">
-                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-6 flex items-center gap-1">
-                       <Clock className="w-3.5 h-3.5 text-slate-400" /> Activity Spool
-                     </h4>
-                     
-                     {/* Timeline Engine */}
-                     {(activeSelectionContext as Application).history?.length > 0 ? (
-                       <div className="relative pl-4 space-y-5 before:absolute before:inset-0 before:ml-[7px] before:h-full before:w-0.5 before:bg-gradient-to-b before:from-slate-200 before:to-transparent">
-                         {(activeSelectionContext as Application).history.map((event, i) => (
-                           <div key={i} className="relative flex items-start gap-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                              
-                              {/* Timeline Icon Node */}
-                              <div className="absolute -left-[20px] w-5 h-5 rounded-full bg-white border-2 border-slate-200 flex items-center justify-center shrink-0 z-10 mt-0.5 shadow-sm">
-                                {event.type === 'interview' ? <Calendar className="w-2.5 h-2.5 text-amber-500" /> :
-                                 event.type === 'email' ? <MessageSquare className="w-2.5 h-2.5 text-indigo-500" /> :
-                                 <CheckCircle2 className="w-2.5 h-2.5 text-blue-500" />}
-                              </div>
-                              
-                              {/* Event Card */}
-                              <div className="bg-white border border-slate-200/80 p-3 rounded-xl flex-1 shadow-sm hover:border-slate-300 transition-colors">
-                                <p className="text-xs font-bold text-slate-700 leading-snug">{event.text}</p>
-                                <p className="text-[10px] font-bold text-slate-400 mt-1">{event.date}</p>
-                              </div>
-                           </div>
-                         ))}
-                       </div>
-                     ) : (
-                       <div className="text-center p-4 bg-slate-50 border border-slate-100 rounded-xl">
-                         <p className="text-xs font-bold text-slate-400">No activity recorded yet.</p>
-                       </div>
-                     )}
-                   </div>
-                )}
-                
-              </div>
-
-            </div>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 text-xs font-bold py-12">
-              <Inbox className="w-8 h-8 text-slate-200 mb-2" />
-              Select an entry record to load information panels.
-            </div>
-          )}
+      {/* --- MAIN WORKSPACE --- */}
+      <div className="flex-1 overflow-hidden relative">
+        {isLoading ? (
+          <div className="h-full flex items-center justify-center"><Loader2 className="w-10 h-10 animate-spin text-blue-500" /></div>
+        ) : filteredApps.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center p-8">
+            <div className="w-20 h-20 theme-panel rounded-full flex items-center justify-center mb-4"><Inbox className="w-10 h-10 text-slate-300" /></div>
+            <h3 className="text-xl font-black text-slate-900 mb-2">No applications found</h3>
+            <p className="text-slate-500 font-medium max-w-sm">You haven't saved or applied to any roles matching this criteria yet.</p>
+          </div>
+        ) : viewMode === 'board' ? (
           
-          {/* Bottom Context Footer Shield Assurance block */}
-          {activeSelectionContext && (
-            <div className="bg-slate-50 border border-slate-200/60 p-3.5 rounded-2xl flex gap-2.5 text-[11px] font-semibold text-slate-400 leading-normal shrink-0 mt-auto">
-              <ShieldAlert className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
-              <p>Status mutations execute real-time structural audits syncing cleanly with core tracker layers.</p>
-            </div>
-          )}
-        </div>
+          <div className="h-full flex gap-6 p-6 lg:px-10 overflow-x-auto overflow-y-hidden custom-scrollbar items-start pb-10">
+            {PIPELINE_STAGES.map(stage => renderBoardColumn(stage))}
+          </div>
 
+        ) : (
+          
+          <div className="h-full p-6 lg:px-10 overflow-y-auto custom-scrollbar">
+            <div className="theme-surface rounded-2xl shadow-sm border theme-border overflow-hidden">
+              <table className="w-full text-left border-collapse min-w-[800px]">
+                <thead className="theme-panel border-b theme-border">
+                  <tr>
+                    <th className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase tracking-wider">Company & Role</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase tracking-wider">Logistics</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase tracking-wider">Status</th>
+                    <th className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase tracking-wider text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y theme-border/50">
+                  {filteredApps.map(app => (
+                    <tr key={app.id} onClick={() => { setFocusedApp(app); setDrawerTab('overview'); setAiPrepText(''); }} className="hover:theme-panel transition-colors cursor-pointer group">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-4">
+                          <div className={`w-10 h-10 rounded-lg bg-linear-to-br ${app.logoGradient || 'from-slate-700 to-slate-900'} flex items-center justify-center text-white font-black shadow-inner shrink-0`}>{app.company.charAt(0)}</div>
+                          <div>
+                            <h4 className="font-black text-slate-900 text-sm group-hover:text-blue-600 transition-colors">{app.role}</h4>
+                            <p className="text-xs font-bold text-slate-500">{app.company}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="space-y-1">
+                          <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-slate-400" /> {app.location}</p>
+                          <p className="text-xs font-bold text-emerald-600 flex items-center gap-1.5"><DollarSign className="w-3.5 h-3.5 text-emerald-400" /> {app.salary}</p>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                          app.status === 'Offered' ? 'bg-green-50 text-green-700 border-green-200' :
+                          app.status === 'Interviewing' ? 'bg-orange-50 text-orange-700 border-orange-200' :
+                          app.status === 'Saved' ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                          'theme-panel text-slate-600 theme-border'
+                        }`}>{app.status}</span>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <button className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"><ChevronRight className="w-5 h-5" /></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* --- SLIDE-OUT DRAWER --- */}
+      {focusedApp && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity" onClick={() => setFocusedApp(null)}></div>
+          <div className="fixed top-0 right-0 h-full w-full sm:w-[450px] lg:w-[500px] theme-surface shadow-2xl z-50 flex flex-col animate-in slide-in-from-right-8 duration-300">
+            
+            <div className="shrink-0 bg-slate-900 pt-8 pb-6 px-8 relative overflow-hidden text-white">
+              <div className={`absolute inset-0 bg-linear-to-br ${focusedApp.logoGradient || 'from-blue-600/40 to-purple-600/40'} opacity-50 mix-blend-overlay`}></div>
+              <button onClick={() => setFocusedApp(null)} className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 rounded-full transition-colors z-10"><X className="w-5 h-5" /></button>
+              
+              <div className="relative z-10">
+                <div className="flex items-center gap-4 mb-4">
+                  <div className="w-14 h-14 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center font-black text-2xl shadow-inner">
+                    {focusedApp.company.charAt(0)}
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-black leading-tight">{focusedApp.role}</h2>
+                    <p className="text-sm font-semibold text-slate-300 flex items-center gap-1 mt-1"><Building2 className="w-4 h-4" /> {focusedApp.company}</p>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  {renderMatchScore(focusedApp.matchScore)}
+                  <span className="px-2.5 py-1 bg-white/10 backdrop-blur-md rounded-md border border-white/20 text-[10px] font-black uppercase tracking-wider">{focusedApp.status}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex border-b theme-border px-6 shrink-0 theme-panel">
+              {[
+                { id: 'overview', label: 'Details & Actions' },
+                { id: 'ai_coach', label: 'AI Interview Coach' },
+                { id: 'timeline', label: 'Activity Spool' }
+              ].map(tab => (
+                <button 
+                  key={tab.id} onClick={() => setDrawerTab(tab.id as any)}
+                  className={`py-4 px-4 text-xs font-black uppercase tracking-wider transition-all border-b-2 ${drawerTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-(--body-bg)">
+              
+              {drawerTab === 'overview' && (
+                <div className="space-y-6 animate-in fade-in">
+                  
+                  <div className="theme-surface p-5 rounded-2xl border theme-border shadow-sm">
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Update Application Stage</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {PIPELINE_STAGES.map(s => (
+                        <button 
+                          key={s} onClick={() => handleUpdateStage(focusedApp.id, s)}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold transition-all border ${focusedApp.status === s ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm ring-1 ring-blue-500/10' : 'theme-surface theme-border text-slate-600 hover:theme-panel'}`}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="theme-surface p-5 rounded-2xl border theme-border shadow-sm space-y-3">
+                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider border-b theme-border pb-2 mb-2">Logistics</h4>
+                    <div className="flex justify-between items-center text-sm"><span className="text-slate-500 font-medium">Location</span><span className="font-bold text-slate-900">{focusedApp.location}</span></div>
+                    <div className="flex justify-between items-center text-sm"><span className="text-slate-500 font-medium">Target Salary</span><span className="font-bold text-emerald-600">{focusedApp.salary}</span></div>
+                    <div className="flex justify-between items-center text-sm"><span className="text-slate-500 font-medium">Applied On</span><span className="font-bold text-slate-900">{focusedApp.appliedDate || 'Not yet'}</span></div>
+                  </div>
+
+                  {focusedApp.documents?.length > 0 && (
+                    <div className="theme-surface p-5 rounded-2xl border theme-border shadow-sm">
+                      <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-3">Submitted Payload</h4>
+                      <div className="flex items-center gap-3 p-3 bg-blue-50/50 border border-blue-100 rounded-xl">
+                        <FileText className="w-5 h-5 text-blue-500 shrink-0" />
+                        <span className="text-sm font-bold text-blue-900 truncate">{focusedApp.documents[0]}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {drawerTab === 'ai_coach' && (
+                <div className="space-y-6 animate-in fade-in">
+                  <div className="bg-linear-to-br from-indigo-900 to-slate-900 p-6 rounded-3xl text-white shadow-xl relative overflow-hidden">
+                    <div className="absolute -top-10 -right-10 opacity-20"><BrainCircuit className="w-40 h-40" /></div>
+                    <div className="relative z-10">
+                      <h3 className="text-lg font-black mb-2 flex items-center gap-2"><Sparkles className="w-5 h-5 text-indigo-400" /> Tactical Intelligence</h3>
+                      <p className="text-xs text-indigo-200 font-medium leading-relaxed mb-6">Generate bespoke interview strategy tailored to {focusedApp.company}'s culture and this specific role.</p>
+                      
+                      {isPrepLoading ? (
+                        <div className="bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/10 flex flex-col items-center justify-center text-center">
+                          <Loader2 className="w-6 h-6 animate-spin text-indigo-400 mb-3" />
+                          <p className="text-xs font-bold text-indigo-100">Analyzing company telemetry & stage parameters...</p>
+                        </div>
+                      ) : aiPrepText ? (
+                        <div className="bg-white/10 backdrop-blur-md rounded-2xl p-5 border border-white/10 shadow-inner">
+                          <p className="text-sm font-semibold text-white leading-relaxed whitespace-pre-wrap">{aiPrepText}</p>
+                        </div>
+                      ) : (
+                        <button onClick={handleTriggerAICoach} className="w-full py-3 bg-indigo-500 hover:bg-indigo-600 text-white font-black text-sm rounded-xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2">
+                          <Target className="w-4 h-4" /> Generate Strategy Profile
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {drawerTab === 'timeline' && (
+                <div className="animate-in fade-in theme-surface p-6 rounded-3xl border theme-border shadow-sm">
+                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-6 flex items-center gap-1.5"><Clock className="w-4 h-4" /> Application History</h4>
+                  {focusedApp.history?.length > 0 ? (
+                    <div className="relative pl-5 space-y-6 before:absolute before:inset-0 before:ml-[9px] before:h-full before:w-0.5 before:bg-linear-to-b before:from-slate-200 before:to-transparent">
+                      {focusedApp.history.map((event: any, i) => (
+                        <div key={i} className="relative flex items-start gap-4">
+                          <div className="absolute -left-[25px] w-6 h-6 rounded-full theme-surface border-2 border-blue-500 flex items-center justify-center shrink-0 z-10 shadow-sm">
+                            <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                          </div>
+                          <div className="theme-panel border theme-border p-3.5 rounded-xl flex-1 shadow-sm hover:border-blue-300 transition-colors">
+                            <p className="text-xs font-bold text-slate-800 leading-snug">{event.text}</p>
+                            <p className="text-[10px] font-black text-slate-400 uppercase mt-1.5 tracking-wider">{event.date}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-8">
+                      <Inbox className="w-8 h-8 text-slate-200 mx-auto mb-2" />
+                      <p className="text-xs font-bold text-slate-400">No activity recorded yet.</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            
+          </div>
+        </>
+      )}
 
     </div>
   );

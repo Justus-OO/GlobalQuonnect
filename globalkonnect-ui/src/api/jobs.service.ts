@@ -28,11 +28,11 @@ export interface Job {
   benefits: string[];
   aiAnalysis: AIAnalysis;
   
-  // --- NEW: Routing, Source & Deadline Properties ---
+  // Routing, Source & Deadline
   deadline: string;
   isActive: boolean;
   applicationMethod: 'INTERNAL' | 'EMAIL' | 'EXTERNAL';
-  applyTarget: string;
+  applyTarget?: string;
   source: 'INTERNAL' | 'REMOTIVE';
 }
 
@@ -46,8 +46,8 @@ export interface ApplyResponse {
   success: boolean;
   message: string;
   isExternal?: boolean;
-  applyMethod: 'INTERNAL' | 'EMAIL' | 'EXTERNAL';
   applyTarget?: string;
+  appId?: string;
 }
 
 // =========================
@@ -57,29 +57,47 @@ export interface ApplyResponse {
 export const jobsService = {
   // 1. Fetch & Filter Jobs
   getJobs: async (params?: GetJobsParams): Promise<Job[]> => {
-    // Axios automatically serializes the `params` object into a query string
     const response = await apiClient.get<Job[]>('/jobs', { params });
     return response.data;
   },
 
-  // 2. Apply for a Job (Handles dynamic routing & external tracking)
-  applyForJob: async (jobId: string, formData: Record<string, any>): Promise<ApplyResponse> => {
-    const response = await apiClient.post<ApplyResponse>(`/jobs/${jobId}/apply`, formData);
+  // 2. Apply for a Job (Smart-handles physical files vs JSON)
+  applyForJob: async (jobId: string, payload: any): Promise<ApplyResponse> => {
+    if (payload.file instanceof File) {
+      const formData = new FormData();
+      
+      formData.append('resume', payload.file);
+      
+      Object.keys(payload).forEach(key => {
+        if (key !== 'file' && payload[key]) {
+          formData.append(key, payload[key]);
+        }
+      });
+
+      const response = await apiClient.post<ApplyResponse>(`/jobs/${jobId}/apply`, formData);
+      return response.data;
+    } 
+    
+    const response = await apiClient.post<ApplyResponse>(`/jobs/${jobId}/apply`, payload);
     return response.data;
   },
 
-  // 3. AI Cover Letter Draft
+  // 3. AI Cover Letter Draft (Extended Timeout)
   draftCoverLetter: async (jobId: string, tone: string = 'Professional') => {
     const response = await apiClient.post<{ coverLetter: string }>(
       `/jobs/${jobId}/draft-cover-letter`, 
-      { tone }
+      { tone },
+      { timeout: 30000 } // Wait up to 30 seconds for AI ghostwriting
     );
     return response.data;
   },
 
-  // 4. Generate AI Markdown CV
+  // 4. Generate AI Markdown CV (Extended Timeout)
   generateCV: async () => {
-    const response = await apiClient.get<{ success: boolean; cvText: string }>('/profile/generate-cv');
+    const response = await apiClient.get<{ success: boolean; cvText: string }>(
+      '/profile/generate-cv',
+      { timeout: 45000 } // Wait up to 45 seconds to account for backend retry loops
+    );
     return response.data;
   }
 };

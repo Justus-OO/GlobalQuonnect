@@ -32,6 +32,12 @@ export interface Application {
   documents: string[];
 }
 
+export interface AIPrepPayload {
+  company: string;
+  role: string;
+  nextStep: string;
+}
+
 // =========================
 // Tracker Service Methods
 // =========================
@@ -43,19 +49,15 @@ export const trackerService = {
     return response.data;
   },
 
-  // 2. Update status (e.g., dragging a card from 'Applied' to 'Interviewing')
+  // 2. Update status (e.g., changing dropdown from 'Applied' to 'Interviewing')
   updateStatus: async (id: string, status: Application['status']) => {
     const response = await apiClient.put(`/tracker/${id}/status`, { status });
     return response.data;
   },
 
-  // 3. Generate AI Prep Strategy via Gemini
-  generateAiPrep: async (company: string, role: string, nextStep: string = 'General Interview') => {
-    const response = await apiClient.post<{ prepText: string }>('/tracker/ai-prep', { 
-      company, 
-      role,
-      nextStep
-    });
+  // 3. Generate AI Prep Strategy via Gemini (Fixed to accept a single payload object)
+  generateAIPrep: async (payload: AIPrepPayload) => {
+    const response = await apiClient.post<{ prepText: string }>('/tracker/ai-prep', payload);
     return response.data;
   }
 };

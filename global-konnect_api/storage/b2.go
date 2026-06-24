@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"mime/multipart"
-	"os"
+	"net/http"
 	"path/filepath"
 
+	"global-konnect-api/config" // Your custom DB config package
+
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/config"
+	awsConfig "github.com/aws/aws-sdk-go-v2/config" // ALIASED to prevent conflict with your 'config' package
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/google/uuid"
@@ -20,62 +22,108 @@ var (
 	endpointURL string
 )
 
-// InitB2 initializes the Backblaze B2 client using S3 compatibility
 func InitB2() error {
-	keyID := os.Getenv("BACKBLAZE_KEY_ID")
-	appKey := os.Getenv("BACKBLAZE_APP_KEY")
-	region := os.Getenv("BACKBLAZE_REGION")
-	endpointURL = os.Getenv("BACKBLAZE_ENDPOINT")
-	bucketName = os.Getenv("BACKBLAZE_BUCKET")
+	keyID := config.Get("BACKBLAZE_KEY_ID", "")
+	appKey := config.Get("BACKBLAZE_APP_KEY", "")
+	region := config.Get("BACKBLAZE_REGION", "")
+	endpointURL = config.Get("BACKBLAZE_ENDPOINT", "")
+	bucketName = config.Get("BACKBLAZE_BUCKET", "")
 
-	// Custom endpoint resolver for Backblaze B2
-	customResolver := aws.EndpointResolverWithOptionsFunc(func(service, region string, options ...interface{}) (aws.Endpoint, error) {
+	//// Verify connectivity by logging status (Mask the secret key!)
+	//maskedKey := "NULL"
+	//if len(appKey) > 4 {
+	//	maskedKey = appKey[:4] + "********"
+	//}
+	//
+	//log.Printf("[B2 Init] Initializing connection to endpoint: %s", endpointURL)
+	//log.Printf("[B2 Init] Using KeyID: %s | Bucket: %s", keyID, bucketName)
+	//log.Printf("[B2 Init] Using AppKey: %s", maskedKey)
+
+	if keyID == "" || appKey == "" || endpointURL == "" || bucketName == "" {
+		//log.Printf("[B2 ERROR] Missing configuration!")
+		return fmt.Errorf("missing Backblaze B2 configuration in database system_configs")
+	}
+
+	customResolver := aws.EndpointResolverWithOptionsFunc(func(service, reg string, options ...interface{}) (aws.Endpoint, error) {
 		return aws.Endpoint{
 			URL:           endpointURL,
-			SigningRegion: region,
+			SigningRegion: reg,
 		}, nil
 	})
 
-	cfg, err := config.LoadDefaultConfig(context.TODO(),
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(keyID, appKey, "")),
-		config.WithRegion(region),
-		config.WithEndpointResolverWithOptions(customResolver),
+	cfg, err := awsConfig.LoadDefaultConfig(context.TODO(),
+		awsConfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(keyID, appKey, "")),
+		awsConfig.WithRegion(region),
+		awsConfig.WithEndpointResolverWithOptions(customResolver),
 	)
 	if err != nil {
+		//log.Printf("[B2 ERROR] SDK Load Error: %v", err)
 		return fmt.Errorf("unable to load SDK config: %v", err)
 	}
 
 	s3Client = s3.NewFromConfig(cfg)
+
+	// Verify Bucket Access
+	_, err = s3Client.HeadBucket(context.TODO(), &s3.HeadBucketInput{
+		Bucket: aws.String(bucketName),
+	})
+	if err != nil {
+		//log.Printf("[B2 ERROR] Bucket access failed: %v", err)
+		return fmt.Errorf("could not access bucket %s: %v", bucketName, err)
+	}
+
+	//log.Printf("[B2 Init] Connection established successfully.")
 	return nil
 }
-
-// UploadFile takes a Gin multipart file, uploads it to B2, and returns the public URL
 func UploadFile(file *multipart.FileHeader, folderPath string) (string, error) {
 	if s3Client == nil {
 		return "", fmt.Errorf("storage client is not initialized")
 	}
 
+	fmt.Printf("[DEBUG] Starting upload for: %s (Size: %d bytes)\n", file.Filename, file.Size)
+
+	const maxFileSize = 10 * 1024 * 1024
+	if file.Size > maxFileSize {
+		return "", fmt.Errorf("file size exceeds limit")
+	}
+
 	src, err := file.Open()
 	if err != nil {
+		fmt.Printf("[DEBUG] Failed to open file: %v\n", err)
 		return "", err
 	}
 	defer src.Close()
 
-	// Generate a unique filename: folderPath/uuid.ext
-	ext := filepath.Ext(file.Filename)
-	newFileName := fmt.Sprintf("%s/%s%s", folderPath, uuid.New().String(), ext)
+	buffer := make([]byte, 512)
+	_, err = src.Read(buffer)
+	if err != nil && err.Error() != "EOF" {
+		return "", err
+	}
+	contentType := http.DetectContentType(buffer)
+	fmt.Printf("[DEBUG] Detected content type: %s\n", contentType)
 
-	// Upload to Backblaze
-	_, err = s3Client.PutObject(context.TODO(), &s3.PutObjectInput{
-		Bucket: aws.String(bucketName),
-		Key:    aws.String(newFileName),
-		Body:   src,
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to upload file to B2: %v", err)
+	if _, err := src.Seek(0, 0); err != nil {
+		return "", err
 	}
 
-	// Construct and return the public URL (Path-style URL)
-	publicURL := fmt.Sprintf("%s/%s/%s", endpointURL, bucketName, newFileName)
+	ext := filepath.Ext(file.Filename)
+	newFileName := fmt.Sprintf("%s/%s%s", folderPath, uuid.New().String(), ext)
+	fmt.Printf("[DEBUG] Uploading to path: %s\n", newFileName)
+
+	_, err = s3Client.PutObject(context.TODO(), &s3.PutObjectInput{
+		Bucket:      aws.String(bucketName),
+		Key:         aws.String(newFileName),
+		Body:        src,
+		ContentType: aws.String(contentType),
+		ACL:         "public-read",
+	})
+
+	if err != nil {
+		fmt.Printf("[DEBUG] S3/B2 Upload failed: %v\n", err)
+		return "", err
+	}
+
+	publicURL := fmt.Sprintf("%s/file/%s/%s", endpointURL, bucketName, newFileName)
+	fmt.Printf("[DEBUG] Successfully uploaded. URL: %s\n", publicURL)
 	return publicURL, nil
 }

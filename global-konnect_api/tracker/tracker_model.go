@@ -27,3 +27,17 @@ type Application struct {
 	History      []HistoryEvent `json:"history"`
 	Documents    []string       `json:"documents"`
 }
+
+type UpdateStatusInput struct {
+	Status string `json:"status" binding:"required,oneof=Saved Applied Interviewing Offered Rejected"`
+}
+
+type AIPrepInput struct {
+	Company  string `json:"company"`
+	Role     string `json:"role"`
+	NextStep string `json:"nextStep"`
+}
+
+type AIPrepResponse struct {
+	PrepText string `json:"prepText"`
+}

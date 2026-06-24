@@ -63,7 +63,7 @@ export default function EnterpriseAnalytics() {
   const [hoveredBar, setHoveredBar] = useState<number | null>(null);
 
   return (
-    <div className="w-full space-y-8 animate-in fade-in duration-500 pb-12 font-sans bg-[var(--body-bg)]">
+    <div className="w-full space-y-8 animate-in fade-in duration-500 pb-12 font-sans bg-(--body-bg)">
       
       {/* --- 1. PREMIUM HEADER --- */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
@@ -77,7 +77,7 @@ export default function EnterpriseAnalytics() {
         </div>
         
         {/* Timeframe Dropdown selector */}
-        <div className="bg-white p-1.5 border border-slate-200 rounded-xl shadow-sm inline-flex shrink-0">
+        <div className="theme-surface p-1.5 border theme-border rounded-xl shadow-sm inline-flex shrink-0">
           {[
             { label: '7 Days', value: '7_days' },
             { label: '30 Days', value: '30_days' },
@@ -101,7 +101,7 @@ export default function EnterpriseAnalytics() {
       {/* --- 2. EXECUTIVE CORE METRICS --- */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         
-        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
+        <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
           <div className="flex justify-between items-start">
             <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl group-hover:scale-105 transition-transform">
               <TrendingUp className="w-5 h-5" />
@@ -116,7 +116,7 @@ export default function EnterpriseAnalytics() {
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
+        <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
           <div className="flex justify-between items-start">
             <div className="p-3 bg-amber-50 text-amber-600 rounded-2xl group-hover:scale-105 transition-transform">
               <Clock className="w-5 h-5" />
@@ -131,7 +131,7 @@ export default function EnterpriseAnalytics() {
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
+        <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
           <div className="flex justify-between items-start">
             <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl group-hover:scale-105 transition-transform">
               <Sparkles className="w-5 h-5" />
@@ -146,7 +146,7 @@ export default function EnterpriseAnalytics() {
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
+        <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
           <div className="flex justify-between items-start">
             <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl group-hover:scale-105 transition-transform">
               <Globe className="w-5 h-5" />
@@ -167,7 +167,7 @@ export default function EnterpriseAnalytics() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* LEFT: Premium Drop-off Conversion Funnel (Spans 2/3) */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div className="lg:col-span-2 theme-surface p-6 rounded-[2rem] border theme-border shadow-sm flex flex-col justify-between">
           <div className="mb-6">
             <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
               <Layers className="w-5 h-5 text-blue-500" /> Pipeline Drop-off Funnel Analysis
@@ -180,7 +180,7 @@ export default function EnterpriseAnalytics() {
               <div key={metric.stage} className="relative flex items-center group">
                 
                 {/* Horizontal Funnel Bar Track */}
-                <div className="w-full bg-slate-50 border border-slate-100 h-14 rounded-2xl flex items-center px-5 relative overflow-hidden">
+                <div className="w-full theme-panel border theme-border h-14 rounded-2xl flex items-center px-5 relative overflow-hidden">
                   
                   {/* Filled Fractional Bar */}
                   <div 
@@ -196,12 +196,12 @@ export default function EnterpriseAnalytics() {
                   {/* Text Details Inside Row */}
                   <div className="relative z-10 flex justify-between w-full items-center">
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-bold bg-white shadow-sm border border-slate-200 rounded-md w-6 h-6 flex items-center justify-center text-slate-600">{idx + 1}</span>
+                      <span className="text-xs font-bold theme-surface shadow-sm border theme-border rounded-md w-6 h-6 flex items-center justify-center text-slate-600">{idx + 1}</span>
                       <p className="text-sm font-bold text-slate-800">{metric.stage}</p>
                     </div>
                     <div className="flex items-center gap-6">
                       <span className="text-sm font-extrabold text-slate-900">{metric.count} files</span>
-                      <span className="text-xs font-extrabold bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-sm text-slate-700 min-w-[65px] text-center">
+                      <span className="text-xs font-extrabold theme-surface border theme-border px-2.5 py-1 rounded-lg shadow-sm text-slate-700 min-w-[65px] text-center">
                         {metric.percentage}%
                       </span>
                     </div>
@@ -212,13 +212,13 @@ export default function EnterpriseAnalytics() {
             ))}
           </div>
           
-          <div className="mt-4 pt-4 border-t border-slate-100 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+          <div className="mt-4 pt-4 border-t theme-border text-xs font-semibold text-slate-500 flex items-center gap-1.5">
             <Info className="w-4 h-4 text-blue-500" /> Critical drop-off observed moving into the **Technical Assessment** node (-21.2% variation).
           </div>
         </div>
 
         {/* RIGHT: Velocity Breakdown Stack Grid */}
-        <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm flex flex-col justify-between">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
               <Calendar className="w-5 h-5 text-blue-500" /> Outbound Velocity
@@ -240,7 +240,7 @@ export default function EnterpriseAnalytics() {
                   onMouseLeave={() => setHoveredBar(null)}
                 >
                   {/* Cumulative stacked bar engine */}
-                  <div className="w-full bg-slate-50 rounded-xl flex flex-col justify-end h-44 overflow-hidden border border-slate-100 relative shadow-inner">
+                  <div className="w-full theme-panel rounded-xl flex flex-col justify-end h-44 overflow-hidden border theme-border relative shadow-inner">
                     <div className="w-full bg-blue-600 transition-all duration-300 group-hover:bg-blue-500" style={{ height: `${(data.appsSent / maxUnits) * 100}%` }}></div>
                     <div className="w-full bg-indigo-400 opacity-40" style={{ height: `${(data.profileViews / maxUnits) * 100}%` }}></div>
                     <div className="w-full bg-emerald-500" style={{ height: `${(data.responseReceived / maxUnits) * 100}%` }}></div>
@@ -261,7 +261,7 @@ export default function EnterpriseAnalytics() {
           </div>
 
           {/* Graphical Key Legend */}
-          <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 border-t border-slate-100 pt-4 mt-2">
+          <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 border-t theme-border pt-4 mt-2">
             <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-blue-600"></div> Applications</span>
             <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-indigo-300"></div> Views</span>
             <span className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-emerald-500"></div> Responses</span>
@@ -274,8 +274,8 @@ export default function EnterpriseAnalytics() {
       <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
         
         {/* LEFT: Geographic Matrix (Spans 3/5) */}
-        <div className="md:col-span-3 bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
-          <div className="p-6 border-b border-slate-100 bg-slate-50/40">
+        <div className="md:col-span-3 theme-surface rounded-[2rem] border theme-border shadow-sm overflow-hidden flex flex-col justify-between">
+          <div className="p-6 border-b theme-border theme-panel/40">
             <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
               <Globe className="w-5 h-5 text-blue-500" /> Regional Immigration Demand Matrix
             </h2>
@@ -284,7 +284,7 @@ export default function EnterpriseAnalytics() {
 
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-100">
-              <thead className="bg-slate-50/50">
+              <thead className="theme-panel/50">
                 <tr>
                   <th className="px-6 py-3.5 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">Territory</th>
                   <th className="px-6 py-3.5 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">Active Roles</th>
@@ -292,9 +292,9 @@ export default function EnterpriseAnalytics() {
                   <th className="px-6 py-3.5 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">Sponsorship Velocity</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-slate-100">
+              <tbody className="theme-surface divide-y divide-slate-100">
                 {GEOGRAPHIC_DEMAND.map((item) => (
-                  <tr key={item.country} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={item.country} className="hover:theme-panel/80 transition-colors">
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-slate-900">{item.country}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-600">{item.rolesActive} open</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-extrabold text-slate-900">{item.avgSalary}</td>
@@ -314,7 +314,7 @@ export default function EnterpriseAnalytics() {
         </div>
 
         {/* RIGHT: Tech Stack Deficit Index (Spans 2/5) */}
-        <div className="md:col-span-2 bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div className="md:col-span-2 theme-surface p-6 rounded-[2rem] border theme-border shadow-sm flex flex-col justify-between">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
               <Zap className="w-5 h-5 text-blue-500" /> Platform Deficit Index
@@ -332,14 +332,14 @@ export default function EnterpriseAnalytics() {
                   </span>
                 </div>
                 {/* Visual Bar Indicator */}
-                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden relative">
-                  <div className="bg-gradient-to-r from-blue-500 to-indigo-600 h-full rounded-full" style={{ width: `${skill.index}%` }}></div>
+                <div className="w-full theme-input h-2 rounded-full overflow-hidden relative">
+                  <div className="bg-linear-to-r from-blue-500 to-indigo-600 h-full rounded-full" style={{ width: `${skill.index}%` }}></div>
                 </div>
               </div>
             ))}
           </div>
 
-          <button className="w-full py-3 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold rounded-xl text-sm transition-all flex items-center justify-center gap-1">
+          <button className="w-full py-3 theme-panel border theme-border text-slate-700 hover:theme-input font-bold rounded-xl text-sm transition-all flex items-center justify-center gap-1">
             Optimize Profile Alignment <ChevronRight className="w-4 h-4" />
           </button>
         </div>

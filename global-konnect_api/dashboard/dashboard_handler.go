@@ -44,15 +44,26 @@ func GetDashboardMetrics(c *gin.Context) {
         LEFT JOIN job_applications ja ON date_trunc('month', ja.applied_at) = m.month AND ja.user_id = $1
         GROUP BY m.month ORDER BY m.month ASC
     `
-	rows, _ := config.DB.Query(ctx, chartQuery, userID)
+	rows, err := config.DB.Query(ctx, chartQuery, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Chart data unavailable"})
+		return
+	}
 	defer rows.Close()
 
 	var chartData []ChartData
 	for rows.Next() {
 		var cd ChartData
-		rows.Scan(&cd.Month, &cd.Apps)
+		if err := rows.Scan(&cd.Month, &cd.Apps); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Chart data unavailable"})
+			return
+		}
 		cd.Views = cd.Apps * 3 // Placeholder: replace with actual view-tracking logic
 		chartData = append(chartData, cd)
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Chart data unavailable"})
+		return
 	}
 	if chartData == nil {
 		chartData = []ChartData{}
@@ -74,7 +85,11 @@ func GetDashboardMetrics(c *gin.Context) {
         ORDER BY a.updated_at DESC
         LIMIT 50
     `
-	pipelineRows, _ := config.DB.Query(ctx, pipelineQuery, userID)
+	pipelineRows, err := config.DB.Query(ctx, pipelineQuery, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pipeline unavailable"})
+		return
+	}
 	defer pipelineRows.Close()
 
 	pipeline := KanbanPipeline{
@@ -87,7 +102,10 @@ func GetDashboardMetrics(c *gin.Context) {
 	for pipelineRows.Next() {
 		var item PipelineItem
 		var status string
-		pipelineRows.Scan(&item.ID, &item.Company, &item.Role, &item.Date, &status)
+		if err := pipelineRows.Scan(&item.ID, &item.Company, &item.Role, &item.Date, &status); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Pipeline unavailable"})
+			return
+		}
 
 		switch status {
 		case "Saved":
@@ -99,6 +117,10 @@ func GetDashboardMetrics(c *gin.Context) {
 		case "Offered":
 			pipeline.Offers = append(pipeline.Offers, item)
 		}
+	}
+	if err := pipelineRows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pipeline unavailable"})
+		return
 	}
 
 	// ==========================================
