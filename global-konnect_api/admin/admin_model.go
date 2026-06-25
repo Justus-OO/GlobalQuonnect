@@ -1,5 +1,10 @@
 package admin
 
+import (
+	"encoding/json"
+	"time"
+)
+
 type UserStatus string
 
 const (
@@ -68,4 +73,33 @@ type UpdateAdminUserInput struct {
 type BulkUserActionInput struct {
 	IDs    []string `json:"ids" binding:"required"`
 	Action string   `json:"action" binding:"required"`
+}
+
+type AdminSystemJob struct {
+	ID           string          `json:"id"`
+	SystemReqId  string          `json:"systemReqId"`
+	Title        string          `json:"title"`
+	Department   string          `json:"department"`
+	Owner        string          `json:"owner"`
+	Status       string          `json:"status"`
+	Compliance   json.RawMessage `json:"compliance"` // Uses RawMessage to match UI structure seamlessly
+	ApiSync      json.RawMessage `json:"apiSync"`    // Uses RawMessage to pass dynamic API states
+	AnomalyScore int             `json:"anomalyScore"`
+	CreatedAt    time.Time       `json:"createdAt"`
+	ExpiresAt    time.Time       `json:"expiresAt"`
+	DataRegion   string          `json:"dataRegion"`
+	LastAuditAt  time.Time       `json:"lastAuditAt"`
+}
+
+// SystemActionPayload handles the bulk commands from the UI Ribbon
+type SystemActionPayload struct {
+	JobIDs []string `json:"jobIds" binding:"required"`
+	Action string   `json:"action" binding:"required"` // "Approve", "Quarantine", "Retry Sync", "Purge"
+}
+
+// JobConfigUpdatePayload handles the "Commit State" button from the Side Drawer
+type JobConfigUpdatePayload struct {
+	SystemReqId string `json:"systemReqId"`
+	DataRegion  string `json:"dataRegion"`
+	Owner       string `json:"owner"`
 }

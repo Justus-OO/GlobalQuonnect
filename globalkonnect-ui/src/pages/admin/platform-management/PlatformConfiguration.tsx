@@ -4,7 +4,7 @@ import {
   Edit3, Trash2, FolderTree, Globe, Save, X, 
   CheckCircle2, AlertTriangle, Filter, Type, 
   AlignLeft, Link as LinkIcon, Image as ImageIcon, 
-  Code, Eye, Send, GitMerge, ChevronDown
+  Code, Eye, Send, GitMerge, ChevronDown,Zap, Edit2, Trash, Check, Copy, Download, Layers,
 } from 'lucide-react';
 
 // ============================================================================

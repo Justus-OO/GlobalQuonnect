@@ -89,6 +89,18 @@ export interface BulkUserActionInput {
   action: 'suspend' | 'activate' | 'unsuspend' | 'delete';
 }
 
+// --- System Jobs (Requisition Control) ---
+export interface SystemActionPayload {
+  jobIds: string[];
+  action: 'Approve' | 'Quarantine' | 'Purge' | 'Force Retry API Sync' | string;
+}
+
+export interface JobConfigUpdatePayload {
+  systemReqId: string;
+  dataRegion: string;
+  owner: string;
+}
+
 // ============================================================================
 // 2. ADMIN SERVICE EXPORTS
 // ============================================================================
@@ -239,8 +251,8 @@ export const AdminService = {
       const response = await apiClient.post('/admin/users/bulk', payload);
       return response.data;
     },
-    sendPasswordReset: async (id: string) => {
-      const response = await apiClient.post(`/admin/users/${id}/reset-password`);
+    sendPasswordReset: async (data: { token: string; new_password: string }) => {
+    const response = await apiClient.post('/auth/reset-password', data);
       return response.data;
     },
     forceLogout: async (id: string) => {
@@ -248,6 +260,24 @@ export const AdminService = {
       return response.data;
     },
   },
+
+  // --------------------------------------------------------------------------
+  // SYSTEM JOBS (REQUISITION CONTROL CENTER)
+  // --------------------------------------------------------------------------
+  SystemJobs: {
+    list: async () => {
+      const response = await apiClient.get('/admin/jobs');
+      return response.data;
+    },
+    executeAction: async (payload: SystemActionPayload) => {
+      const response = await apiClient.post('/admin/jobs/action', payload);
+      return response.data;
+    },
+    updateConfig: async (id: string, payload: JobConfigUpdatePayload) => {
+      const response = await apiClient.put(`/admin/jobs/${id}`, payload);
+      return response.data;
+    }
+  }
 };
 
 // ============================================================================

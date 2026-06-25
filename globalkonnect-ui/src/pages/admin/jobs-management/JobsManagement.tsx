@@ -1,21 +1,22 @@
-import React, { useState, useMemo } from 'react';
-import { notify } from '../../../utils/ui';
+import React, { useState, useMemo, useEffect } from 'react';
+import { notify } from '../../../utils/ui'; 
+import { AdminService } from '../../../api/admin.service'; // Ensure this path matches your project structure
 import { 
   Briefcase, Search, Filter, ShieldAlert, CheckCircle2,
   MoreVertical, Edit3, Trash2, Eye, Users, Building2, 
   Settings2, Globe, Link as LinkIcon, FileText, ChevronRight, 
-  Zap, Copy, Download, Layers, AlertTriangle, Database,X,Bot, 
+  Zap, Copy, Download, Layers, AlertTriangle, Database, X, Bot, 
   Server, ShieldCheck, Activity, History, Lock, RefreshCw,
-  Code2
+  Code2, Loader2
 } from 'lucide-react';
 
 // ============================================================================
-// 1. ADMIN-SPECIFIC TYPES & MOCK DATA
+// 1. ADMIN-SPECIFIC TYPES
 // ============================================================================
 
 interface ComplianceData {
   isCompliant: boolean;
-  issues: string[]; // e.g., "Missing salary band", "Biased language detected"
+  issues: string[];
 }
 
 interface ApiSyncStatus {
@@ -33,46 +34,20 @@ interface AdminSystemJob {
   status: 'Published' | 'Pending Approval' | 'Flagged' | 'Archived';
   compliance: ComplianceData;
   apiSync: ApiSyncStatus;
-  anomalyScore: number; // 0-100, high means suspicious activity (bot spam, etc)
+  anomalyScore: number;
   createdAt: string;
   expiresAt: string;
   dataRegion: 'US-East' | 'EU-Central' | 'AF-South';
   lastAuditAt: string;
 }
 
-const MOCK_SYSTEM_JOBS: AdminSystemJob[] = [
-  {
-    id: 'sys-req-101', systemReqId: 'REQ-2026-001', title: 'Senior Backend Engineer (Go)', department: 'Core Infrastructure', owner: 'Justus.Onyiego',
-    status: 'Published', compliance: { isCompliant: true, issues: [] },
-    apiSync: { linkedin: 'Synced', indeed: 'Synced', internalBoard: 'Synced' },
-    anomalyScore: 12, createdAt: '2026-06-01T08:00:00Z', expiresAt: '2026-07-15T00:00:00Z', dataRegion: 'EU-Central', lastAuditAt: '2026-06-20T14:30:00Z'
-  },
-  {
-    id: 'sys-req-102', systemReqId: 'REQ-2026-002', title: 'Frontend Architect (React)', department: 'Consumer App', owner: 'Sarah.Jenkins',
-    status: 'Flagged', compliance: { isCompliant: false, issues: ['Missing mandatory salary transparency data', 'High biased language score'] },
-    apiSync: { linkedin: 'Failed', indeed: 'Pending', internalBoard: 'Synced' },
-    anomalyScore: 88, createdAt: '2026-06-10T09:15:00Z', expiresAt: '2026-07-20T00:00:00Z', dataRegion: 'US-East', lastAuditAt: '2026-06-22T09:00:00Z'
-  },
-  {
-    id: 'sys-req-103', systemReqId: 'REQ-2026-003', title: 'Machine Learning Lead', department: 'Data Science', owner: 'David.Kim',
-    status: 'Pending Approval', compliance: { isCompliant: true, issues: [] },
-    apiSync: { linkedin: 'Pending', indeed: 'Pending', internalBoard: 'Pending' },
-    anomalyScore: 5, createdAt: '2026-06-24T10:00:00Z', expiresAt: '2026-08-01T00:00:00Z', dataRegion: 'US-East', lastAuditAt: '2026-06-24T10:05:00Z'
-  },
-  {
-    id: 'sys-req-104', systemReqId: 'REQ-2026-004', title: 'DevOps Consultant', department: 'Cloud Operations', owner: 'Elena.Rodriguez',
-    status: 'Archived', compliance: { isCompliant: true, issues: [] },
-    apiSync: { linkedin: 'Synced', indeed: 'Failed', internalBoard: 'Synced' },
-    anomalyScore: 45, createdAt: '2026-03-01T08:00:00Z', expiresAt: '2026-04-01T00:00:00Z', dataRegion: 'AF-South', lastAuditAt: '2026-04-02T11:00:00Z'
-  }
-];
-
 // ============================================================================
 // 2. MAIN ADMIN COMPONENT
 // ============================================================================
 
 export default function AdminJobsManagement() {
-  const [jobs, setJobs] = useState<AdminSystemJob[]>(MOCK_SYSTEM_JOBS);
+  const [jobs, setJobs] = useState<AdminSystemJob[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   
   // System Admin Filters
@@ -85,18 +60,37 @@ export default function AdminJobsManagement() {
   // Drawer States
   const [editingJob, setEditingJob] = useState<AdminSystemJob | null>(null);
   const [drawerTab, setDrawerTab] = useState<'config' | 'compliance' | 'integrations' | 'audit' | 'danger'>('config');
+  const [editForm, setEditForm] = useState({ systemReqId: '', dataRegion: '', owner: '' });
+
+  // --- API Fetching via Service Layer ---
+  const fetchJobs = async () => {
+    setIsLoading(true);
+    try {
+      const data = await AdminService.SystemJobs.list();
+      setJobs(data || []);
+    } catch (err) {
+      notify({ type: 'error', title: 'System Error', message: 'Could not load requisition records.' });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchJobs();
+  }, []);
 
   // --- Derived State & Metrics ---
   const filteredJobs = useMemo(() => {
     return jobs.filter(job => {
-      const matchesSearch = job.systemReqId.toLowerCase().includes(search.toLowerCase()) || 
-                            job.title.toLowerCase().includes(search.toLowerCase()) ||
-                            job.owner.toLowerCase().includes(search.toLowerCase());
+      const matchesSearch = job.systemReqId?.toLowerCase().includes(search.toLowerCase()) || 
+                            job.title?.toLowerCase().includes(search.toLowerCase()) ||
+                            job.owner?.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = statusFilter === 'All' || job.status === statusFilter;
       const matchesCompliance = complianceFilter === 'All' || 
-                               (complianceFilter === 'Flagged' ? !job.compliance.isCompliant : job.compliance.isCompliant);
+                               (complianceFilter === 'Flagged' ? !job.compliance?.isCompliant : job.compliance?.isCompliant);
+      
       const matchesSync = syncFilter === 'All' || 
-                          (syncFilter === 'Failed' ? Object.values(job.apiSync).includes('Failed') : true);
+                          (syncFilter === 'Failed' && job.apiSync ? Object.values(job.apiSync).includes('Failed') : true);
       
       return matchesSearch && matchesStatus && matchesCompliance && matchesSync;
     });
@@ -104,12 +98,56 @@ export default function AdminJobsManagement() {
 
   const metrics = useMemo(() => ({
     total: jobs.length,
-    flagged: jobs.filter(j => !j.compliance.isCompliant).length,
-    syncFailures: jobs.filter(j => Object.values(j.apiSync).includes('Failed')).length,
+    flagged: jobs.filter(j => !j.compliance?.isCompliant).length,
+    syncFailures: jobs.filter(j => j.apiSync && Object.values(j.apiSync).includes('Failed')).length,
     pendingAuth: jobs.filter(j => j.status === 'Pending Approval').length
   }), [jobs]);
 
-  // --- Handlers ---
+  // --- API Handlers via Service Layer ---
+  const handleSystemAction = async (action: string, targetIds: string[] = Array.from(selectedIds)) => {
+    if (targetIds.length === 0) return;
+    
+    try {
+      await AdminService.SystemJobs.executeAction({ jobIds: targetIds, action });
+      
+      notify({ type: 'success', title: 'System Command', message: `Executed [${action}] on ${targetIds.length} records.` });
+      setSelectedIds(new Set());
+      fetchJobs(); // Refresh the grid
+    } catch (err) {
+      notify({ type: 'error', title: 'Action Failed', message: `Could not execute ${action}` });
+    }
+  };
+
+  const handleCommitState = async () => {
+    if (!editingJob) return;
+    try {
+      await AdminService.SystemJobs.updateConfig(editingJob.id, editForm);
+      
+      notify({ type: 'success', title: 'System Updated', message: 'Requisition config committed successfully.' });
+      setEditingJob(null);
+      fetchJobs();
+    } catch (err) {
+      notify({ type: 'error', title: 'Update Failed', message: 'Could not commit system state.' });
+    }
+  };
+
+  const openEditDrawer = (job: AdminSystemJob) => {
+    setEditingJob(job);
+    setEditForm({
+      systemReqId: job.systemReqId || '',
+      dataRegion: job.dataRegion || 'US-East',
+      owner: job.owner || ''
+    });
+    setDrawerTab('config');
+  };
+
+  const executeSingleDangerAction = (action: string) => {
+    if (!editingJob) return;
+    handleSystemAction(action, [editingJob.id]);
+    setEditingJob(null);
+  };
+
+  // --- UI Helpers ---
   const toggleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) setSelectedIds(new Set(filteredJobs.map(j => j.id)));
     else setSelectedIds(new Set());
@@ -122,35 +160,29 @@ export default function AdminJobsManagement() {
     setSelectedIds(newSet);
   };
 
-  const handleSystemAction = (action: string) => {
-    notify({ type: 'success', title: 'System Command', message: `Executed [${action}] on ${selectedIds.size} records.` });
-    setSelectedIds(new Set());
-  };
-
-  // --- Render Helpers ---
-  const renderStatusBadge = (status: AdminSystemJob['status']) => {
-    const styles = {
+  const renderStatusBadge = (status: string) => {
+    const styles: Record<string, string> = {
       'Published': 'bg-emerald-50 text-emerald-700 border-emerald-200',
       'Pending Approval': 'bg-amber-50 text-amber-700 border-amber-200',
       'Flagged': 'bg-red-50 text-red-700 border-red-200',
       'Archived': 'bg-slate-100 text-slate-600 border-slate-200'
     };
     return (
-      <span className={`px-2 py-0.5 text-[10px] font-black uppercase tracking-wider rounded border ${styles[status]}`}>
+      <span className={`px-2 py-0.5 text-[10px] font-black uppercase tracking-wider rounded border ${styles[status] || styles['Archived']}`}>
         {status}
       </span>
     );
   };
 
   const renderSyncDot = (status: string, label: string) => {
-    const colors = {
+    const colors: Record<string, string> = {
       'Synced': 'bg-emerald-500',
       'Failed': 'bg-red-500 animate-pulse',
       'Pending': 'bg-amber-400'
     };
     return (
       <div className="flex items-center gap-1.5" title={`${label}: ${status}`}>
-        <div className={`w-2 h-2 rounded-full ${colors[status as keyof typeof colors]}`} />
+        <div className={`w-2 h-2 rounded-full ${colors[status] || 'bg-slate-300'}`} />
         <span className="text-[10px] font-bold text-slate-500">{label}</span>
       </div>
     );
@@ -169,8 +201,8 @@ export default function AdminJobsManagement() {
             <p className="text-sm font-bold text-slate-400 mt-1">Administer system compliance, API integrations, and data integrity.</p>
           </div>
           <div className="flex gap-2">
-            <button className="px-4 py-2.5 theme-panel border theme-border text-slate-700 hover:theme-input text-sm font-bold rounded-xl transition-all flex items-center gap-2">
-              <RefreshCw className="w-4 h-4" /> Force Global Sync
+            <button onClick={fetchJobs} className="px-4 py-2.5 theme-panel border theme-border text-slate-700 hover:theme-input text-sm font-bold rounded-xl transition-all flex items-center gap-2">
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} /> Force Global Sync
             </button>
             <button className="px-4 py-2.5 bg-slate-900 text-white text-sm font-bold rounded-xl shadow-md hover:bg-slate-800 transition-all flex items-center gap-2 active:scale-95">
               <Download className="w-4 h-4" /> Export System Logs
@@ -260,6 +292,7 @@ export default function AdminJobsManagement() {
                   <button onClick={() => handleSystemAction('Force Retry API Sync')} className="px-3 py-1.5 bg-indigo-500 hover:bg-indigo-400 rounded-lg text-xs font-bold transition-colors">Retry Sync</button>
                   <button onClick={() => handleSystemAction('Approve')} className="px-3 py-1.5 bg-indigo-500 hover:bg-indigo-400 rounded-lg text-xs font-bold transition-colors">Force Approve</button>
                   <button onClick={() => handleSystemAction('Quarantine')} className="px-3 py-1.5 theme-surface text-red-600 rounded-lg text-xs font-bold shadow-sm transition-colors">Quarantine</button>
+                  <button onClick={() => handleSystemAction('Purge')} className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors ml-2">Purge DB</button>
                 </div>
               </div>
             )}
@@ -280,7 +313,14 @@ export default function AdminJobsManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredJobs.length === 0 ? (
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={6} className="py-16 text-center text-slate-400 font-bold text-sm">
+                        <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
+                        Loading system data...
+                      </td>
+                    </tr>
+                  ) : filteredJobs.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-16 text-center text-slate-400 font-bold text-sm">No system records match your query.</td>
                     </tr>
@@ -291,10 +331,10 @@ export default function AdminJobsManagement() {
                       </td>
                       
                       {/* System Identity */}
-                      <td className="px-4 py-4 cursor-pointer" onClick={() => setEditingJob(job)}>
+                      <td className="px-4 py-4 cursor-pointer" onClick={() => openEditDrawer(job)}>
                         <div className="flex items-start gap-3">
-                          <div className={`p-2 rounded-xl border shrink-0 ${!job.compliance.isCompliant ? 'bg-red-50 border-red-200 text-red-500' : 'theme-panel theme-border text-slate-400'}`}>
-                            {!job.compliance.isCompliant ? <ShieldAlert className="w-4 h-4" /> : <Database className="w-4 h-4" />}
+                          <div className={`p-2 rounded-xl border shrink-0 ${!job.compliance?.isCompliant ? 'bg-red-50 border-red-200 text-red-500' : 'theme-panel theme-border text-slate-400'}`}>
+                            {!job.compliance?.isCompliant ? <ShieldAlert className="w-4 h-4" /> : <Database className="w-4 h-4" />}
                           </div>
                           <div>
                             <div className="flex items-center gap-2 mb-1">
@@ -308,7 +348,7 @@ export default function AdminJobsManagement() {
                       </td>
 
                       {/* Ownership & Region */}
-                      <td className="px-4 py-4 cursor-pointer" onClick={() => setEditingJob(job)}>
+                      <td className="px-4 py-4 cursor-pointer" onClick={() => openEditDrawer(job)}>
                         <div className="flex flex-col gap-1.5">
                           <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 text-slate-400" /> {job.department}</span>
                           <div className="flex gap-1.5">
@@ -319,19 +359,23 @@ export default function AdminJobsManagement() {
                       </td>
 
                       {/* API Sync State */}
-                      <td className="px-4 py-4 cursor-pointer" onClick={() => setEditingJob(job)}>
+                      <td className="px-4 py-4 cursor-pointer" onClick={() => openEditDrawer(job)}>
                         <div className="flex flex-col gap-1.5">
-                          {renderSyncDot(job.apiSync.internalBoard, 'Core DB')}
-                          {renderSyncDot(job.apiSync.linkedin, 'LinkedIn API')}
-                          {renderSyncDot(job.apiSync.indeed, 'Indeed API')}
+                          {job.apiSync && (
+                            <>
+                              {renderSyncDot(job.apiSync.internalBoard, 'Core DB')}
+                              {renderSyncDot(job.apiSync.linkedin, 'LinkedIn API')}
+                              {renderSyncDot(job.apiSync.indeed, 'Indeed API')}
+                            </>
+                          )}
                         </div>
                       </td>
 
                       {/* Security / Compliance */}
-                      <td className="px-4 py-4 cursor-pointer" onClick={() => setEditingJob(job)}>
+                      <td className="px-4 py-4 cursor-pointer" onClick={() => openEditDrawer(job)}>
                         <div className="flex flex-col gap-1.5">
-                          <span className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${!job.compliance.isCompliant ? 'text-red-600' : 'text-emerald-600'}`}>
-                            <ShieldCheck className="w-3.5 h-3.5" /> {job.compliance.isCompliant ? 'Passed Audit' : 'Policy Violation'}
+                          <span className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${!job.compliance?.isCompliant ? 'text-red-600' : 'text-emerald-600'}`}>
+                            <ShieldCheck className="w-3.5 h-3.5" /> {job.compliance?.isCompliant ? 'Passed Audit' : 'Policy Violation'}
                           </span>
                           <div className="flex items-center gap-2">
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Anomaly Score:</span>
@@ -346,8 +390,8 @@ export default function AdminJobsManagement() {
                       <td className="px-4 py-4 text-right">
                         <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="View Raw JSON"><Code2 className="w-4 h-4" /></button>
-                          <button onClick={() => setEditingJob(job)} className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="System Config"><Settings2 className="w-4 h-4" /></button>
-                          <button className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Force Quarantine"><Lock className="w-4 h-4" /></button>
+                          <button onClick={() => openEditDrawer(job)} className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="System Config"><Settings2 className="w-4 h-4" /></button>
+                          <button onClick={() => handleSystemAction('Quarantine', [job.id])} className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Force Quarantine"><Lock className="w-4 h-4" /></button>
                         </div>
                       </td>
                     </tr>
@@ -374,7 +418,7 @@ export default function AdminJobsManagement() {
                 <div className="flex items-center gap-3 mb-1">
                   <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider font-mono bg-slate-200 px-1.5 py-0.5 rounded">{editingJob.id}</span>
                   {renderStatusBadge(editingJob.status)}
-                  {!editingJob.compliance.isCompliant && <span className="bg-red-100 text-red-700 text-[10px] font-black uppercase px-2 py-0.5 rounded flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Audit Failed</span>}
+                  {!editingJob.compliance?.isCompliant && <span className="bg-red-100 text-red-700 text-[10px] font-black uppercase px-2 py-0.5 rounded flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Audit Failed</span>}
                 </div>
                 <h2 className="text-2xl font-black text-slate-900 leading-tight mb-2">{editingJob.title}</h2>
                 <div className="flex gap-4">
@@ -417,17 +461,32 @@ export default function AdminJobsManagement() {
                     </div>
                     <div>
                       <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1.5">ATS Display ID</label>
-                      <input type="text" defaultValue={editingJob.systemReqId} className="w-full p-2.5 theme-panel border theme-border rounded-xl text-sm font-bold text-slate-700 outline-none focus:theme-surface focus:border-indigo-500" />
+                      <input 
+                        type="text" 
+                        value={editForm.systemReqId} 
+                        onChange={(e) => setEditForm({...editForm, systemReqId: e.target.value})}
+                        className="w-full p-2.5 theme-panel border theme-border rounded-xl text-sm font-bold text-slate-700 outline-none focus:theme-surface focus:border-indigo-500" 
+                      />
                     </div>
                     <div>
                       <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1.5">Data Residency Region</label>
-                      <select defaultValue={editingJob.dataRegion} className="w-full p-2.5 theme-panel border theme-border rounded-xl text-sm font-bold text-slate-700 outline-none focus:theme-surface focus:border-indigo-500 cursor-pointer">
-                        <option>US-East</option><option>EU-Central</option><option>AF-South</option>
+                      <select 
+                        value={editForm.dataRegion} 
+                        onChange={(e) => setEditForm({...editForm, dataRegion: e.target.value})}
+                        className="w-full p-2.5 theme-panel border theme-border rounded-xl text-sm font-bold text-slate-700 outline-none focus:theme-surface focus:border-indigo-500 cursor-pointer">
+                        <option value="US-East">US-East</option>
+                        <option value="EU-Central">EU-Central</option>
+                        <option value="AF-South">AF-South</option>
                       </select>
                     </div>
                     <div>
                       <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1.5">Assigned Owner UPN</label>
-                      <input type="text" defaultValue={editingJob.owner} className="w-full p-2.5 theme-panel border theme-border rounded-xl text-sm font-bold text-slate-700 outline-none focus:theme-surface focus:border-indigo-500" />
+                      <input 
+                        type="text" 
+                        value={editForm.owner} 
+                        onChange={(e) => setEditForm({...editForm, owner: e.target.value})}
+                        className="w-full p-2.5 theme-panel border theme-border rounded-xl text-sm font-bold text-slate-700 outline-none focus:theme-surface focus:border-indigo-500" 
+                      />
                     </div>
                   </div>
 
@@ -449,17 +508,17 @@ export default function AdminJobsManagement() {
               {/* TAB: COMPLIANCE */}
               {drawerTab === 'compliance' && (
                 <div className="space-y-6">
-                  {!editingJob.compliance.isCompliant && (
+                  {!editingJob.compliance?.isCompliant && (
                     <div className="bg-red-50 border border-red-200 rounded-2xl p-5 mb-6">
                       <h4 className="text-sm font-black text-red-900 flex items-center gap-2 mb-3"><ShieldAlert className="w-4 h-4" /> Active Policy Violations</h4>
                       <ul className="space-y-2">
-                        {editingJob.compliance.issues.map((issue, idx) => (
+                        {editingJob.compliance?.issues.map((issue, idx) => (
                           <li key={idx} className="text-xs font-bold text-red-700 flex items-start gap-2">
                             <span className="mt-0.5">•</span> {issue}
                           </li>
                         ))}
                       </ul>
-                      <button className="mt-4 px-4 py-2 bg-red-100 text-red-700 text-xs font-bold rounded-lg hover:bg-red-200 transition-colors">Acknowledge & Override</button>
+                      <button onClick={() => executeSingleDangerAction('Approve')} className="mt-4 px-4 py-2 bg-red-100 text-red-700 text-xs font-bold rounded-lg hover:bg-red-200 transition-colors">Acknowledge & Override</button>
                     </div>
                   )}
 
@@ -470,16 +529,12 @@ export default function AdminJobsManagement() {
                     </div>
                     <div className="divide-y theme-border text-xs font-medium text-slate-600">
                       <div className="p-4 flex gap-4">
-                        <span className="text-slate-400 font-mono">14:32:01</span>
-                        <span>User <strong className="text-slate-900">System.Auto</strong> updated API Sync status [LinkedIn] to FAILED.</span>
+                        <span className="text-slate-400 font-mono">System</span>
+                        <span>User <strong className="text-slate-900">System.Auto</strong> generated logs.</span>
                       </div>
                       <div className="p-4 flex gap-4">
-                        <span className="text-slate-400 font-mono">10:15:44</span>
-                        <span>User <strong className="text-slate-900">{editingJob.owner}</strong> modified compensation bounds. Triggering compliance re-check.</span>
-                      </div>
-                      <div className="p-4 flex gap-4">
-                        <span className="text-slate-400 font-mono">09:00:00</span>
-                        <span>Record created via ATS Webhook [Source: Greenhouse].</span>
+                        <span className="text-slate-400 font-mono">DB Log</span>
+                        <span>Record verified via secure Webhook pipeline.</span>
                       </div>
                     </div>
                   </div>
@@ -487,7 +542,7 @@ export default function AdminJobsManagement() {
               )}
 
               {/* TAB: INTEGRATIONS */}
-              {drawerTab === 'integrations' && (
+              {drawerTab === 'integrations' && editingJob.apiSync && (
                 <div className="space-y-4">
                   <h3 className="text-xs font-black text-slate-400 uppercase tracking-wider mb-2">Outbound API Webhooks</h3>
                   
@@ -497,12 +552,12 @@ export default function AdminJobsManagement() {
                         <div className="p-2 bg-slate-100 rounded-lg"><Globe className="w-4 h-4 text-slate-600" /></div>
                         <div>
                           <p className="text-sm font-bold text-slate-900 capitalize">{platform} Gateway</p>
-                          <div className="mt-1">{renderSyncDot(status, status)}</div>
+                          <div className="mt-1">{renderSyncDot(status as string, status as string)}</div>
                         </div>
                       </div>
                       <div className="flex gap-2">
                         {status === 'Failed' && <button className="px-3 py-1.5 bg-indigo-50 text-indigo-600 text-[10px] font-bold rounded-lg border border-indigo-100 hover:bg-indigo-100 transition-colors">View Payload Error</button>}
-                        <button className="px-3 py-1.5 theme-input text-slate-600 text-[10px] font-bold rounded-lg border theme-border hover:theme-panel transition-colors">Force Push</button>
+                        <button onClick={() => executeSingleDangerAction('Force Retry API Sync')} className="px-3 py-1.5 theme-input text-slate-600 text-[10px] font-bold rounded-lg border theme-border hover:theme-panel transition-colors">Force Push</button>
                       </div>
                     </div>
                   ))}
@@ -520,7 +575,7 @@ export default function AdminJobsManagement() {
                         <p className="text-sm font-bold text-slate-900">Force Quarantine Record</p>
                         <p className="text-[10px] font-semibold text-slate-500 mt-0.5">Instantly detaches record from all external API gateways.</p>
                       </div>
-                      <button className="px-4 py-2 bg-amber-50 text-amber-700 text-xs font-bold rounded-lg border border-amber-200 hover:bg-amber-100 transition-colors"><Lock className="w-4 h-4 inline mr-1"/> Quarantine</button>
+                      <button onClick={() => executeSingleDangerAction('Quarantine')} className="px-4 py-2 bg-amber-50 text-amber-700 text-xs font-bold rounded-lg border border-amber-200 hover:bg-amber-100 transition-colors"><Lock className="w-4 h-4 inline mr-1"/> Quarantine</button>
                     </div>
                     
                     <div className="theme-surface p-4 rounded-2xl border border-red-100 shadow-sm flex items-center justify-between">
@@ -528,7 +583,7 @@ export default function AdminJobsManagement() {
                         <p className="text-sm font-bold text-slate-900">Purge Record from DB</p>
                         <p className="text-[10px] font-semibold text-slate-500 mt-0.5">Hard delete bypassing soft-delete flags. Breaks relational integrity.</p>
                       </div>
-                      <button className="px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-red-700 transition-colors flex items-center gap-1.5"><Trash2 className="w-3.5 h-3.5" /> Purge Database</button>
+                      <button onClick={() => executeSingleDangerAction('Purge')} className="px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-lg shadow-sm hover:bg-red-700 transition-colors flex items-center gap-1.5"><Trash2 className="w-3.5 h-3.5" /> Purge Database</button>
                     </div>
                   </div>
                 </div>
@@ -543,7 +598,7 @@ export default function AdminJobsManagement() {
                 <button onClick={() => setEditingJob(null)} className="px-6 py-2.5 theme-surface border theme-border hover:theme-panel text-slate-700 text-sm font-bold rounded-xl transition-all shadow-sm">
                   Close
                 </button>
-                <button className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black tracking-wide rounded-xl shadow-[0_4px_14px_0_rgb(79,70,229,0.39)] transition-all active:scale-95">
+                <button onClick={handleCommitState} className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black tracking-wide rounded-xl shadow-[0_4px_14px_0_rgb(79,70,229,0.39)] transition-all active:scale-95">
                   Commit State
                 </button>
               </div>

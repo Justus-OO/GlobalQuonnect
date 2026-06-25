@@ -36,7 +36,8 @@ export default function ToastStack() {
   };
 
   return (
-    <div className="fixed right-4 top-4 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-3 sm:w-auto">
+    // Changed top-4 to top-20 and z-50 to z-[9999]
+    <div className="fixed right-4 top-20 z-[9999] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-3 sm:w-auto">
       <AnimatePresence>
         {notifications.map((note) => {
           const Icon = iconMap[note.type] ?? Info;

@@ -142,8 +142,19 @@ func main() {
 	}
 
 	adminRoutes := r.Group("/api/admin")
-	adminRoutes.Use(middleware.RequireAuth, middleware.RequireRole("ADMIN"))
+	// Note: Ensure your role middleware actually checks for "ADMIN" or "admin" exactly as it is saved in your DB.
+	adminRoutes.Use(middleware.RequireAuth, middleware.RequireRole("admin"))
 	{
+		// ==========================================
+		// SYSTEM REQUISITIONS & JOBS (NEW)
+		// ==========================================
+		adminRoutes.GET("/jobs", admin.GetSystemJobs)
+		adminRoutes.POST("/jobs/action", admin.ExecuteSystemAction)
+		adminRoutes.PUT("/jobs/:id", admin.UpdateSystemJobConfig)
+
+		// ==========================================
+		// EXISTING ADMIN ROUTES
+		// ==========================================
 		adminRoutes.GET("/users", admin.ListUsers)
 		adminRoutes.GET("/users/export", admin.ExportUsersCSV)
 		adminRoutes.POST("/users", admin.CreateUser)
@@ -155,7 +166,7 @@ func main() {
 		adminRoutes.POST("/users/:id/force-logout", admin.ForceLogout)
 
 		adminRoutes.GET("/reports", admin.GetReportsDashboard)
-		
+
 		adminRoutes.POST("/reports", admin.GenerateReport)
 		adminRoutes.GET("/reports/:id/download", admin.DownloadReport)
 
@@ -184,7 +195,7 @@ func main() {
 	// RECRUITER ROUTES
 	// ==========================================
 	recruiterRoutes := r.Group("/api/recruiter")
-	recruiterRoutes.Use(middleware.RequireAuth, middleware.RequireRole("RECRUITER"))
+	recruiterRoutes.Use(middleware.RequireAuth, middleware.RequireRole("recruiter"))
 	{
 		// 1. Manage Jobs
 		recruiterRoutes.GET("/jobs", recruiter.GetCompanyJobs)
