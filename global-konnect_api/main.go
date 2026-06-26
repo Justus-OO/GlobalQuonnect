@@ -6,7 +6,7 @@ import (
 	"global-konnect-api/auth"
 	"global-konnect-api/billing"
 	"global-konnect-api/config"
-	"global-konnect-api/dashboard" // New Dashboard Package
+	"global-konnect-api/dashboard"
 	"global-konnect-api/feed"
 	"global-konnect-api/jobs"
 	"global-konnect-api/messages"

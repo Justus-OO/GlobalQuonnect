@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   X, Sparkles, Copy, CheckCircle2, RefreshCcw, 
   Settings2, Wand2, Check
@@ -103,20 +103,24 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
-      {/* Invisible Backdrop */}
+      {/* Backdrop */}
       <div 
-        className="fixed inset-0 theme-backdrop backdrop-blur-sm transition-opacity" 
+        className="fixed inset-0 bg-[var(--color-backdrop)]/70 backdrop-blur-xl transition-opacity" 
         onClick={onClose}
       ></div>
       
-      {/* Sleek Modal Container */}
-      <div className="relative theme-surface rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in zoom-in-95 duration-200 h-[85vh] flex flex-col border theme-border">
+      {/* Modal Container */}
+      <div className="relative theme-surface rounded-[28px] shadow-[0_24px_90px_rgba(15,23,42,0.24)] w-full max-w-3xl overflow-hidden animate-in zoom-in-95 duration-300 h-[85vh] flex flex-col border theme-border ring-1 ring-white/10">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.14),transparent_40%),linear-gradient(135deg,rgba(255,255,255,0.04),transparent_70%)] pointer-events-none" />
         
         {/* Premium Header */}
-        <div className="px-6 py-4 flex justify-between items-center theme-surface border-b theme-border shrink-0 z-10">
+        <div className="relative px-6 py-4 flex justify-between items-center theme-surface border-b theme-border shrink-0 z-10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 theme-primary-gradient text-[var(--color-surface)] rounded-xl flex items-center justify-center shadow-md shadow-[rgba(0,0,0,0.08)]">
-              <Sparkles className="w-5 h-5" />
+            <div className="relative">
+              <div className="w-11 h-11 theme-primary-gradient text-[var(--color-surface)] rounded-2xl flex items-center justify-center shadow-lg shadow-[rgba(0,0,0,0.16)]">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-[var(--color-success)] ring-2 ring-[var(--color-surface)] animate-pulse" />
             </div>
             <div>
               <h3 className="text-base font-extrabold theme-text leading-tight">AI Drafting Assistant</h3>
@@ -126,7 +130,7 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
           
           {!isGenerating && (
             <div className="flex items-center gap-2">
-              <div className="theme-surface-alt border theme-border rounded-lg px-3 py-1.5 flex items-center gap-2">
+              <div className="theme-surface-alt border theme-border rounded-xl px-3 py-2 flex items-center gap-2 shadow-sm">
                 <Settings2 className="w-3.5 h-3.5 theme-muted" />
                 <select 
                   value={tone}
@@ -142,7 +146,7 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
               <div className="w-px h-6 bg-[var(--color-border)] mx-1"></div>
               <button 
                 onClick={onClose} 
-                className="theme-muted hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] p-2 rounded-full transition-colors"
+                className="theme-muted hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] p-2 rounded-full transition-all duration-200 hover:-translate-y-0.5"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -153,17 +157,17 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
         {/* Body Area */}
         <div className="flex-1 theme-backdrop-alt relative overflow-hidden flex flex-col">
           {isGenerating ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--color-surface)]/70 backdrop-blur-sm z-20 animate-in fade-in">
-              <div className="relative mb-8">
-                <div className="w-20 h-20 bg-[var(--color-primary-bg)] rounded-2xl flex items-center justify-center shadow-inner relative z-10 border border-[var(--color-primary-bg)]">
-                  <Wand2 className="w-8 h-8 theme-primary animate-pulse" />
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--color-surface)]/80 backdrop-blur-sm z-20 animate-in fade-in">
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_55%)]" />
+              <div className="relative mb-8 z-10">
+                <div className="w-24 h-24 rounded-[26px] bg-[var(--color-primary-bg)]/80 border border-[var(--color-primary)]/20 flex items-center justify-center shadow-[0_18px_40px_rgba(0,0,0,0.14)] relative z-10">
+                  <Wand2 className="w-9 h-9 theme-primary animate-pulse" />
                 </div>
-                {/* Expanding ping rings */}
-                <div className="absolute inset-0 bg-[var(--color-primary)] rounded-2xl animate-ping opacity-20"></div>
-                <div className="absolute -inset-4 bg-[var(--color-primary-strong)] rounded-3xl animate-pulse opacity-10"></div>
+                <div className="absolute inset-0 rounded-[26px] bg-[var(--color-primary)]/20 animate-ping"></div>
+                <div className="absolute -inset-3 rounded-[32px] border border-[var(--color-primary)]/15 animate-pulse"></div>
               </div>
               
-              <div className="h-6 overflow-hidden mb-4">
+              <div className="h-6 overflow-hidden mb-4 z-10">
                 <p 
                   key={loadingStep} 
                   className="text-sm font-bold text-[var(--color-primary-strong)] animate-in slide-in-from-bottom-4 fade-in"
@@ -172,19 +176,21 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
                 </p>
               </div>
 
-              <div className="w-64 h-1.5 bg-[var(--color-border)] rounded-full overflow-hidden">
+              <div className="w-72 h-1.5 bg-[var(--color-border)] rounded-full overflow-hidden shadow-inner z-10">
                 <div className="h-full theme-primary-gradient rounded-full animate-[progress_3.2s_ease-in-out_forwards]"></div>
               </div>
             </div>
           ) : (
             <div className="flex-1 p-6 md:p-8 overflow-y-auto custom-scrollbar flex justify-center">
-              {/* Distraction-Free "Paper" Editor */}
-              <div className="w-full max-w-2xl theme-surface shadow-sm border theme-border rounded-2xl p-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+              <div className="w-full max-w-2xl theme-surface shadow-[0_16px_45px_rgba(15,23,42,0.08)] border theme-border rounded-[24px] p-7 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-500 bg-[linear-gradient(135deg,rgba(255,255,255,0.04),transparent_60%)]">
                 <div className="flex justify-between items-center mb-6 border-b theme-border pb-4">
-                  <span className="text-xs font-bold theme-muted uppercase tracking-wider">Draft v1.0 • {tone}</span>
+                  <div>
+                    <span className="text-[11px] font-black theme-muted uppercase tracking-[0.3em]">Draft v1.0 • {tone}</span>
+                    <p className="text-xs theme-muted mt-1">Polished for a strong first impression</p>
+                  </div>
                   <button 
                     onClick={handleCopy}
-                    className="flex items-center gap-1.5 text-xs font-bold theme-muted hover:text-[var(--color-text)] transition-colors bg-[var(--color-surface-alt)] hover:bg-[var(--color-surface)] px-3 py-1.5 rounded-lg border theme-border"
+                    className="flex items-center gap-1.5 text-xs font-bold theme-muted hover:text-[var(--color-text)] transition-all duration-200 bg-[var(--color-surface-alt)] hover:bg-[var(--color-surface)] px-3 py-1.5 rounded-lg border theme-border hover:-translate-y-0.5"
                   >
                     {isCopied ? <CheckCircle2 className="w-3.5 h-3.5 theme-success" /> : <Copy className="w-3.5 h-3.5" />}
                     {isCopied ? 'Copied' : 'Copy Text'}
@@ -194,8 +200,9 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
                 <textarea 
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  className="w-full h-[55vh] bg-transparent outline-none resize-none text-[15px] leading-loose theme-text font-medium custom-scrollbar"
+                  className="w-full h-[55vh] bg-transparent outline-none resize-none text-[15px] leading-loose theme-text font-medium custom-scrollbar placeholder:text-[var(--color-muted)]"
                   spellCheck="false"
+                  placeholder="Your personalized cover letter will appear here..."
                 />
               </div>
             </div>
@@ -204,23 +211,23 @@ export default function CoverLetterModal({ isOpen, onClose, job }: CoverLetterMo
 
         {/* Footer Actions */}
         {!isGenerating && (
-          <div className="p-5 border-t theme-border theme-surface shrink-0 flex justify-between items-center">
+          <div className="relative p-5 border-t theme-border theme-surface shrink-0 flex justify-between items-center">
             <button 
               onClick={handleRegenerate}
-              className="px-5 py-2.5 theme-surface border theme-border theme-text text-sm font-bold rounded-xl hover:bg-[var(--color-surface-alt)] transition-colors flex items-center gap-2 shadow-sm active:scale-95"
+              className="px-5 py-2.5 theme-surface border theme-border theme-text text-sm font-bold rounded-xl hover:bg-[var(--color-surface-alt)] transition-all duration-200 flex items-center gap-2 shadow-sm hover:-translate-y-0.5 active:scale-95"
             >
               <RefreshCcw className="w-4 h-4 theme-muted" /> Regenerate
             </button>
             <div className="flex gap-3">
               <button 
                 onClick={onClose} 
-                className="px-6 py-2.5 theme-surface border theme-border theme-text text-sm font-bold rounded-xl hover:bg-[var(--color-surface-alt)] transition-colors shadow-sm"
+                className="px-6 py-2.5 theme-surface border theme-border theme-text text-sm font-bold rounded-xl hover:bg-[var(--color-surface-alt)] transition-all duration-200 shadow-sm hover:-translate-y-0.5"
               >
                 Cancel
               </button>
               <button 
                 onClick={onClose} 
-                className="px-8 py-2.5 theme-btn-primary text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-2 active:scale-95"
+                className="px-8 py-2.5 theme-btn-primary text-sm font-bold rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex items-center gap-2 active:scale-95 hover:-translate-y-0.5"
               >
                 <Check className="w-4 h-4" /> Save & Attach
               </button>

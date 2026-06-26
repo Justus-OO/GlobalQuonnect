@@ -54,6 +54,9 @@ export interface Post {
   
   // --- Rich Media, Reposts, and Comments ---
   mediaUrl?: string | null;
+  imageUrl?: string | null;
+  image?: string | null;
+  mediaPayload?: Record<string, unknown> | null;
   repostedBy?: string;
   commentsList?: PostComment[];
 }
@@ -62,6 +65,65 @@ export interface SidebarData {
   suggestions: { id: string; name: string; role: string; gradient?: string }[];
   trending: { topic: string; readers: string; trend: 'up' | 'down' | 'neutral' }[];
 }
+
+const extractMediaUrl = (payload: unknown): string | null => {
+  if (!payload) return null;
+
+  if (typeof payload === 'string') {
+    return payload.trim().length > 0 ? payload.trim() : null;
+  }
+
+  if (typeof payload === 'object') {
+    const record = payload as Record<string, unknown>;
+    const candidates = [
+      record.url,
+      record.signedUrl,
+      record.signed_url,
+      record.presignedUrl,
+      record.presigned_url,
+      record.fileUrl,
+      record.file_url,
+      record.data,
+      record.path,
+      record.key,
+      record.fileKey,
+      record.storageKey,
+    ];
+
+    for (const candidate of candidates) {
+      if (typeof candidate === 'string' && candidate.trim().length > 0) {
+        return candidate.trim();
+      }
+    }
+  }
+
+  return null;
+};
+
+const normalizeMediaReference = (mediaReference: string): string => {
+  const trimmed = mediaReference.trim();
+
+  if (!trimmed) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith('data:') || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const pathname = decodeURIComponent(parsed.pathname);
+    const normalizedPath = pathname.replace(/^\/+/, '');
+    if (normalizedPath) {
+      return normalizedPath;
+    }
+  } catch {
+    // Fall back to the original value if it is not a valid URL.
+  }
+
+  return trimmed;
+};
 
 // =========================
 // Feed Service Methods
@@ -82,7 +144,7 @@ export const feedService = {
     return response.data;
   },
 
-  // UPDATED: Now supports passing mediaPayload for Polls!
+// UPDATED: Now supports passing mediaPayload for Polls and explicit multipart headers for files!
   createPost: async (payload: { content: string; postType: string; tags?: string[]; file?: File | null; mediaPayload?: any }) => {
     if (payload.file) {
       const formData = new FormData();
@@ -95,7 +157,13 @@ export const feedService = {
       
       formData.append('media', payload.file);
 
-      const response = await apiClient.post('/feed', formData);
+      // FIX: Explicitly override any global JSON headers in the apiClient 
+      // so Axios knows to treat this as a multipart form and attach the boundary.
+      const response = await apiClient.post('/feed', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
       return response.data;
     } else {
       // Standard JSON request if no file is attached (Crucial for Polls)
@@ -147,5 +215,54 @@ export const feedService = {
   toggleFollowTag: async (tag: string): Promise<{ followed: boolean }> => {
     const response = await apiClient.post<{ followed: boolean }>('/feed/tags/toggle', { tag });
     return response.data;
+  },
+
+  resolveMediaUrl: async (mediaReference: string): Promise<string | null> => {
+    if (!mediaReference || !mediaReference.trim()) {
+      return null;
+    }
+
+    const cleaned = mediaReference.trim();
+
+    if (cleaned.startsWith('data:') || cleaned.startsWith('/')) {
+      return cleaned;
+    }
+
+    if (/^https?:\/\//i.test(cleaned)) {
+      try {
+        const parsed = new URL(cleaned);
+        if (parsed.origin === window.location.origin || /(^|[?&])(X-Amz-|Signature|Expires|AWSAccessKeyId|token=)/i.test(parsed.search)) {
+          return cleaned;
+        }
+      } catch {
+        // Ignore invalid URLs and continue with backend resolution.
+      }
+    }
+
+    const normalizedReference = normalizeMediaReference(cleaned);
+    const endpointCandidates = [
+      { url: '/storage/presigned', params: { fileKey: normalizedReference } },
+      { url: '/storage/presigned', params: { key: normalizedReference } },
+      { url: '/storage/presigned', params: { path: normalizedReference } },
+      { url: '/storage/presigned-url', params: { fileKey: normalizedReference } },
+      { url: '/storage/url', params: { fileKey: normalizedReference } },
+      { url: '/media/presigned', params: { fileKey: normalizedReference } },
+      { url: '/media/presigned-url', params: { fileKey: normalizedReference } },
+      { url: '/media/url', params: { fileKey: normalizedReference } },
+    ];
+
+    for (const endpoint of endpointCandidates) {
+      try {
+        const response = await apiClient.get<unknown>(endpoint.url, { params: endpoint.params });
+        const resolvedUrl = extractMediaUrl(response.data);
+        if (resolvedUrl) {
+          return resolvedUrl;
+        }
+      } catch {
+        // Try the next fallback endpoint.
+      }
+    }
+
+    return null;
   }
 };

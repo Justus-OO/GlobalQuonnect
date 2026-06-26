@@ -3,8 +3,8 @@ import {
   Search, Phone, Video, MoreVertical, 
   Send, Sparkles, Check, CheckCheck, 
   Briefcase, Calendar, Loader2, SquarePen, Users, X, Image as ImageIcon,
-  CheckCircle2, MessageSquareText, ShieldCheck, Zap,
-  Wand2, ArrowRightCircle, FileText, Paperclip, FileText as PdfIcon, BarChart2, Plus
+  MessageSquareText, ShieldCheck, Zap,
+  Wand2, ArrowRightCircle, FileText, FileText as PdfIcon, BarChart2, Plus
 } from 'lucide-react';
 import { messagesService } from '../../../api/messages.service';
 import type { Conversation, Message as BaseMessage } from '../../../api/messages.service';
@@ -379,14 +379,17 @@ export default function MessagingInterface() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-6rem)] min-h-[750px] w-full bg-[var(--body-bg)] rounded-3xl border theme-border/80 shadow-sm">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      <div className="flex h-[calc(100vh-6rem)] min-h-[750px] w-full items-center justify-center rounded-[32px] border theme-border bg-[linear-gradient(135deg,var(--color-surface),var(--color-surface-alt))] shadow-[0_24px_80px_rgba(15,23,42,0.08)]">
+        <div className="flex items-center gap-3 rounded-2xl border theme-border bg-[var(--color-surface)]/90 px-4 py-3 shadow-sm">
+          <Loader2 className="h-5 w-5 animate-spin text-[var(--color-primary)]" />
+          <span className="text-sm font-semibold theme-muted">Loading conversations…</span>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] w-full bg-[var(--body-bg)] rounded-3xl border theme-border/60 shadow-[0_12px_40px_rgba(0,0,0,0.03)] overflow-hidden font-sans antialiased">
+    <div className="flex h-[calc(100vh-4rem)] w-full overflow-hidden rounded-[32px] border theme-border bg-[var(--color-surface)] shadow-[0_24px_80px_rgba(15,23,42,0.10)] font-sans antialiased">
       
       {/* Hidden File Input for Real Uploads */}
       <input 
@@ -397,53 +400,49 @@ export default function MessagingInterface() {
       />
 
       {/* =====================================================================
-          LEFT PANE: ENHANCED CONVERSATION TIMELINES
+          LEFT PANE: CONVERSATION LIST
          ===================================================================== */}
-      <div className="w-full md:w-[340px] lg:w-[400px] flex flex-col border-r theme-border/80 theme-surface shrink-0">
-        
-        {/* Workspace Brand Block */}
-        <div className="p-6 pb-4 shrink-0 space-y-4">
-          <div className="flex justify-between items-center">
+      <div className="flex w-full shrink-0 flex-col border-r theme-border bg-[linear-gradient(180deg,var(--color-surface),var(--color-surface-alt))] md:w-[320px] lg:w-[360px]">
+        <div className="shrink-0 space-y-4 border-b theme-border p-5">
+          <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                Inbox <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">{conversations.length}</span>
+              <p className="text-[11px] font-black uppercase tracking-[0.28em] theme-muted">Inbox</p>
+              <h2 className="mt-1 flex items-center gap-2 text-xl font-black tracking-tight theme-text">
+                Messages
+                <span className="rounded-full border border-[var(--color-primary)]/20 bg-[var(--color-primary-bg)] px-2 py-0.5 text-[11px] font-black text-[var(--color-primary)]">
+                  {conversations.length}
+                </span>
               </h2>
             </div>
-            <button 
+            <button
               onClick={() => setShowNewChatModal(true)}
-              className="p-3 bg-gradient-to-tr from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-2xl shadow-md shadow-blue-500/10 hover:scale-[1.02] active:scale-98 transition-all"
+              className="rounded-2xl bg-[var(--color-primary)] p-3 text-white shadow-lg shadow-[var(--color-primary)]/20 transition-all hover:-translate-y-0.5"
             >
-              <SquarePen className="w-4 h-4" />
+              <SquarePen className="h-4 w-4" />
             </button>
           </div>
-          
-          {/* Slick Search Bar Widget */}
+
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 group-focus-within:text-blue-600 transition-colors" />
-            <input 
-              type="text" 
-              placeholder="Search conversations..." 
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 theme-muted" />
+            <input
+              type="text"
+              placeholder="Search conversations..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full theme-panel border theme-border/80 pl-11 pr-4 py-3 rounded-2xl outline-none focus:theme-surface focus:border-blue-500 focus:ring-4 focus:ring-blue-500/5 transition-all text-sm font-semibold text-slate-800 placeholder-slate-400"
+              className="w-full rounded-2xl border theme-border bg-[var(--color-surface)] py-3 pl-11 pr-4 text-sm font-semibold outline-none transition-all focus:border-[var(--color-primary)] focus:ring-4 focus:ring-[var(--color-primary)]/8"
             />
           </div>
 
-          {/* Micro Filter Chips Row */}
-          <div className="flex gap-1.5 pt-1 overflow-x-auto no-scrollbar">
+          <div className="flex gap-1.5 overflow-x-auto">
             {[
-              { id: 'all', label: 'All Chats' },
+              { id: 'all', label: 'All chats' },
               { id: 'unread', label: 'Unread' },
-              { id: 'ai', label: 'AI Agents' }
-            ].map(chip => (
+              { id: 'ai', label: 'AI' }
+            ].map((chip) => (
               <button
                 key={chip.id}
                 onClick={() => setActiveFilter(chip.id as any)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap border ${
-                  activeFilter === chip.id 
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm' 
-                    : 'theme-panel text-slate-500 theme-border hover:theme-input hover:text-slate-900'
-                }`}
+                className={`whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${activeFilter === chip.id ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white shadow-sm' : 'border-[var(--color-border)] bg-[var(--color-surface)] theme-muted hover:theme-text'}`}
               >
                 {chip.label}
               </button>
@@ -451,63 +450,53 @@ export default function MessagingInterface() {
           </div>
         </div>
 
-        {/* Dynamic Log Row Threads Container */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-3 pb-4 space-y-1 theme-panel/50 pt-2">
+        <div className="flex-1 space-y-1 overflow-y-auto px-3 py-3 custom-scrollbar">
           {filteredConversations.map((chat) => {
             const isSelected = activeChatId === chat.id;
             return (
-              <div 
+              <div
                 key={chat.id}
                 onClick={() => setActiveChatId(chat.id)}
-                className={`p-4 rounded-2xl cursor-pointer transition-all duration-200 flex gap-4 items-start relative border ${
-                  isSelected 
-                    ? 'theme-surface shadow-md shadow-slate-200/50 theme-border/60 ring-1 ring-slate-100' 
-                    : 'border-transparent hover:theme-surface/60 hover:theme-border/30'
-                }`}
+                className={`relative flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition-all ${isSelected ? 'border-[var(--color-border)] bg-[var(--color-surface)] shadow-[0_10px_25px_rgba(15,23,42,0.05)]' : 'border-transparent hover:bg-[var(--color-surface)]/70'}`}
               >
-                {isSelected && (
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-10 bg-blue-600 rounded-r-full shadow-md shadow-blue-500/50"></div>
-                )}
-
-                <div className="relative shrink-0 mt-0.5">
-                  <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${chat.avatarGradient || 'from-slate-400 to-slate-500'} flex items-center justify-center text-white font-extrabold text-base shadow-sm`}>
+                <div className="relative mt-0.5 shrink-0">
+                  <div className={`flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br ${chat.avatarGradient || 'from-slate-400 to-slate-500'} text-base font-black text-white shadow-sm`}>
                     {chat?.name?.charAt(0) ?? '?'}
                   </div>
-                  {chat.isOnline && (
-                    <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-green-500 border-2 border-white rounded-full"></div>
-                  )}
+                  {chat.isOnline && <div className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-[var(--color-surface)] bg-[var(--color-success)]" />}
                 </div>
 
-                <div className="flex-1 min-w-0">
-                  <div className="flex justify-between items-baseline mb-0.5">
-                    <h3 className={`font-extrabold truncate text-sm flex items-center gap-1.5 ${isSelected ? 'text-blue-600' : 'text-slate-800'}`}>
-                      {chat.name} {chat.isAiChat && <Zap className="w-3 h-3 text-purple-500 fill-purple-500 shrink-0" />}
+                <div className="min-w-0 flex-1">
+                  <div className="mb-0.5 flex items-baseline justify-between gap-2">
+                    <h3 className={`truncate text-sm font-black ${isSelected ? 'theme-text' : 'theme-text'}`}>
+                      {chat.name}
+                      {chat.isAiChat && <Zap className="ml-1.5 inline h-3 w-3 shrink-0 text-[var(--color-primary)]" />}
                     </h3>
-                    <span className={`text-[11px] font-bold shrink-0 ml-2 ${(chat?.unreadCount ?? 0) > 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+                    <span className={`shrink-0 text-[11px] font-bold ${ (chat?.unreadCount ?? 0) > 0 ? 'text-[var(--color-primary)]' : 'theme-muted'}`}>
                       {chat.timestamp}
                     </span>
                   </div>
-                  
+
                   {chat.jobContext?.title ? (
-                    <div className="flex items-center gap-1 mb-1">
-                      <Briefcase className="w-3 h-3 text-indigo-500" />
-                      <p className="text-[10px] font-bold text-indigo-600 truncate uppercase tracking-wider bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100 w-fit">
+                    <div className="mb-1 flex items-center gap-1">
+                      <Briefcase className="h-3 w-3 text-[var(--color-primary)]" />
+                      <p className="w-fit truncate rounded border border-[var(--color-primary)]/15 bg-[var(--color-primary-bg)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-primary)]">
                         {chat.jobContext.title}
                       </p>
                     </div>
                   ) : (
-                    <p className="text-[10px] font-bold text-slate-400 mb-1 truncate uppercase tracking-wider">
+                    <p className="mb-1 truncate text-[10px] font-bold uppercase tracking-[0.2em] theme-muted">
                       {chat.company}
                     </p>
                   )}
 
-                  <p className={`text-xs truncate leading-relaxed ${(chat?.unreadCount ?? 0) > 0 ? 'font-black text-slate-900' : 'font-medium text-slate-500'}`}>
+                  <p className={`truncate text-xs leading-relaxed ${ (chat?.unreadCount ?? 0) > 0 ? 'font-black theme-text' : 'font-medium theme-muted'}`}>
                     {chat.lastMessage}
                   </p>
                 </div>
 
                 {(chat?.unreadCount ?? 0) > 0 && (
-                  <div className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 bg-blue-600 text-white text-[10px] font-black rounded-xl flex items-center justify-center shadow-sm">
+                  <div className="flex h-5 w-5 items-center justify-center rounded-xl bg-[var(--color-primary)] text-[10px] font-black text-white shadow-sm">
                     {chat.unreadCount}
                   </div>
                 )}
@@ -515,7 +504,7 @@ export default function MessagingInterface() {
             );
           })}
           {filteredConversations.length === 0 && (
-            <div className="text-center py-12 text-slate-400 font-bold text-xs p-6">
+            <div className="rounded-2xl border border-dashed theme-border p-6 text-center text-xs font-bold italic theme-muted">
               No messaging channels found matching filter settings.
             </div>
           )}
@@ -526,237 +515,210 @@ export default function MessagingInterface() {
           MIDDLE PANE: ACTIVE WORKSPACE FEED FLOW
          ===================================================================== */}
       {activeChat ? (
-        <div className="flex-1 flex flex-col theme-surface min-w-0">
-          
-          <div className="h-[80px] px-8 border-b theme-border/60 flex items-center justify-between shrink-0 theme-surface/95 backdrop-blur-md z-10">
-            <div className="flex items-center gap-4">
-              <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${activeChat.avatarGradient || 'from-slate-400 to-slate-500'} flex items-center justify-center text-white font-black text-base shadow-sm`}>
+        <div className="flex min-w-0 flex-1 flex-col bg-[linear-gradient(180deg,var(--color-surface),var(--color-surface-alt))]">
+          <div className="z-10 flex h-[82px] shrink-0 items-center justify-between border-b theme-border bg-[var(--color-surface)]/95 px-6 backdrop-blur-md">
+            <div className="flex items-center gap-3">
+              <div className={`flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br ${activeChat.avatarGradient || 'from-slate-400 to-slate-500'} text-base font-black text-white shadow-sm`}>
                 {activeChat?.name?.charAt(0) ?? '?'}
               </div>
               <div>
-                <h2 className="text-base font-black text-slate-900 leading-tight flex items-center gap-1.5">
-                  {activeChat.name} {activeChat.isAiChat && <Sparkles className="w-3.5 h-3.5 text-purple-500" />}
+                <h2 className="flex items-center gap-1.5 text-base font-black theme-text">
+                  {activeChat.name}
+                  {activeChat.isAiChat && <Sparkles className="h-3.5 w-3.5 text-[var(--color-primary)]" />}
                 </h2>
-                <p className="text-xs font-semibold text-slate-400 mt-1 flex items-center gap-1">
-                  {activeChat.role} at <span className="font-extrabold text-slate-600">{activeChat.company}</span>
+                <p className="mt-1 flex items-center gap-1 text-xs font-semibold theme-muted">
+                  {activeChat.role} at <span className="font-extrabold theme-text">{activeChat.company}</span>
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <button className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 border theme-border rounded-xl transition-all shadow-sm">
-                <Phone className="w-4 h-4" />
+              <button className="rounded-2xl border theme-border bg-[var(--color-surface)] p-2.5 text-[var(--color-muted)] shadow-sm transition-all hover:text-[var(--color-primary)]">
+                <Phone className="h-4 w-4" />
               </button>
-              <button className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 border theme-border rounded-xl transition-all shadow-sm">
-                <Video className="w-4 h-4" />
+              <button className="rounded-2xl border theme-border bg-[var(--color-surface)] p-2.5 text-[var(--color-muted)] shadow-sm transition-all hover:text-[var(--color-primary)]">
+                <Video className="h-4 w-4" />
               </button>
-              <div className="w-px h-6 bg-[var(--color-surface-alt)] mx-1"></div>
-              <button className="p-2 text-slate-400 hover:text-slate-900 hover:theme-panel rounded-xl transition-all">
-                <MoreVertical className="w-4 h-4" />
+              <button className="rounded-2xl border theme-border bg-[var(--color-surface)] p-2 text-[var(--color-muted)] shadow-sm transition-all hover:theme-text">
+                <MoreVertical className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-8 space-y-4 theme-panel/50 relative">
-            {activeMessages.map((msg) => {
-              const isMe = msg.sender === 'me';
-              
-              return (
-                <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'} animate-in fade-in slide-in-from-bottom-2 duration-300`}>
-                  <div className={`max-w-[70%] xl:max-w-[55%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                    
-                    <div className={`text-[14px] font-medium leading-relaxed shadow-sm rounded-2xl relative group ${
-                      isMe 
-                        ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white rounded-tr-sm' 
-                        : 'theme-surface border theme-border text-slate-800 rounded-tl-sm'
-                    }`}>
-                      
-                      <div className="p-4 space-y-2">
-                        {msg.attachment?.type === 'image' && (
-                          <div className="overflow-hidden rounded-xl border border-white/20 shadow-inner">
-                            <img src={msg.attachment.url} alt="Attached Media" className="w-full max-h-60 object-cover hover:scale-105 transition-transform duration-500 cursor-pointer" />
-                          </div>
-                        )}
-                        
-                        {msg.attachment?.type === 'pdf' && (
-                          <div className={`flex items-center gap-3 p-3 rounded-xl border ${isMe ? 'bg-black/10 border-white/20' : 'bg-slate-50 border-slate-200'}`}>
-                            <div className={`p-2 rounded-lg ${isMe ? 'bg-white/20' : 'bg-red-100 text-red-600'}`}>
-                              <PdfIcon className="w-6 h-6" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-bold text-sm truncate">{msg.attachment.fileName}</p>
-                              <p className={`text-[10px] uppercase font-bold ${isMe ? 'text-blue-100' : 'text-slate-400'}`}>{msg.attachment.fileSize} • Document</p>
-                            </div>
-                          </div>
-                        )}
+          <div className="relative flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,left,rgba(59,130,246,0.08),transparent_35%)] p-6 sm:p-8">
+            <div className="mx-auto flex max-w-3xl flex-col gap-3">
+              {activeMessages.map((msg) => {
+                const isMe = msg.sender === 'me';
 
-                        {msg.attachment?.type === 'poll' && msg.attachment.pollData && (
-                          <div className={`p-4 rounded-xl border w-full min-w-[250px] ${isMe ? 'bg-black/10 border-white/20' : 'bg-slate-50 border-slate-200'}`}>
-                            <div className="flex items-center gap-2 mb-3">
-                              <BarChart2 className="w-4 h-4" />
-                              <h4 className="font-bold text-sm">{msg.attachment.pollData.question}</h4>
+                return (
+                  <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'} animate-in fade-in slide-in-from-bottom-2 duration-300`}>
+                    <div className={`flex max-w-[78%] flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                      <div className={`rounded-[22px] px-4 py-3 text-[14px] font-medium leading-relaxed shadow-[0_10px_25px_rgba(15,23,42,0.06)] ${isMe ? 'rounded-br-md bg-[linear-gradient(135deg,var(--color-primary),var(--color-primary-strong))] text-white' : 'rounded-bl-md border theme-border bg-[var(--color-surface)] theme-text'}`}>
+                        <div className="space-y-2">
+                          {msg.attachment?.type === 'image' && (
+                            <div className="overflow-hidden rounded-2xl border border-white/20">
+                              <img src={msg.attachment.url} alt="Attached media" className="max-h-72 w-full object-cover transition-transform duration-500 hover:scale-105" />
                             </div>
-                            <div className="space-y-2">
-                              {msg.attachment.pollData.options.map(opt => (
-                                <button key={opt.id} className={`w-full text-left px-4 py-2.5 rounded-lg text-sm font-semibold transition-all border ${
-                                  isMe ? 'bg-white/10 hover:bg-white/20 border-white/20' : 'bg-white hover:bg-slate-100 border-slate-200 hover:border-blue-300'
-                                }`}>
-                                  {opt.text}
-                                </button>
-                              ))}
-                            </div>
-                            <p className={`text-[10px] font-bold mt-3 text-right ${isMe ? 'text-blue-100' : 'text-slate-400'}`}>
-                              {msg.attachment.pollData.totalVotes} votes
-                            </p>
-                          </div>
-                        )}
+                          )}
 
-                        {msg.text && (
-                          <p className={msg.attachment ? "pt-2" : ""}>{msg.text}</p>
-                        )}
+                          {msg.attachment?.type === 'pdf' && (
+                            <div className={`flex items-center gap-3 rounded-2xl border p-3 ${isMe ? 'border-white/20 bg-black/10' : 'border-[var(--color-border)] bg-[var(--color-surface-alt)]'}`}>
+                              <div className={`rounded-xl p-2 ${isMe ? 'bg-white/20' : 'bg-red-100 text-red-600'}`}>
+                                <PdfIcon className="h-6 w-6" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-bold">{msg.attachment.fileName}</p>
+                                <p className={`text-[10px] font-bold uppercase tracking-[0.16em] ${isMe ? 'text-blue-100' : 'theme-muted'}`}>{msg.attachment.fileSize} • Document</p>
+                              </div>
+                            </div>
+                          )}
+
+                          {msg.attachment?.type === 'poll' && msg.attachment.pollData && (
+                            <div className={`min-w-[250px] rounded-2xl border p-4 ${isMe ? 'border-white/20 bg-black/10' : 'border-[var(--color-border)] bg-[var(--color-surface-alt)]'}`}>
+                              <div className="mb-3 flex items-center gap-2">
+                                <BarChart2 className="h-4 w-4" />
+                                <h4 className="text-sm font-bold">{msg.attachment.pollData.question}</h4>
+                              </div>
+                              <div className="space-y-2">
+                                {msg.attachment.pollData.options.map((opt) => (
+                                  <button key={opt.id} className={`w-full rounded-xl border px-4 py-2.5 text-left text-sm font-semibold transition-all ${isMe ? 'border-white/20 bg-white/10 hover:bg-white/20' : 'border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)]/30 hover:bg-[var(--color-primary-bg)]'}`}>
+                                    {opt.text}
+                                  </button>
+                                ))}
+                              </div>
+                              <p className={`mt-3 text-right text-[10px] font-bold ${isMe ? 'text-blue-100' : 'theme-muted'}`}>
+                                {msg.attachment.pollData.totalVotes} votes
+                              </p>
+                            </div>
+                          )}
+
+                          {msg.text && <p className={msg.attachment ? 'pt-1' : ''}>{msg.text}</p>}
+                        </div>
+                      </div>
+
+                      <div className="mt-1.5 flex items-center gap-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.16em] theme-muted">
+                        {msg.time}
+                        {isMe && <span>{msg.status === 'read' ? <CheckCheck className="h-3.5 w-3.5 text-[var(--color-primary)]" /> : <Check className="h-3.5 w-3.5" />}</span>}
                       </div>
                     </div>
-                    
-                    <div className="flex items-center gap-1.5 mt-1.5 px-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      {msg.time}
-                      {isMe && (
-                        <span className="ml-0.5">
-                          {msg.status === 'read' ? <CheckCheck className="w-3.5 h-3.5 text-blue-500" /> : <Check className="w-3.5 h-3.5" />}
-                        </span>
-                      )}
-                    </div>
+                  </div>
+                );
+              })}
 
+              {isDraftLoading && (
+                <div className="flex justify-start animate-pulse">
+                  <div className="flex items-center gap-2 rounded-[22px] border theme-border bg-[var(--color-surface)] px-4 py-3 text-xs font-bold theme-muted shadow-sm">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--color-primary)]" />
+                    GlobalKonnect Engine indexing historical contexts...
                   </div>
                 </div>
-              );
-            })}
-
-            {isDraftLoading && (
-              <div className="flex justify-start animate-pulse">
-                <div className="theme-surface border theme-border p-4 rounded-2xl rounded-tl-sm shadow-sm flex items-center gap-2 text-xs font-bold text-slate-400">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-500" /> 
-                  GlobalKonnect Engine indexing historical contexts...
-                </div>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
+              )}
+              <div ref={messagesEndRef} />
+            </div>
           </div>
 
-          <div className="p-6 theme-surface border-t theme-border/80 shrink-0">
-            
+          <div className="shrink-0 border-t theme-border bg-[var(--color-surface)]/95 p-4 sm:p-6">
             {!stagedAttachment && !isDraftingPoll && (
-              <div className="mb-3 flex items-center gap-2 h-8">
+              <div className="mb-3 flex h-8 items-center gap-2">
                 {!aiDraft && !activeChat.isAiChat && (
-                  <button 
+                  <button
                     onClick={handleGenerateDraft}
                     disabled={isDraftLoading}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200/60 text-xs font-bold rounded-xl transition-colors disabled:opacity-50"
+                    className="flex items-center gap-1.5 rounded-xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-bg)] px-3 py-1.5 text-xs font-bold text-[var(--color-primary)] transition-colors disabled:opacity-50"
                   >
-                    <Sparkles className="w-3.5 h-3.5 fill-purple-200" /> Generate AI Smart Draft
+                    <Sparkles className="h-3.5 w-3.5" /> Generate AI draft
                   </button>
                 )}
                 {aiDraft && (
-                  <button 
+                  <button
                     onClick={() => { setMessageInput(aiDraft); setAiDraft(''); }}
-                    className="flex items-center gap-2 px-3 py-1 bg-indigo-600 text-white text-xs font-bold rounded-full hover:bg-indigo-700 transition-colors shadow-sm animate-in zoom-in-95"
+                    className="flex items-center gap-2 rounded-full bg-[var(--color-primary)] px-3 py-1 text-xs font-bold text-white shadow-sm transition-colors"
                   >
-                    <Zap className="w-3 h-3 fill-white" /> Apply Autocomplete Chip: "{aiDraft.length > 40 ? aiDraft.substring(0, 40) + '...' : aiDraft}"
+                    <Zap className="h-3 w-3" /> Apply AI suggestion
                   </button>
                 )}
               </div>
             )}
 
             {isDraftingPoll && (
-              <div className="mb-3 p-4 theme-panel border theme-border rounded-2xl animate-in slide-in-from-bottom-2 space-y-3">
+              <div className="mb-3 space-y-3 rounded-2xl border theme-border bg-[var(--color-surface-alt)] p-4">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black text-slate-800 flex items-center gap-1.5"><BarChart2 className="w-4 h-4 text-blue-500"/> Create Poll</h4>
-                  <button onClick={() => setIsDraftingPoll(false)} className="text-slate-400 hover:text-slate-600"><X className="w-4 h-4"/></button>
+                  <h4 className="flex items-center gap-1.5 text-xs font-black theme-text"><BarChart2 className="h-4 w-4 text-[var(--color-primary)]" /> Create poll</h4>
+                  <button onClick={() => setIsDraftingPoll(false)} className="theme-muted hover:theme-text"><X className="h-4 w-4" /></button>
                 </div>
-                <input 
-                  type="text" placeholder="Ask a question..." value={pollDraft.question} onChange={e => setPollDraft({...pollDraft, question: e.target.value})}
-                  className="w-full text-sm p-2 rounded-xl border theme-border outline-none focus:border-blue-500 bg-white"
-                />
+                <input type="text" placeholder="Ask a question..." value={pollDraft.question} onChange={(e) => setPollDraft({ ...pollDraft, question: e.target.value })} className="w-full rounded-xl border theme-border bg-[var(--color-surface)] p-2.5 text-sm outline-none focus:border-[var(--color-primary)]" />
                 <div className="flex gap-2">
-                  <input type="text" placeholder="Option 1" value={pollDraft.opt1} onChange={e => setPollDraft({...pollDraft, opt1: e.target.value})} className="w-1/2 text-sm p-2 rounded-xl border theme-border outline-none focus:border-blue-500 bg-white" />
-                  <input type="text" placeholder="Option 2" value={pollDraft.opt2} onChange={e => setPollDraft({...pollDraft, opt2: e.target.value})} className="w-1/2 text-sm p-2 rounded-xl border theme-border outline-none focus:border-blue-500 bg-white" />
+                  <input type="text" placeholder="Option 1" value={pollDraft.opt1} onChange={(e) => setPollDraft({ ...pollDraft, opt1: e.target.value })} className="w-1/2 rounded-xl border theme-border bg-[var(--color-surface)] p-2.5 text-sm outline-none focus:border-[var(--color-primary)]" />
+                  <input type="text" placeholder="Option 2" value={pollDraft.opt2} onChange={(e) => setPollDraft({ ...pollDraft, opt2: e.target.value })} className="w-1/2 rounded-xl border theme-border bg-[var(--color-surface)] p-2.5 text-sm outline-none focus:border-[var(--color-primary)]" />
                 </div>
-                <button onClick={savePollDraft} className="w-full bg-blue-600 text-white text-xs font-bold py-2 rounded-xl hover:bg-blue-700 transition-colors">Queue Poll</button>
+                <button onClick={savePollDraft} className="w-full rounded-xl bg-[var(--color-primary)] py-2 text-xs font-black text-white transition-colors hover:bg-[var(--color-primary-strong)]">Queue poll</button>
               </div>
             )}
 
             <div className="space-y-2">
-              
               {stagedAttachment && (
-                <div className="flex items-center gap-3 theme-panel border theme-border p-2 pr-4 rounded-xl w-fit relative animate-in slide-in-from-bottom-2 mb-2">
-                  {stagedAttachment.type === 'image' && <img src={stagedAttachment.url} alt="Staged" className="w-10 h-10 object-cover rounded-md" />}
-                  {stagedAttachment.type === 'pdf' && <div className="w-10 h-10 bg-red-50 text-red-500 rounded-md flex items-center justify-center"><PdfIcon className="w-5 h-5"/></div>}
-                  {stagedAttachment.type === 'poll' && <div className="w-10 h-10 bg-blue-50 text-blue-500 rounded-md flex items-center justify-center"><BarChart2 className="w-5 h-5"/></div>}
-                  
+                <div className="mb-2 flex w-fit items-center gap-3 rounded-2xl border theme-border bg-[var(--color-surface-alt)] p-2 pr-4 shadow-sm">
+                  {stagedAttachment.type === 'image' && <img src={stagedAttachment.url} alt="Staged" className="h-10 w-10 rounded-lg object-cover" />}
+                  {stagedAttachment.type === 'pdf' && <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-50 text-red-500"><PdfIcon className="h-5 w-5" /></div>}
+                  {stagedAttachment.type === 'poll' && <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-primary-bg)] text-[var(--color-primary)]"><BarChart2 className="h-5 w-5" /></div>}
                   <div className="flex flex-col">
-                    <span className="text-[11px] font-bold text-slate-700">
-                      {stagedAttachment.fileName || (stagedAttachment.type === 'poll' ? 'Interactive Poll' : 'Media')}
-                    </span>
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{stagedAttachment.type} Ready {stagedAttachment.fileSize ? `(${stagedAttachment.fileSize})` : ''}</span>
+                    <span className="text-[11px] font-bold theme-text">{stagedAttachment.fileName || (stagedAttachment.type === 'poll' ? 'Interactive poll' : 'Media')}</span>
+                    <span className="text-[9px] font-bold uppercase tracking-[0.18em] theme-muted">{stagedAttachment.type} ready {stagedAttachment.fileSize ? `(${stagedAttachment.fileSize})` : ''}</span>
                   </div>
-                  <button onClick={() => setStagedAttachment(null)} className="ml-4 text-slate-400 hover:text-slate-600"><X className="w-4 h-4"/></button>
+                  <button onClick={() => setStagedAttachment(null)} className="ml-4 theme-muted hover:theme-text"><X className="h-4 w-4" /></button>
                 </div>
               )}
 
-              <div className="flex items-end gap-3 theme-panel border theme-border p-2 pl-2 rounded-2xl focus-within:theme-surface focus-within:ring-4 focus-within:ring-blue-500/5 focus-within:border-blue-500 transition-all relative">
-                
+              <div className="flex items-end gap-3 rounded-[24px] border theme-border bg-[var(--color-surface-alt)] p-2 shadow-[0_10px_25px_rgba(15,23,42,0.04)]">
                 <div className="relative" ref={attachmentMenuRef}>
-                  <button 
+                  <button
                     onClick={() => setShowAttachmentMenu(!showAttachmentMenu)}
-                    className={`p-2 rounded-xl transition-colors mb-0.5 ${showAttachmentMenu ? 'bg-blue-50 text-blue-600' : 'text-slate-400 hover:text-slate-600 hover:bg-[var(--color-surface-alt)]/60'}`}
+                    className={`mb-0.5 rounded-xl p-2.5 transition-all ${showAttachmentMenu ? 'bg-[var(--color-primary)] text-white' : 'bg-[var(--color-surface)] text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]'}`}
                   >
-                    <Plus className={`w-5 h-5 transition-transform ${showAttachmentMenu ? 'rotate-45' : ''}`} />
+                    <Plus className={`h-5 w-5 transition-transform ${showAttachmentMenu ? 'rotate-45' : ''}`} />
                   </button>
 
                   {showAttachmentMenu && (
-                    <div className="absolute bottom-full left-0 mb-2 w-48 bg-white border theme-border rounded-2xl shadow-xl overflow-hidden z-50 animate-in slide-in-from-bottom-2 zoom-in-95">
+                    <div className="absolute bottom-full left-0 z-50 mb-2 w-48 overflow-hidden rounded-2xl border theme-border bg-[var(--color-surface)] shadow-xl">
                       <div className="p-1">
-                        <button onClick={() => triggerFileUpload('image')} className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-600 rounded-xl transition-colors">
-                          <ImageIcon className="w-4 h-4" /> Upload Image
+                        <button onClick={() => triggerFileUpload('image')} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold theme-text transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-primary)]">
+                          <ImageIcon className="h-4 w-4" /> Upload image
                         </button>
-                        <button onClick={() => triggerFileUpload('pdf')} className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:text-red-500 rounded-xl transition-colors">
-                          <PdfIcon className="w-4 h-4" /> Document / PDF
+                        <button onClick={() => triggerFileUpload('pdf')} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold theme-text transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-primary)]">
+                          <PdfIcon className="h-4 w-4" /> Document / PDF
                         </button>
-                        <button onClick={handleStartPollDraft} className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:text-indigo-600 rounded-xl transition-colors">
-                          <BarChart2 className="w-4 h-4" /> Create Poll
+                        <button onClick={handleStartPollDraft} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold theme-text transition-colors hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-primary)]">
+                          <BarChart2 className="h-4 w-4" /> Create poll
                         </button>
                       </div>
                     </div>
                   )}
                 </div>
-                
-                <textarea 
+
+                <textarea
                   rows={1}
                   placeholder={`Message ${activeChat?.name?.split(' ')[0] ?? 'User'}...`}
                   value={messageInput}
                   onChange={(e) => setMessageInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  className="w-full max-h-32 bg-transparent outline-none resize-none py-3 text-slate-900 font-semibold text-sm placeholder-slate-400 custom-scrollbar"
+                  className="w-full max-h-32 resize-none bg-transparent py-3 text-sm font-semibold outline-none custom-scrollbar"
                   style={{ minHeight: '40px' }}
                 />
-                
-                <button 
+
+                <button
                   onClick={handleSendMessage}
                   disabled={!messageInput.trim() && !stagedAttachment}
-                  className={`p-2.5 rounded-xl shadow-sm transition-all mb-0.5 flex items-center justify-center ${
-                    messageInput.trim().length > 0 || stagedAttachment
-                      ? 'bg-blue-600 text-white hover:bg-blue-700 hover:scale-[1.03] active:scale-97' 
-                      : 'bg-[var(--color-surface-alt)] text-slate-400 cursor-not-allowed'
-                  }`}
+                  className={`mb-0.5 flex items-center justify-center rounded-xl p-2.5 shadow-sm transition-all ${messageInput.trim().length > 0 || stagedAttachment ? 'bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-strong)]' : 'cursor-not-allowed bg-[var(--color-surface)] text-[var(--color-muted)]'}`}
                 >
-                  <Send className="w-4 h-4 ml-0.5" />
+                  <Send className="ml-0.5 h-4 w-4" />
                 </button>
               </div>
             </div>
 
             {aiDraft && (
-              <div className="text-left pl-2 mt-2">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  💡 Hint: Press <kbd className="px-1.5 py-0.5 theme-input border theme-border rounded text-slate-500 font-mono">Tab</kbd> to append instantly onto field
+              <div className="mt-2 pl-2 text-left">
+                <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.16em] theme-muted">
+                  💡 Hint: Press <kbd className="rounded border theme-border bg-[var(--color-surface)] px-1.5 py-0.5 font-mono theme-text">Tab</kbd> to append instantly
                 </p>
               </div>
             )}
@@ -776,94 +738,78 @@ export default function MessagingInterface() {
           RIGHT PANE: DYNAMIC RESOLVED TARGET CONTEXT META
          ===================================================================== */}
       {activeChat && (
-        <div className="hidden xl:flex w-[320px] flex-col border-l theme-border/80 theme-surface shrink-0 overflow-y-auto custom-scrollbar animate-in slide-in-from-right-4 duration-300">
-          <div className="relative pt-10 px-6 pb-6 flex flex-col items-center text-center border-b theme-border theme-surface overflow-hidden">
-            <div className={`absolute top-0 right-0 w-64 h-64 bg-gradient-to-br ${activeChat.avatarGradient || 'from-slate-400 to-slate-500'} opacity-5 blur-3xl -mt-10 -mr-10 rounded-full pointer-events-none`}></div>
-            
-            <div className={`w-20 h-20 rounded-2xl bg-gradient-to-br ${activeChat.avatarGradient || 'from-slate-400 to-slate-500'} flex items-center justify-center text-white font-black text-2xl shadow-md mb-4 z-10 border-4 border-white ring-1 ring-slate-100`}>
+        <div className="hidden w-[320px] shrink-0 flex-col border-l theme-border bg-[linear-gradient(180deg,var(--color-surface),var(--color-surface-alt))] xl:flex">
+          <div className="flex flex-col items-center overflow-hidden border-b theme-border px-6 pb-6 pt-8 text-center">
+            <div className={`mb-4 flex h-20 w-20 items-center justify-center rounded-[24px] bg-gradient-to-br ${activeChat.avatarGradient || 'from-slate-400 to-slate-500'} border-4 border-[var(--color-surface)] text-2xl font-black text-white shadow-lg`}>
               {activeChat?.name?.charAt(0) ?? '?'}
             </div>
-            
-            <h3 className="text-base font-black text-slate-900 z-10 leading-snug">{activeChat.name}</h3>
-            <p className="text-xs font-bold text-slate-400 mt-1 z-10 max-w-[200px] leading-normal">{activeChat.role}</p>
-            
-            <div className="mt-3 text-[10px] font-black uppercase text-slate-500 tracking-wider theme-panel border theme-border/60 px-3 py-1 rounded-lg z-10">
+            <h3 className="text-base font-black theme-text">{activeChat.name}</h3>
+            <p className="mt-1 max-w-[200px] text-xs font-bold leading-normal theme-muted">{activeChat.role}</p>
+            <div className="mt-3 rounded-xl border theme-border bg-[var(--color-surface)] px-3 py-1 text-[10px] font-black uppercase tracking-[0.24em] theme-muted">
               {activeChat.company}
             </div>
           </div>
 
-          <div className="p-5 space-y-4">
-            
+          <div className="space-y-4 overflow-y-auto p-5 custom-scrollbar">
             {isRecruiterOrAdmin && (
-              <div className="bg-blue-50/50 p-4 border border-blue-200/60 rounded-2xl space-y-3 shadow-sm">
-                <h4 className="font-extrabold text-blue-900 text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                  <Wand2 className="w-3.5 h-3.5 text-blue-600" /> Guidance Toolkit
+              <div className="space-y-3 rounded-[24px] border border-[var(--color-primary)]/15 bg-[var(--color-primary-bg)] p-4 shadow-sm">
+                <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.24em] text-[var(--color-primary)]">
+                  <Wand2 className="h-3.5 w-3.5" /> Guidance toolkit
                 </h4>
                 <div className="grid grid-cols-1 gap-2">
-                  <button 
-                    onClick={() => handleInjectGuidance("Hi! Your profile looks great. Could you please send over an updated copy of your resume for our team to review?")}
-                    className="flex items-center justify-between px-3 py-2 theme-surface border border-blue-100 rounded-xl text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700 transition-colors text-left"
-                  >
-                    Request Resume <ArrowRightCircle className="w-3.5 h-3.5 text-blue-400" />
+                  <button onClick={() => handleInjectGuidance('Hi! Your profile looks great. Could you please send over an updated copy of your resume for our team to review?')} className="flex items-center justify-between rounded-xl border border-[var(--color-primary)]/15 bg-[var(--color-surface)] px-3 py-2 text-left text-xs font-bold theme-text transition-colors hover:border-[var(--color-primary)]/30 hover:text-[var(--color-primary)]">
+                    Request resume <ArrowRightCircle className="h-3.5 w-3.5 text-[var(--color-primary)]" />
                   </button>
-                  <button 
-                    onClick={() => handleInjectGuidance("We would love to move you forward to the technical screening phase. Please let me know your availability for next week.")}
-                    className="flex items-center justify-between px-3 py-2 theme-surface border border-blue-100 rounded-xl text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700 transition-colors text-left"
-                  >
-                    Schedule Screen <ArrowRightCircle className="w-3.5 h-3.5 text-blue-400" />
+                  <button onClick={() => handleInjectGuidance('We would love to move you forward to the technical screening phase. Please let me know your availability for next week.')} className="flex items-center justify-between rounded-xl border border-[var(--color-primary)]/15 bg-[var(--color-surface)] px-3 py-2 text-left text-xs font-bold theme-text transition-colors hover:border-[var(--color-primary)]/30 hover:text-[var(--color-primary)]">
+                    Schedule screen <ArrowRightCircle className="h-3.5 w-3.5 text-[var(--color-primary)]" />
                   </button>
-                  <button 
-                    onClick={() => handleInjectGuidance("Thank you for your time. At this moment we have decided to move forward with other candidates, but we will keep your profile on file.")}
-                    className="flex items-center justify-between px-3 py-2 theme-surface border border-blue-100 rounded-xl text-xs font-bold text-slate-700 hover:border-red-300 hover:text-red-600 transition-colors text-left"
-                  >
-                    Send Rejection <ArrowRightCircle className="w-3.5 h-3.5 text-red-400" />
+                  <button onClick={() => handleInjectGuidance('Thank you for your time. At this moment we have decided to move forward with other candidates, but we will keep your profile on file.')} className="flex items-center justify-between rounded-xl border border-[var(--color-danger)]/15 bg-[var(--color-surface)] px-3 py-2 text-left text-xs font-bold theme-text transition-colors hover:border-[var(--color-danger)]/30 hover:text-[var(--color-danger)]">
+                    Send rejection <ArrowRightCircle className="h-3.5 w-3.5 text-[var(--color-danger)]" />
                   </button>
                 </div>
               </div>
             )}
 
             {activeChat?.jobContext?.title && (
-              <div className="theme-panel/50 p-4 border theme-border/60 rounded-2xl space-y-3.5">
-                <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                  <Briefcase className="w-3.5 h-3.5 text-blue-500" /> Role Sourcing Card
+              <div className="space-y-3.5 rounded-[24px] border theme-border bg-[var(--color-surface)] p-4 shadow-sm">
+                <h4 className="mb-2 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.24em] theme-muted">
+                  <Briefcase className="h-3.5 w-3.5 text-[var(--color-primary)]" /> Role card
                 </h4>
-                <div className="text-xs font-bold text-slate-700 leading-snug theme-surface border theme-border/40 p-2 rounded-xl shadow-inner mb-2">
+                <div className="rounded-xl border theme-border bg-[var(--color-surface-alt)] p-2 text-xs font-bold leading-snug theme-text">
                   {activeChat.jobContext.title}
                 </div>
                 <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className="text-slate-400">Pipeline Status</span>
-                  <span className="font-extrabold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">
-                    {activeChat.jobContext.status || 'Discussions'}
-                  </span>
+                  <span className="theme-muted">Pipeline status</span>
+                  <span className="rounded-md border border-[var(--color-primary)]/15 bg-[var(--color-primary-bg)] px-2 py-0.5 text-[var(--color-primary)]">{activeChat.jobContext.status || 'Discussions'}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className="text-slate-400">Salary Target</span>
-                  <span className="font-bold text-slate-800">{activeChat.jobContext.salary || 'Competitive'}</span>
+                  <span className="theme-muted">Salary target</span>
+                  <span className="theme-text">{activeChat.jobContext.salary || 'Competitive'}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className="text-slate-400">Work Setup</span>
-                  <span className="font-bold text-slate-800">{activeChat.jobContext.location || 'Distributed'}</span>
+                  <span className="theme-muted">Work setup</span>
+                  <span className="theme-text">{activeChat.jobContext.location || 'Distributed'}</span>
                 </div>
               </div>
             )}
 
             {activeChat?.jobContext?.nextStep && (
-              <div className="bg-amber-50/50 p-4 rounded-2xl border border-amber-200/60 shadow-sm space-y-3">
-                <h4 className="font-extrabold text-amber-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-amber-600" /> Next Milestone
+              <div className="space-y-3 rounded-[24px] border border-[var(--color-warning)]/15 bg-[var(--color-warning-bg)] p-4 shadow-sm">
+                <h4 className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.24em] text-[var(--color-warning)]">
+                  <Calendar className="h-3.5 w-3.5" /> Next milestone
                 </h4>
-                <p className="text-amber-800 font-bold text-xs leading-relaxed theme-surface/80 p-2.5 border border-amber-200/40 rounded-xl shadow-inner">
+                <p className="rounded-xl border border-[var(--color-warning)]/15 bg-[var(--color-surface)] p-2.5 text-xs font-bold leading-relaxed theme-text">
                   {activeChat.jobContext.nextStep}
                 </p>
-                <button className="w-full bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black py-2 rounded-xl transition-colors shadow-sm">
-                  Synchronize Google Calendar
+                <button className="w-full rounded-xl bg-[var(--color-warning)] px-3 py-2 text-[11px] font-black text-white transition-colors hover:bg-[var(--color-warning)]/90">
+                  Sync calendar
                 </button>
               </div>
             )}
 
-            <div className="p-4 theme-panel border theme-border/60 rounded-2xl flex gap-2.5 items-start text-slate-400 text-[11px] font-medium leading-relaxed">
-              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-              <p>End-to-end transport layer context tracking encryption is active across this direct communication tunnel frame.</p>
+            <div className="flex items-start gap-2.5 rounded-[24px] border theme-border bg-[var(--color-surface)] p-4 text-[11px] font-medium leading-relaxed theme-muted">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-success)]" />
+              <p>End-to-end transport layer encryption and context tracking are active across this conversation tunnel.</p>
             </div>
           </div>
         </div>

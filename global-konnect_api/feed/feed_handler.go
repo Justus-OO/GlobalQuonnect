@@ -306,7 +306,6 @@ func CreatePost(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Post published successfully"})
 }
 
-// ... existing code ...
 
 func AddComment(c *gin.Context) {
 	userID, _ := c.Get("userID")

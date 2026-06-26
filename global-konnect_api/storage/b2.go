@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"time" // Added for presigned URL expiration
 
 	"global-konnect-api/config" // Your custom DB config package
 
@@ -17,9 +18,10 @@ import (
 )
 
 var (
-	s3Client    *s3.Client
-	bucketName  string
-	endpointURL string
+	s3Client      *s3.Client
+	presignClient *s3.PresignClient // Added to handle private bucket signatures
+	bucketName    string
+	endpointURL   string
 )
 
 func InitB2() error {
@@ -29,18 +31,7 @@ func InitB2() error {
 	endpointURL = config.Get("BACKBLAZE_ENDPOINT", "")
 	bucketName = config.Get("BACKBLAZE_BUCKET", "")
 
-	//// Verify connectivity by logging status (Mask the secret key!)
-	//maskedKey := "NULL"
-	//if len(appKey) > 4 {
-	//	maskedKey = appKey[:4] + "********"
-	//}
-	//
-	//log.Printf("[B2 Init] Initializing connection to endpoint: %s", endpointURL)
-	//log.Printf("[B2 Init] Using KeyID: %s | Bucket: %s", keyID, bucketName)
-	//log.Printf("[B2 Init] Using AppKey: %s", maskedKey)
-
 	if keyID == "" || appKey == "" || endpointURL == "" || bucketName == "" {
-		//log.Printf("[B2 ERROR] Missing configuration!")
 		return fmt.Errorf("missing Backblaze B2 configuration in database system_configs")
 	}
 
@@ -57,7 +48,6 @@ func InitB2() error {
 		awsConfig.WithEndpointResolverWithOptions(customResolver),
 	)
 	if err != nil {
-		//log.Printf("[B2 ERROR] SDK Load Error: %v", err)
 		return fmt.Errorf("unable to load SDK config: %v", err)
 	}
 
@@ -68,13 +58,15 @@ func InitB2() error {
 		Bucket: aws.String(bucketName),
 	})
 	if err != nil {
-		//log.Printf("[B2 ERROR] Bucket access failed: %v", err)
 		return fmt.Errorf("could not access bucket %s: %v", bucketName, err)
 	}
 
-	//log.Printf("[B2 Init] Connection established successfully.")
+	// Initialize the Presign Client for generating temporary URLs
+	presignClient = s3.NewPresignClient(s3Client)
+
 	return nil
 }
+
 func UploadFile(file *multipart.FileHeader, folderPath string) (string, error) {
 	if s3Client == nil {
 		return "", fmt.Errorf("storage client is not initialized")
@@ -115,7 +107,7 @@ func UploadFile(file *multipart.FileHeader, folderPath string) (string, error) {
 		Key:         aws.String(newFileName),
 		Body:        src,
 		ContentType: aws.String(contentType),
-		ACL:         "public-read",
+		// REMOVED ACL: "public-read" -> Bucket stays private
 	})
 
 	if err != nil {
@@ -123,7 +115,32 @@ func UploadFile(file *multipart.FileHeader, folderPath string) (string, error) {
 		return "", err
 	}
 
-	publicURL := fmt.Sprintf("%s/file/%s/%s", endpointURL, bucketName, newFileName)
-	fmt.Printf("[DEBUG] Successfully uploaded. URL: %s\n", publicURL)
-	return publicURL, nil
+	// FIX: Return ONLY the Key (newFileName) so it can be signed during feed retrieval
+	fmt.Printf("[DEBUG] Successfully uploaded. Key saved to DB: %s\n", newFileName)
+	return newFileName, nil
+}
+
+// GetPresignedURL generates a secure, temporary link for private bucket files
+func GetPresignedURL(fileKey string) (string, error) {
+	if presignClient == nil {
+		// Fallback initialization just in case
+		if s3Client == nil {
+			return "", fmt.Errorf("storage client is not initialized")
+		}
+		presignClient = s3.NewPresignClient(s3Client)
+	}
+
+	req, err := presignClient.PresignGetObject(context.TODO(), &s3.GetObjectInput{
+		Bucket: aws.String(bucketName),
+		Key:    aws.String(fileKey),
+	}, func(opts *s3.PresignOptions) {
+		// Set the link to expire in 1 hour
+		opts.Expires = time.Duration(1) * time.Hour
+	})
+
+	if err != nil {
+		return "", fmt.Errorf("could not get presigned url: %v", err)
+	}
+
+	return req.URL, nil
 }

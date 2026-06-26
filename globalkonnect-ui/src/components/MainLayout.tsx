@@ -5,24 +5,16 @@ import Footer from './Footer';
 
 export default function MainLayout() {
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50/50">
-      {/* Top sticky navigation */}
+    <div className="flex h-screen flex-col overflow-hidden bg-[var(--body-bg)]">
       <Header />
-      
-      {/* Main workspace area */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left side navigation */}
+
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar />
-        
-        {/* Right side content area */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-y-auto relative">
-          
-          {/* 👇 FIX: Removed max-w-7xl and mx-auto */}
-          <div className="p-6 flex-1 w-full">
-            <Outlet /> 
+
+        <main className="flex flex-1 min-w-0 flex-col overflow-y-auto relative">
+          <div className="flex-1 w-full p-6">
+            <Outlet />
           </div>
-          
-          {/* Footer sticks to the bottom of the content area */}
           <Footer />
         </main>
       </div>

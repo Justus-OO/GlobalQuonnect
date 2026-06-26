@@ -1,4 +1,3 @@
-import React from 'react';
 import clsx from 'clsx';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -132,8 +131,8 @@ export default function Sidebar() {
   return (
     <>
       {/* 1. The Main Sidebar Navigation */}
-      <aside className="w-20 bg-[var(--color-surface)] backdrop-blur-xl border-r border-[var(--color-border)] hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-16 items-center py-6 z-20">
-        <nav className="flex-1 w-full px-4 space-y-3 custom-scrollbar overflow-y-auto mt-2">
+      <aside className="w-20 shrink-0 bg-[var(--color-surface)]/95 backdrop-blur-xl border-r border-[var(--color-border)] hidden md:flex flex-col h-[calc(100vh-4rem)] sticky top-0 self-start items-center py-6 z-20 overflow-hidden">
+        <nav className="flex-1 w-full px-4 space-y-3 mt-2 pb-2">
           {mainNavItems.map((item) => (
             <SidebarItem key={item.name} item={item} />
           ))}

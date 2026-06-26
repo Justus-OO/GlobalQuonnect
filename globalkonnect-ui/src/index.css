@@ -25,8 +25,8 @@
     --color-muted: #64748b;
     --color-surface: #ffffff;
     --color-surface-alt: #f8fafc;
-    --color-border: #e2e8f0;
-    --color-shadow: rgba(15, 23, 42, 0.08);
+    --color-border: transparent;
+    --color-shadow: transparent;
     --color-primary: #2563eb;
     --color-primary-strong: #1d4ed8;
     --color-primary-bg: #eff6ff;
@@ -57,8 +57,8 @@
     --color-muted: #94a3b8;
     --color-surface: #0f172a;
     --color-surface-alt: #111827;
-    --color-border: #334155;
-    --color-shadow: rgba(15, 23, 42, 0.45);
+    --color-border: transparent;
+    --color-shadow: transparent;
     --color-primary: #60a5fa;
     --color-primary-strong: #3b82f6;
     --color-primary-bg: #1e293b;
@@ -153,6 +153,18 @@
 
   .theme-border {
     border-color: var(--color-border);
+  }
+
+  /* Remove all Tailwind border, shadow, ring, and outline utilities across the app pages */
+  #root *,
+  #root *::before,
+  #root *::after {
+    border: none !important;
+    border-color: transparent !important;
+    border-width: 0 !important;
+    border-style: none !important;
+    box-shadow: none !important;
+    outline: none !important;
   }
 
   .theme-text {

@@ -15,10 +15,84 @@ interface FeedPost extends Post {
   mediaUrl?: string | null;
   imageUrl?: string | null;
   image?: string | null;
+  mediaPayload?: Record<string, unknown> | null;
   repostedBy?: string;
   commentsList?: Array<{ id: string; author: string; text: string; time: string; avatarGradient: string }>;
   isOptimistic?: boolean;
 }
+
+const isLikelySignedImageUrl = (candidateUrl: string): boolean => {
+  if (!candidateUrl) return false;
+  if (candidateUrl.startsWith('data:') || candidateUrl.startsWith('/')) return true;
+
+  try {
+    const parsedUrl = new URL(candidateUrl);
+    const query = parsedUrl.searchParams.toString();
+    return /(^|[?&])(X-Amz-|Signature|Expires|AWSAccessKeyId|token=)/i.test(query) || parsedUrl.origin === window.location.origin;
+  } catch {
+    return false;
+  }
+};
+
+const isLikelyStorageImageUrl = (candidateUrl: string): boolean => {
+  if (!candidateUrl) return false;
+
+  try {
+    const host = new URL(candidateUrl).hostname.toLowerCase();
+    return host.includes('s3') || host.includes('backblazeb2') || host.includes('storage.googleapis.com') || host.includes('amazonaws.com') || host.includes('cloudfront.net');
+  } catch {
+    return false;
+  }
+};
+
+const isSafeDirectImageUrl = (candidateUrl: string): boolean => {
+  if (!candidateUrl) return false;
+  if (candidateUrl.startsWith('data:') || candidateUrl.startsWith('/')) return true;
+  return !isLikelyStorageImageUrl(candidateUrl) || isLikelySignedImageUrl(candidateUrl);
+};
+
+const getPostImageUrl = (post: FeedPost): string | null => {
+  const nestedMedia = (post as FeedPost & { media?: Record<string, unknown> }).media;
+  const candidateValues = [
+    post.mediaUrl,
+    post.imageUrl,
+    post.image,
+    post.mediaPayload?.mediaUrl,
+    post.mediaPayload?.imageUrl,
+    post.mediaPayload?.image,
+    post.mediaPayload?.url,
+    post.mediaPayload?.fileUrl,
+    post.mediaPayload?.src,
+    post.mediaPayload?.signedUrl,
+    post.mediaPayload?.signed_url,
+    post.mediaPayload?.presignedUrl,
+    post.mediaPayload?.presigned_url,
+    post.mediaPayload?.secureUrl,
+    post.mediaPayload?.secure_url,
+    post.mediaPayload?.fileKey,
+    post.mediaPayload?.key,
+    post.mediaPayload?.storageKey,
+    post.mediaPayload?.path,
+    nestedMedia?.mediaUrl,
+    nestedMedia?.imageUrl,
+    nestedMedia?.image,
+    nestedMedia?.url,
+    nestedMedia?.fileUrl,
+    nestedMedia?.src,
+    nestedMedia?.signedUrl,
+    nestedMedia?.signed_url,
+    nestedMedia?.presignedUrl,
+    nestedMedia?.presigned_url,
+    nestedMedia?.secureUrl,
+    nestedMedia?.secure_url,
+    nestedMedia?.fileKey,
+    nestedMedia?.key,
+    nestedMedia?.storageKey,
+    nestedMedia?.path,
+  ];
+
+  return candidateValues.find((value): value is string => typeof value === 'string' && value.trim().length > 0) ?? null;
+};
 
 export default function ProfessionalFeed() {
   const navigate = useNavigate();
@@ -29,6 +103,8 @@ export default function ProfessionalFeed() {
   const [sidebar, setSidebar] = useState<SidebarData | null>(null);
   const [followedTags, setFollowedTags] = useState<string[]>([]);
   const [loadingStates, setLoadingStates] = useState<Record<string, boolean>>({});
+  const [resolvedImageUrls, setResolvedImageUrls] = useState<Record<string, string>>({});
+  const [imageLoadErrors, setImageLoadErrors] = useState<Record<string, boolean>>({});
   
   // --- UI State ---
   const [isLoading, setIsLoading] = useState(true);
@@ -175,12 +251,13 @@ export default function ProfessionalFeed() {
       author: {
         id: currentUser?.id || 'local-user',
         name: currentUser?.full_name || 'You',
-        headline: currentUser?.headline || 'Tech Professional',
+        headline: currentUser?.role || 'Tech Professional',
         time: 'Just now',
         avatarGradient: 'theme-primary-gradient',
       },
       content: finalContent,
       type: finalType,
+      tags: [],
       mediaUrl: mediaPreview,
       metrics: { likes: 0, comments: 0, reposts: 0 },
       isLiked: false,
@@ -376,11 +453,46 @@ export default function ProfessionalFeed() {
 
   const colors = useTheme();
 
+  useEffect(() => {
+    const pendingLoads = posts.filter((post) => {
+      const candidateUrl = getPostImageUrl(post);
+      const hasAttemptedLoad = Object.prototype.hasOwnProperty.call(resolvedImageUrls, post.id) || Boolean(imageLoadErrors[post.id]);
+      return Boolean(candidateUrl) && !hasAttemptedLoad;
+    });
+
+    pendingLoads.forEach((post) => {
+      const candidateUrl = getPostImageUrl(post);
+      if (!candidateUrl) return;
+
+      const resolveImage = async () => {
+        if (isSafeDirectImageUrl(candidateUrl)) {
+          setResolvedImageUrls((current) => ({ ...current, [post.id]: candidateUrl }));
+          return;
+        }
+
+        try {
+          const signedUrl = await feedService.resolveMediaUrl(candidateUrl);
+          if (signedUrl) {
+            setResolvedImageUrls((current) => ({ ...current, [post.id]: signedUrl }));
+            return;
+          }
+        } catch {
+          // Ignore resolution errors and fall back to an empty image state.
+        }
+
+        setResolvedImageUrls((current) => ({ ...current, [post.id]: '' }));
+        setImageLoadErrors((current) => ({ ...current, [post.id]: true }));
+      };
+
+      void resolveImage();
+    });
+  }, [posts, resolvedImageUrls, imageLoadErrors]);
+
   return (
     <div className="w-full h-full font-sans pb-12 overflow-x-hidden" style={{ backgroundColor: colors.background }}>
       
       {/* Hidden Global File Input */}
-      <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="image/*,.pdf,.doc,.docx" />
+      <input id="feed-file-input" name="feed-file-input" type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept="image/*,.pdf,.doc,.docx" />
 
       {/* --- SHARE / SEND MODAL --- */}
       {shareModalOpen && postToShare && (
@@ -396,6 +508,8 @@ export default function ProfessionalFeed() {
               <div className="relative mb-4">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-(--color-muted)" />
                 <input 
+                  id="share-search"
+                  name="share-search"
                   type="text" 
                   placeholder="Search connections..." 
                   value={shareSearch}
@@ -404,6 +518,8 @@ export default function ProfessionalFeed() {
                 />
               </div>
               <textarea 
+                id="share-message"
+                name="share-message"
                 rows={2}
                 placeholder="Add an optional message..."
                 value={shareMessage}
@@ -476,6 +592,8 @@ export default function ProfessionalFeed() {
             {/* Modal Body */}
             <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
               <textarea 
+                id="post-compose"
+                name="post-compose"
                 rows={5}
                 placeholder="What do you want to talk about?"
                 value={postInput}
@@ -505,6 +623,8 @@ export default function ProfessionalFeed() {
                   {pollOptions.map((opt, index) => (
                     <div className="relative group" key={index}>
                       <input 
+                        id={`poll-option-${index + 1}`}
+                        name={`poll-option-${index + 1}`}
                         type="text"
                         placeholder={`Option ${index + 1}`}
                         value={opt}
@@ -597,6 +717,8 @@ export default function ProfessionalFeed() {
             <div className="flex items-center gap-2 text-xs font-bold text-(--color-muted)">
               Sort by: 
               <select 
+                id="feed-sort"
+                name="feed-sort"
                 value={activeFilter}
                 onChange={(e) => setActiveFilter(e.target.value)}
                 className="bg-transparent text-(--color-text) font-extrabold outline-none cursor-pointer hover:text-(--color-primary) transition-colors"
@@ -671,17 +793,34 @@ export default function ProfessionalFeed() {
               )}
 
               {/* IMAGE / MEDIA RENDERING */}
-              {(post.mediaUrl || post.imageUrl || post.image) && (
-                <div className="px-5 pb-5">
-                  <div className="rounded-2xl overflow-hidden border theme-border shadow-sm">
-                    <img 
-                      src={post.mediaUrl || post.imageUrl || post.image || ''} 
-                      alt="Post media" 
-                      className="w-full object-cover max-h-[600px] hover:scale-[1.02] transition-transform duration-700 cursor-pointer"
-                    />
+              {(() => {
+                const postImageUrl = getPostImageUrl(post);
+                const resolvedImageUrl = postImageUrl ? resolvedImageUrls[post.id] || postImageUrl : '';
+                const shouldRenderImage = Boolean(postImageUrl) && Boolean(resolvedImageUrl) && !imageLoadErrors[post.id];
+
+                return postImageUrl ? (
+                  <div className="px-5 pb-5">
+                    <div className="rounded-2xl overflow-hidden border theme-border shadow-sm bg-(--color-surface-alt)">
+                      {shouldRenderImage ? (
+                        <img 
+                          src={resolvedImageUrl}
+                          alt="Post media"
+                          loading="lazy"
+                          onError={() => {
+                            setResolvedImageUrls((current) => ({ ...current, [post.id]: '' }));
+                            setImageLoadErrors((current) => ({ ...current, [post.id]: true }));
+                          }}
+                          className="w-full object-cover max-h-[600px] hover:scale-[1.02] transition-transform duration-700 cursor-pointer"
+                        />
+                      ) : (
+                        <div className="flex min-h-[220px] items-center justify-center px-6 py-8 text-center text-sm font-semibold text-(--color-muted)">
+                          Media unavailable for this post.
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                ) : null;
+              })()}
               
               {/* TAGS */}
               {post.tags && post.tags.length > 0 && (
@@ -832,6 +971,8 @@ export default function ProfessionalFeed() {
                     </div>
                     <div className="flex-1 relative">
                       <input 
+                        id={`comment-${post.id}`}
+                        name={`comment-${post.id}`}
                         type="text" 
                         placeholder="Add a professional comment..." 
                         value={commentInput}
@@ -919,6 +1060,8 @@ export default function ProfessionalFeed() {
               <form onSubmit={handleAddTagSubmit} className="flex items-center px-3.5 py-1.5 rounded-xl border border-dashed theme-border focus-within:border-(--color-primary) transition-colors bg-(--body-bg)">
                 <span className="text-(--color-muted) font-bold mr-1">#</span>
                 <input 
+                  id="follow-tag-input"
+                  name="follow-tag-input"
                   value={newTagInput} 
                   onChange={e => setNewTagInput(e.target.value)} 
                   placeholder="Add topic" 

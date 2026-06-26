@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  X, UploadCloud, Sparkles, ChevronRight, Send, Check, 
+  X as CloseIcon, UploadCloud, Sparkles, ChevronRight, Send, Check, 
   FileText, AlertCircle, Save, CheckCircle2,
   Loader2, Building, PenTool, ExternalLink
 } from 'lucide-react';
@@ -434,64 +434,64 @@ export default function ApplyModal({ isOpen, onClose, job }: ApplyModalProps) {
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       {/* Backdrop */}
-      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" onClick={onClose}></div>
+      <div className="fixed inset-0 bg-[var(--color-backdrop)] backdrop-blur-sm transition-opacity" onClick={onClose}></div>
       
       {/* Sleek Centered Modal */}
-      <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="relative bg-[var(--color-surface)] text-[var(--color-text)] rounded-3xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200 border border-[var(--color-border)]">
         
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white z-10 shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--color-border)] bg-[var(--color-surface)] z-10 shrink-0">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">{job.company}</h2>
-            <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+            <h2 className="text-base font-extrabold theme-text">{job.company}</h2>
+            <p className="text-xs font-semibold theme-muted flex items-center gap-1.5">
               Applying for {job.title}
             </p>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900 rounded-full transition-colors">
-            <X className="w-5 h-5" />
+          <button onClick={onClose} className="p-2 text-[var(--color-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)] rounded-full transition-colors">
+            <CloseIcon className="w-5 h-5" />
           </button>
         </div>
 
         {/* Sleek Horizontal Progress Bar */}
         {!isDone && (
-          <div className="bg-slate-50/50 px-6 py-3 border-b border-slate-100 flex items-center gap-4 shrink-0">
+          <div className="bg-[var(--color-surface-alt)] px-6 py-3 border-b border-[var(--color-border)] flex items-center gap-4 shrink-0">
             <div className="flex-1 flex gap-1.5">
               {STEPS.map(s => (
-                <div key={s.id} className={`h-1.5 rounded-full flex-1 transition-all duration-300 ${step >= s.id ? 'bg-blue-600' : 'bg-slate-200'}`} />
+                <div key={s.id} className={`h-1.5 rounded-full flex-1 transition-all duration-300 ${step >= s.id ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-border)]'}`} />
               ))}
             </div>
-            <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+            <span className="text-[10px] font-extrabold theme-muted uppercase tracking-wider whitespace-nowrap">
               Step {step} / {STEPS.length}
             </span>
           </div>
         )}
 
         {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:px-10 md:py-8 bg-white">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:px-10 md:py-8 bg-[var(--color-surface)]">
           {renderStepContent()}
         </div>
 
         {/* Action Footer */}
         {!isDone && (
-          <div className="p-5 border-t border-slate-100 bg-slate-50/50 flex justify-between items-center shrink-0">
-            <button onClick={handleSaveDraft} className="text-xs font-bold text-slate-500 hover:text-slate-900 flex items-center gap-1.5 transition-colors">
+          <div className="p-5 border-t border-[var(--color-border)] bg-[var(--color-surface-alt)] flex justify-between items-center shrink-0">
+            <button onClick={handleSaveDraft} className="text-xs font-bold theme-muted hover:text-[var(--color-text)] flex items-center gap-1.5 transition-colors">
               <Save className="w-4 h-4" /> 
-              {isSaved ? <span className="text-emerald-600">Saved</span> : 'Save Draft'}
+              {isSaved ? <span className="text-[var(--color-success)]">Saved</span> : 'Save Draft'}
             </button>
             
             <div className="flex gap-3">
               {step > 1 && (
-                <button onClick={() => setStep(step - 1)} className="px-5 py-2 border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-white shadow-sm transition-colors active:scale-95">
+                <button onClick={() => setStep(step - 1)} className="px-5 py-2 border border-[var(--color-border)] text-[var(--color-text)] text-sm font-bold rounded-xl hover:bg-[var(--color-surface)] shadow-sm transition-colors active:scale-95">
                   Back
                 </button>
               )}
               
               {step < 5 ? (
-                <button onClick={() => setStep(step + 1)} disabled={step === 1 && !file} className="px-6 py-2 bg-slate-900 text-white text-sm font-bold rounded-xl shadow-md hover:bg-slate-800 disabled:opacity-50 transition-all flex items-center gap-1.5 active:scale-95">
+                <button onClick={() => setStep(step + 1)} disabled={step === 1 && !file} className="px-6 py-2 bg-[var(--color-primary)] text-[var(--color-surface)] text-sm font-bold rounded-xl shadow-md hover:bg-[var(--color-primary-strong)] disabled:opacity-50 transition-all flex items-center gap-1.5 active:scale-95">
                   Next <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (
-                <button onClick={handleSubmit} disabled={isSubmitting} className="px-6 py-2 bg-blue-600 text-white text-sm font-bold rounded-xl shadow-[0_4px_14px_0_rgb(37,99,235,0.39)] hover:shadow-[0_6px_20px_rgba(37,99,235,0.23)] disabled:opacity-70 transition-all flex items-center gap-1.5 active:scale-95">
+                <button onClick={handleSubmit} disabled={isSubmitting} className="px-6 py-2 bg-[var(--color-primary)] text-[var(--color-surface)] text-sm font-bold rounded-xl shadow-[0_4px_14px_0_rgb(37,99,235,0.39)] hover:shadow-[0_6px_20px_rgba(37,99,235,0.23)] disabled:opacity-70 transition-all flex items-center gap-1.5 active:scale-95">
                   {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Submitting</> : <><Send className="w-4 h-4" /> Submit</>}
                 </button>
               )}
