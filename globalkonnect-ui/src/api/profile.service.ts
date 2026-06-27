@@ -123,9 +123,6 @@ export const profileService = {
 
 parseCV: async (file: File): Promise<Partial<ProfileData>> => { const formData = new FormData(); formData.append('cv', file); try { const response = await apiClient.post<Partial<ProfileData>>('/profile/parse-cv', formData, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 45000, }); return response.data; } catch (error: any) { if (error.code === 'ECONNABORTED') { throw new Error("CV analysis service is timing out. Please check your connection or try a smaller file."); } throw error; } },
 
-  // ========================================
-  // NETWORK
-  // ========================================
 
   getNetwork: async (): Promise<
     NetworkUser[]

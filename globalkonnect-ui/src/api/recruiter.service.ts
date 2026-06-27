@@ -1,3 +1,4 @@
+import type { ConnectionUser } from '../pages/user/chat/Chat';
 import { apiClient } from './client';
 
 // ============================================================================
@@ -82,7 +83,7 @@ export interface Applicant {
   jobId: string;
   jobTitle: string;
   matchScore: number;
-  stage: 'Sourced' | 'Screening' | 'Interview' | 'Offer' | 'Rejected';
+  stage: 'New' | 'Screening' | 'Interview' | 'Offer' | 'Rejected';
   appliedDate: string;
   lastActive: string;
   avatarInitials: string;
@@ -109,7 +110,7 @@ export const recruiterATSService = {
     return response.data;
   },
 
-  // Move candidate to a new stage (Sourced, Screening, Interview, Offer, Rejected)
+  // Move candidate to a new stage (New, Screening, Interview, Offer, Rejected)
   updateStage: async (applicantId: string, stage: string, interviewDate?: string) => {
     const response = await apiClient.put(`/recruiter/ats/applicants/${applicantId}/stage`, {
       stage,

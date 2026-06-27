@@ -9,20 +9,30 @@ pnpm-debug.log*
 .pnpm-store/
 
 # =========================
-# Next.js (Frontend)
+# Frontend (Next.js / Vite)
 # =========================
 .next/
 out/
 build/
+dist/
 next-env.d.ts
 .swc/
 
 # =========================
-# NestJS (Backend)
-# =========================
-dist/
-dist-tsc/
-.tsbuildinfo
+# Go (Backend)
+
+# Ignore general compiled binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Ignore Go workspace files (usually local only)
+go.work
+go.work.sum
 
 # =========================
 # Environment Variables
