@@ -157,10 +157,23 @@ func GetFeed(c *gin.Context) {
 			},
 		}
 
-		// Handle Optional Media payload (B2 Bucket Images)
-		if url, ok := media["mediaUrl"].(string); ok {
-			postMap["mediaUrl"] = url
+		// Handle Optional Media payload (B2 Bucket Images) with Presigned URLs
+		if fileKey, ok := media["mediaUrl"].(string); ok {
+			// Check if it's already a full URL (to prevent breaking old posts in the DB)
+			if strings.HasPrefix(fileKey, "http") {
+				postMap["mediaUrl"] = fileKey
+			} else {
+				// It's a private key! Generate the secure 1-hour link on the fly
+				signedUrl, err := storage.GetPresignedURL(fileKey)
+				if err == nil {
+					postMap["mediaUrl"] = signedUrl
+				} else {
+					fmt.Printf("[DEBUG] Failed to sign URL for %s: %v\n", fileKey, err)
+					postMap["mediaUrl"] = nil
+				}
+			}
 		}
+
 		if repostedBy, ok := media["repostedBy"].(string); ok {
 			postMap["repostedBy"] = repostedBy
 		}
@@ -220,10 +233,6 @@ func GetFeed(c *gin.Context) {
 
 	c.JSON(http.StatusOK, posts)
 }
-
-// ============================================================================
-// 2. CREATE POST (SUPPORTS MULTIPART / B2 UPLOADS)
-// ============================================================================
 func CreatePost(c *gin.Context) {
 	userID, _ := c.Get("userID")
 
@@ -305,7 +314,6 @@ func CreatePost(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "Post published successfully"})
 }
-
 
 func AddComment(c *gin.Context) {
 	userID, _ := c.Get("userID")
