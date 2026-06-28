@@ -41,15 +41,25 @@ func CreateRequisition(c *gin.Context) {
 		return
 	}
 
-	// 2. Strict Input Binding (FIXED: Using the jobs package reference)
+	// 2. Strict Input Binding
 	var payload jobs.JobCreationPayload
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		fmt.Printf("[VALIDATION ERROR] Payload rejection: %v\n", err.Error())
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Validation failed: Ensure title and description meet minimum length requirements."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Validation failed: Check Title (req) and Description (min 50 chars)."})
 		return
 	}
 
-	// 3. Prepare JSONB Fields for Postgres
+	// 3. Dynamic Company Lookup
+	// We ignore payload.Company and look it up based on the authenticated context.
+	var companyName string
+	err = config.DB.QueryRow(context.Background(),
+		"SELECT name FROM companies WHERE id = $1", companyID).Scan(&companyName)
+
+	// Fallback: If DB query fails or name is empty, provide a clean default
+	if err != nil || strings.TrimSpace(companyName) == "" {
+		companyName = "Confidential Opportunity"
+	}
+
+	// 4. Prepare JSONB Fields
 	reqBytes, _ := json.Marshal(payload.Requirements)
 	if len(payload.Requirements) == 0 {
 		reqBytes = []byte("[]")
@@ -60,33 +70,33 @@ func CreateRequisition(c *gin.Context) {
 		benBytes = []byte("[]")
 	}
 
-	// Ensure application method has a valid fallback
-	if payload.ApplicationMethod == "" {
-		payload.ApplicationMethod = "INTERNAL"
+	appMethod := "INTERNAL"
+	if payload.ApplicationMethod != "" {
+		appMethod = payload.ApplicationMethod
 	}
 
-	// 4. Database Execution with Context Timeout
+	// 5. Database Execution
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	query := `
-            INSERT INTO jobs (
-                company_id, recruiter_id, company, title, department, location, type, work_model, 
-                salary, about, requirements, benefits, ai_screening_enabled, 
-                application_method, apply_target, urgency, status, created_at, updated_at
-            ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, 
-                $9, $10, $11, $12, $13, 
-                $14, $15, $16, 'Active', NOW(), NOW()
-            )
-            RETURNING id
-        `
+        INSERT INTO jobs (
+            company_id, recruiter_id, company, title, department, location, type, work_model, 
+            salary, about, requirements, benefits, ai_screening_enabled, 
+            application_method, apply_target, urgency, status, created_at, updated_at
+        ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, 
+            $9, $10, $11, $12, $13, 
+            $14, $15, $16, 'Active', NOW(), NOW()
+        )
+        RETURNING id
+    `
 
 	var newJobID string
 	err = config.DB.QueryRow(ctx, query,
 		companyID,
 		recruiterID,
-		strings.TrimSpace(payload.Company),
+		companyName, // Dynamically sourced
 		strings.TrimSpace(payload.Title),
 		strings.TrimSpace(payload.Department),
 		strings.TrimSpace(payload.Location),
@@ -94,27 +104,25 @@ func CreateRequisition(c *gin.Context) {
 		payload.WorkModel,
 		payload.Salary,
 		payload.Description,
-		reqBytes, // Mapped to JSONB
-		benBytes, // Mapped to JSONB
+		reqBytes,
+		benBytes,
 		payload.AIScreeningEnabled,
-		payload.ApplicationMethod,
+		appMethod,
 		strings.TrimSpace(payload.ApplyTarget),
 		payload.Urgency,
 	).Scan(&newJobID)
 
 	if err != nil {
-		fmt.Printf("[SQL ERROR - CreateRequisition] User: %v | Error: %v\n", recruiterID, err)
+		fmt.Printf("[SQL ERROR] Recruiter %v failed to create job: %v\n", recruiterID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to publish requisition. Please try again."})
 		return
 	}
 
-	// 5. Async Audit Log (Non-blocking)
+	// 6. Async Audit Log
 	go func(jobID string, rID interface{}) {
-		if _, err := config.DB.Exec(context.Background(),
+		_, _ = config.DB.Exec(context.Background(),
 			"INSERT INTO application_history (application_id, event_type, event_text, event_date) VALUES ($1, 'system', 'Job requisition published', NOW())",
-			jobID); err != nil {
-			fmt.Printf("[AUDIT LOG ERROR] Recruiter %v job %s: %v\n", rID, jobID, err)
-		}
+			jobID)
 	}(newJobID, recruiterID)
 
 	c.JSON(http.StatusOK, gin.H{
@@ -124,9 +132,6 @@ func CreateRequisition(c *gin.Context) {
 	})
 }
 
-// ============================================================================
-// 2. FETCH COMPANY JOBS WITH FUNNEL METRICS (SYNCED TO ATS)
-// ============================================================================
 func GetCompanyJobs(c *gin.Context) {
 	companyID, err := getSafeCompanyID(c)
 	if err != nil {
@@ -193,10 +198,6 @@ func GetCompanyJobs(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, companyJobs)
 }
-
-// ============================================================================
-// 3. BULK UPDATE JOB STATUS
-// ============================================================================
 func BulkUpdateJobStatus(c *gin.Context) {
 	companyID, err := getSafeCompanyID(c)
 	if err != nil {
@@ -240,9 +241,6 @@ func BulkUpdateJobStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Job statuses updated"})
 }
 
-// ============================================================================
-// 4. BULK DELETE / ARCHIVE JOBS
-// ============================================================================
 func BulkDeleteJobs(c *gin.Context) {
 	companyID, err := getSafeCompanyID(c)
 	if err != nil {

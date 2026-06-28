@@ -18,6 +18,11 @@ export interface Job {
   salary: string;
   type: string;
   workModel: string;
+  
+  // NEW: Added to match the Go backend struct updates
+  roleLevel: string; 
+  companyStage: string; 
+
   postedAt: string;
   matchScore: number;
   sponsorship: boolean;
@@ -39,7 +44,13 @@ export interface Job {
 export interface GetJobsParams {
   search?: string;
   location?: string;
-  filter?: string;
+  filter?: string; // Legacy quick filter
+  
+  // NEW: Advanced array filters (Passed as comma-separated strings to backend)
+  workModel?: string; 
+  roleLevel?: string;
+  companyStage?: string;
+  type?: string;
 }
 
 export interface ApplyResponse {
@@ -55,9 +66,15 @@ export interface ApplyResponse {
 // =========================
 
 export const jobsService = {
-  // 1. Fetch & Filter Jobs
+  // 1. Fetch & Filter Jobs (Protected / Authenticated Pipeline)
   getJobs: async (params?: GetJobsParams): Promise<Job[]> => {
     const response = await apiClient.get<Job[]>('/jobs', { params });
+    return response.data;
+  },
+
+  // NEW: Fetch & Filter Jobs (Public Pipeline - No Auth Required)
+  getPublicJobs: async (params?: GetJobsParams): Promise<Job[]> => {
+    const response = await apiClient.get<Job[]>('/jobs/public', { params });
     return response.data;
   },
 

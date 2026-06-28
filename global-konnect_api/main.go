@@ -69,9 +69,11 @@ func main() {
 	})
 	r.GET("/ws", messages.RegisterConnection)
 
+	// ==========================================
+	// PUBLIC ROUTES
+	// ==========================================
 	authRoutes := r.Group("/api/auth")
 	{
-		// --- SPLIT REGISTRATION ROUTES ---
 		authRoutes.POST("/register/seeker", auth.RegisterSeeker)
 		authRoutes.POST("/register/recruiter", auth.RegisterRecruiter)
 
@@ -81,22 +83,18 @@ func main() {
 		authRoutes.POST("/request-reset", auth.RequestPasswordReset)
 		authRoutes.POST("/reset-password", auth.ResetPassword)
 	}
+	r.GET("/api/jobs/public", jobs.GetPublicJobs)
 
 	protectedRoutes := r.Group("/api")
 	protectedRoutes.Use(middleware.RequireAuth)
 	{
-		// Auth & User Session
 		protectedRoutes.GET("/auth/me", auth.GetCurrentUser)
-
-		// Dashboard Analytics
 		protectedRoutes.GET("/dashboard/metrics", dashboard.GetDashboardMetrics)
 
-		// Profile & Resume AI
 		protectedRoutes.GET("/profile", profile.GetMyProfile)
 		protectedRoutes.PUT("/profile", profile.UpdateMyProfile)
 		protectedRoutes.POST("/profile/parse-cv", profile.ParseCV)
 
-		// Network & Billing
 		protectedRoutes.GET("/network", network.GetMyNetwork)
 		protectedRoutes.POST("/network/follow/:target_id", network.ToggleFollow)
 		protectedRoutes.POST("/billing/upgrade", billing.UpgradeToPremium)
@@ -104,13 +102,11 @@ func main() {
 		protectedRoutes.GET("/network/followers", network.GetMyFollowers) // People following me
 		protectedRoutes.GET("/network/discover", network.GetRecommendations)
 
-		// Messaging & AI Engines
 		protectedRoutes.GET("/messages/conversations", messages.GetConversations)
 		protectedRoutes.GET("/messages/:id", messages.GetChatHistory)
 		protectedRoutes.POST("/messages/:id", messages.SendMessage)
 		protectedRoutes.GET("/messages/:id/draft", messages.GetAIDraft)
 
-		// Job Board & Application Tracker
 		protectedRoutes.GET("/jobs", jobs.GetJobs)
 		protectedRoutes.POST("/jobs/:id/draft-cover-letter", jobs.DraftCoverLetter)
 		protectedRoutes.GET("/profile/generate-cv", jobs.GenerateCV)
@@ -119,12 +115,11 @@ func main() {
 		protectedRoutes.PUT("/tracker/:id/status", tracker.UpdateStatus)
 		protectedRoutes.POST("/tracker/ai-prep", tracker.GenerateAIPrep)
 
-		// Social Feed
 		protectedRoutes.GET("/feed", feed.GetFeed)
 		protectedRoutes.POST("/feed", feed.CreatePost)
 		protectedRoutes.POST("/feed/:id/like", feed.ToggleLike)
 		protectedRoutes.POST("/feed/:id/comment", feed.AddComment)
-		protectedRoutes.POST("/feed/:id/repost", feed.RepostPost) // NEW: Repost endpoint added here!
+		protectedRoutes.POST("/feed/:id/repost", feed.RepostPost)
 		protectedRoutes.POST("/feed/:id/vote", feed.VotePoll)
 		protectedRoutes.POST("/feed/user/:userId/follow", feed.ToggleFollow)
 		protectedRoutes.GET("/feed/sidebar", feed.GetSidebarData)
@@ -141,20 +136,16 @@ func main() {
 		protectedRoutes.POST("/request-reset", auth.RequestPasswordReset)
 	}
 
+	// ==========================================
+	// ADMIN ROUTES
+	// ==========================================
 	adminRoutes := r.Group("/api/admin")
-	// Note: Ensure your role middleware actually checks for "ADMIN" or "admin" exactly as it is saved in your DB.
 	adminRoutes.Use(middleware.RequireAuth, middleware.RequireRole("admin"))
 	{
-		// ==========================================
-		// SYSTEM REQUISITIONS & JOBS (NEW)
-		// ==========================================
 		adminRoutes.GET("/jobs", admin.GetSystemJobs)
 		adminRoutes.POST("/jobs/action", admin.ExecuteSystemAction)
 		adminRoutes.PUT("/jobs/:id", admin.UpdateSystemJobConfig)
 
-		// ==========================================
-		// EXISTING ADMIN ROUTES
-		// ==========================================
 		adminRoutes.GET("/users", admin.ListUsers)
 		adminRoutes.GET("/users/export", admin.ExportUsersCSV)
 		adminRoutes.POST("/users", admin.CreateUser)

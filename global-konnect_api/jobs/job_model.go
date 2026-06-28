@@ -56,12 +56,15 @@ type Job struct {
 	MatchScore int        `json:"matchScore,omitempty"`
 	AIAnalysis AIAnalysis `json:"aiAnalysis"`
 	Metrics    JobMetrics `json:"metrics,omitempty"`
+
+	RoleLevel    string `json:"roleLevel"`
+	CompanyStage string `json:"companyStage"`
 }
 
 // JobCreationPayload is used to map incoming POST requests from your React Create Modal
 type JobCreationPayload struct {
 	Title              string   `json:"title" binding:"required,min=3"`
-	Company            string   `json:"company" binding:"required"`
+	Company            string   `json:"company"`
 	Department         string   `json:"department"` // Synced with React UI
 	Location           string   `json:"location" binding:"required"`
 	Type               string   `json:"type"`

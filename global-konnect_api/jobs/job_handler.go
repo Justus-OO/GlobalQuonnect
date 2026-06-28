@@ -136,6 +136,154 @@ func GetJobs(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, jobsList)
 }
+
+func GetPublicJobs(c *gin.Context) {
+	searchQuery := c.Query("search")
+	locationQuery := c.Query("location")
+	filterQuery := c.Query("filter") // Legacy quick filter
+
+	// New Advanced Filters from Home.tsx (expected as comma-separated strings)
+	workModelQuery := c.Query("workModel")
+	roleLevelQuery := c.Query("roleLevel")
+	companyStageQuery := c.Query("companyStage")
+	typeQuery := c.Query("type")
+
+	// 1. Dynamic Parameterized Query Builder
+	whereClause := "WHERE 1=1"
+	var queryArgs []interface{}
+	argCount := 1
+
+	// Note: User ID check has been REMOVED for public access.
+
+	if searchQuery != "" {
+		whereClause += fmt.Sprintf(" AND (title ILIKE $%d OR company ILIKE $%d)", argCount, argCount)
+		queryArgs = append(queryArgs, "%"+searchQuery+"%")
+		argCount++
+	}
+
+	if locationQuery != "" {
+		whereClause += fmt.Sprintf(" AND location ILIKE $%d", argCount)
+		queryArgs = append(queryArgs, "%"+locationQuery+"%")
+		argCount++
+	}
+
+	// Legacy Quick Toggles
+	if filterQuery == "Visa Sponsored" {
+		whereClause += " AND sponsorship = true"
+	} else if filterQuery == "Remote" {
+		whereClause += fmt.Sprintf(" AND work_model ILIKE $%d", argCount)
+		queryArgs = append(queryArgs, "%Remote%")
+		argCount++
+	}
+
+	// --- Helper function for dynamic IN clauses ---
+	// Generates: AND column_name IN ($X, $Y, $Z)
+	buildInClause := func(column string, queryStr string) {
+		if queryStr == "" {
+			return
+		}
+		values := strings.Split(queryStr, ",")
+		var placeholders []string
+		for _, val := range values {
+			placeholders = append(placeholders, fmt.Sprintf("$%d", argCount))
+			queryArgs = append(queryArgs, strings.TrimSpace(val))
+			argCount++
+		}
+		whereClause += fmt.Sprintf(" AND %s IN (%s)", column, strings.Join(placeholders, ","))
+	}
+
+	// Apply Advanced Array Filters
+	buildInClause("work_model", workModelQuery)
+	buildInClause("role_level", roleLevelQuery)
+	buildInClause("company_stage", companyStageQuery)
+	buildInClause("type", typeQuery)
+
+	// 2. Execute powerful SQL combining COALESCE safety
+	// NOTE: Ensure 'role_level' and 'company_stage' exist in your jobs table!
+	query := fmt.Sprintf(`
+		SELECT 
+			id::text, 
+			COALESCE(title, 'Untitled Role') AS title, 
+			COALESCE(NULLIF(TRIM(company), ''), 'Confidential Company') AS company 
+			COALESCE(location, 'Location N/A') AS location, 
+			COALESCE(salary, 'Competitive') AS salary, 
+			COALESCE(type, 'Full-time') AS type, 
+			COALESCE(work_model, 'Flexible') AS work_model, 
+			COALESCE(role_level, 'Mid-Level') AS role_level,
+			COALESCE(company_stage, 'Enterprise') AS company_stage,
+			COALESCE(sponsorship, false) AS sponsorship, 
+			COALESCE(logo_gradient, 'from-slate-400 to-slate-500') AS logo_gradient, 
+			COALESCE(culture, '[]'::jsonb) AS culture, 
+			COALESCE(about, '') AS about, 
+			COALESCE(requirements, '[]'::jsonb) AS requirements, 
+			COALESCE(benefits, '[]'::jsonb) AS benefits,
+			TO_CHAR(created_at, 'Mon DD') AS posted_at,
+			COALESCE(TO_CHAR(deadline, 'Mon DD, YYYY'), 'Open') AS deadline_str,
+			COALESCE(deadline > CURRENT_TIMESTAMP, true) AS is_active,
+			COALESCE(application_method, 'INTERNAL') AS method,
+			COALESCE(apply_target, '') AS target,
+			COALESCE(source, 'INTERNAL') AS source
+		FROM jobs
+		%s
+		ORDER BY created_at DESC LIMIT 50
+	`, whereClause)
+
+	rows, err := config.DB.Query(context.Background(), query, queryArgs...)
+	if err != nil {
+		fmt.Printf("[JOB BOARD DB ERROR] Fetch failed: %v\n", err)
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load jobs"))
+		return
+	}
+	defer rows.Close()
+
+	var jobsList []Job
+	for rows.Next() {
+		var job Job
+		var cultureBytes, reqBytes, benBytes []byte
+
+		// Be sure to add job.RoleLevel and job.CompanyStage to your Go Job struct
+		err := rows.Scan(
+			&job.ID, &job.Title, &job.Company, &job.Location, &job.Salary,
+			&job.Type, &job.WorkModel, &job.RoleLevel, &job.CompanyStage,
+			&job.Sponsorship, &job.LogoGradient,
+			&cultureBytes, &job.About, &reqBytes, &benBytes, &job.PostedAt,
+			&job.Deadline, &job.IsActive, &job.ApplicationMethod, &job.ApplyTarget, &job.Source,
+		)
+		if err != nil {
+			fmt.Printf("[JOB BOARD ROW ERROR]: %v\n", err)
+			continue
+		}
+
+		json.Unmarshal(cultureBytes, &job.Culture)
+		json.Unmarshal(reqBytes, &job.Requirements)
+		json.Unmarshal(benBytes, &job.Benefits)
+
+		// Dynamic AI Analysis based on source
+		if job.Source == "REMOTIVE" {
+			job.MatchScore = 85
+			job.AIAnalysis = AIAnalysis{
+				Strengths: []string{"Remote work alignment"},
+				Gaps:      []string{"Verify timezone requirements"},
+				Summary:   "External listing. Perfect for flexible remote workers.",
+			}
+		} else {
+			job.MatchScore = 95
+			job.AIAnalysis = AIAnalysis{
+				Strengths: []string{"Strong technical alignment", "Direct network connection"},
+				Gaps:      []string{"Specific domain knowledge"},
+				Summary:   "Solid overall fit directly from the GlobalKonnect network.",
+			}
+		}
+
+		jobsList = append(jobsList, job)
+	}
+
+	if jobsList == nil {
+		jobsList = []Job{}
+	}
+
+	c.JSON(http.StatusOK, jobsList)
+}
 func DraftCoverLetter(c *gin.Context) {
 	ctx := context.Background()
 	userIDContext, exists := c.Get("userID")
