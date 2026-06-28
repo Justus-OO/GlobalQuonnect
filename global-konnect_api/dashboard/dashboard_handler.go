@@ -3,15 +3,32 @@ package dashboard
 import (
 	"context"
 	"fmt"
-	"global-konnect-api/config"
 	"net/http"
 
+	"global-konnect-api/config"
+	"global-konnect-api/notifications"
+
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 func GetDashboardMetrics(c *gin.Context) {
 	userID, _ := c.Get("userID")
+	userIDStr := fmt.Sprintf("%v", userID)
 	ctx := context.Background()
+
+	// Log dashboard access
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:      uuid.MustParse(userIDStr),
+			Type:        "DASHBOARD_VIEW",
+			Status:      notifications.ActivityStatusPending,
+			Description: "Accessing dashboard metrics",
+			IPAddress:   c.ClientIP(),
+			UserAgent:   c.Request.UserAgent(),
+		}
+		_ = notifications.LogActivity(ctx, logInput)
+	}()
 
 	// ==========================================
 	// 1. Fetch Aggregated KPIs
@@ -149,4 +166,13 @@ func GetDashboardMetrics(c *gin.Context) {
 		Pipeline:        pipeline,
 		RecommendedJobs: recommendedJobs,
 	})
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

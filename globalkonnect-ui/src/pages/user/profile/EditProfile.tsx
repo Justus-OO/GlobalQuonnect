@@ -1,41 +1,51 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, Wand2, UploadCloud, Plus, Trash2, 
+import {
+  ArrowLeft, Wand2, UploadCloud, Plus, Trash2,
   MapPin, Briefcase, Link2, Save,
-  CheckCircle2, Loader2, Sparkles, User, X, ArrowRight 
+  CheckCircle2, Loader2, Sparkles, User, X, ArrowRight,
+  Globe, Mail, Phone, Users, Building2
 } from 'lucide-react';
-import { profileService, type ProfileData } from '../../../api/profile.service';
+import { profileService, type ProfileData, type SeekerProfileData, type RecruiterProfileData } from '../../../api/profile.service';
 import { notify } from '../../../utils/ui';
 
-const DEFAULT_PROFILE: ProfileData = {
+const DEFAULT_SEEKER: SeekerProfileData = {
+  userType: 'seeker',
   name: '', headline: '', location: '', about: '',
   skills: [], experience: [], education: [],
   links: { linkedin: '', github: '', portfolio: '' }
+};
+
+const DEFAULT_RECRUITER: RecruiterProfileData = {
+  userType: 'recruiter',
+  companyName: '', companyTagline: '', companyLocation: '', companyAbout: '',
+  companyWebsite: '', companyLogo: '', companySize: '', companyIndustry: '',
+  companyHQ: '', companyOffices: [], supportEmail: '', supportPhone: '',
+  socialLinks: { linkedin: '', twitter: '', github: '' }
 };
 
 export default function EditProfile() {
   const navigate = useNavigate();
   const location = useLocation();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  // Detect if the user is here right after registering/first login
+
   const queryParams = new URLSearchParams(location.search);
   const isOnboarding = queryParams.get('onboarding') === 'true';
-  
-  const [profile, setProfile] = useState<ProfileData>(DEFAULT_PROFILE);
+  const userType = (queryParams.get('type') as 'seeker' | 'recruiter') || 'seeker';
+
+  const [profile, setProfile] = useState<ProfileData>(userType === 'recruiter' ? DEFAULT_RECRUITER : DEFAULT_SEEKER);
   const [isLoading, setIsLoading] = useState(true);
   const [isParsing, setIsParsing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [newSkill, setNewSkill] = useState('');
+  const [newOffice, setNewOffice] = useState('');
 
-  // 1. Fetch Profile on Mount
   useEffect(() => {
     const loadProfile = async () => {
       try {
         const data = await profileService.getProfile();
-        setProfile(data || DEFAULT_PROFILE);
+        setProfile(data || (userType === 'recruiter' ? DEFAULT_RECRUITER : DEFAULT_SEEKER));
       } catch (error) {
         console.error("Failed to load profile", error);
       } finally {
@@ -43,23 +53,23 @@ export default function EditProfile() {
       }
     };
     loadProfile();
-  }, []);
+  }, [userType]);
 
-  // 2. Handle PDF Upload & AI Parsing
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || profile.userType !== 'seeker') return;
 
     setIsParsing(true);
     try {
       const parsedData = await profileService.parseCV(file);
-      setProfile(prev => ({
-        ...prev,
-        about: parsedData.about || prev.about,
-        skills: parsedData.skills ? [...new Set([...prev.skills, ...parsedData.skills])] : prev.skills,
-        experience: parsedData.experience || prev.experience,
-        education: parsedData.education || prev.education
-      }));
+      const seekerProfile = profile as SeekerProfileData;
+      setProfile({
+        ...seekerProfile,
+        about: parsedData.about || seekerProfile.about,
+        skills: parsedData.skills ? [...new Set([...seekerProfile.skills, ...parsedData.skills])] : seekerProfile.skills,
+        experience: parsedData.experience || seekerProfile.experience,
+        education: parsedData.education || seekerProfile.education
+      });
       notify({ type: 'success', title: 'Parse Complete', message: 'Your profile has been auto-filled.' });
     } catch (error) {
       console.error("Failed to parse CV", error);
@@ -70,14 +80,12 @@ export default function EditProfile() {
     }
   };
 
-  // 3. Save Profile & Route Flow
   const handleSave = async () => {
     setIsSaving(true);
     try {
       await profileService.updateProfile(profile);
       setShowSuccess(true);
-      
-      // FLOW SYNC: If they are onboarding, push them to the dashboard automatically
+
       if (isOnboarding) {
         notify({ type: 'success', title: 'Profile Complete', message: 'Welcome to GlobalKonnect!' });
         setTimeout(() => navigate('/app/dashboard'), 1500);
@@ -90,37 +98,20 @@ export default function EditProfile() {
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const handleAddSkill = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && newSkill.trim()) {
-      e.preventDefault();
-      if (!profile.skills.includes(newSkill.trim())) {
-        setProfile({ ...profile, skills: [...profile.skills, newSkill.trim()] });
-      }
-      setNewSkill('');
-    }
-  };
-
-  const handleRemoveSkill = (skillToRemove: string) => {
-    setProfile({ ...profile, skills: profile.skills.filter(s => s !== skillToRemove) });
-  };
+  }
 
   if (isLoading) {
     return <div className="flex h-screen items-center justify-center bg-slate-50"><Loader2 className="w-10 h-10 animate-spin text-blue-600" /></div>;
   }
 
+  const isSeekerProfile = profile.userType === 'seeker';
+
   return (
     <div className="w-full px-6 md:px-12 pt-12 pb-32 font-sans bg-slate-50 min-h-screen">
-      
-      {/* Hidden File Input for AI Resume Parsing */}
-      <input 
-        type="file" accept="application/pdf" className="hidden" 
-        ref={fileInputRef} onChange={handleFileChange} 
-      />
+      <input type="file" accept="application/pdf" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
 
       <div className="max-w-5xl mx-auto">
-        {/* --- HEADER --- */}
+        {/* HEADER */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10">
           <div className="flex items-center gap-4">
             {!isOnboarding && (
@@ -130,10 +121,10 @@ export default function EditProfile() {
             )}
             <div>
               <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-                {isOnboarding ? 'Complete Your Profile' : 'Edit Profile'}
+                {isOnboarding ? 'Complete Your Profile' : 'Edit Profile'} {!isSeekerProfile && '(Recruiter)'}
               </h1>
               <p className="text-sm font-bold text-slate-500 mt-1">
-                {isOnboarding ? "Let's get you set up so the AI can start matching you." : "Update your professional identity."}
+                {isSeekerProfile ? "Update your professional identity." : "Manage your company information and connect it to public pages."}
               </p>
             </div>
           </div>
@@ -141,235 +132,463 @@ export default function EditProfile() {
 
         <div className="space-y-8">
           
-          {/* --- AUTOMATION TOOL BANNER --- */}
-          <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-blue-900 rounded-3xl p-8 shadow-xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6 border border-slate-800">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/20 blur-3xl rounded-full pointer-events-none"></div>
-            
-            <div className="relative z-10 w-full md:w-2/3">
-              <h2 className="text-xl font-black text-white flex items-center gap-2 tracking-wide">
-                <Wand2 className="w-5 h-5 text-indigo-400" /> Auto-Fill with AI
-              </h2>
-              <p className="text-sm text-slate-300 font-medium mt-2 leading-relaxed">
-                Tired of typing? Upload your latest Resume/CV and our AI will extract your experience, skills, and education instantly.
-              </p>
+          {/* AI PARSING FOR SEEKERS */}
+          {isSeekerProfile && (
+            <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-blue-900 rounded-3xl p-8 shadow-xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6 border border-slate-800">
+              <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/20 blur-3xl rounded-full pointer-events-none"></div>
+              <div className="relative z-10 w-full md:w-2/3">
+                <h2 className="text-xl font-black text-white flex items-center gap-2 tracking-wide">
+                  <Wand2 className="w-5 h-5 text-indigo-400" /> Auto-Fill with AI
+                </h2>
+                <p className="text-sm text-slate-300 font-medium mt-2 leading-relaxed">
+                  Upload your latest Resume/CV and our AI will extract your experience, skills, and education instantly.
+                </p>
+              </div>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isParsing}
+                className={`relative z-10 px-6 py-4 rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 shrink-0 w-full md:w-auto ${isParsing ? 'bg-indigo-800 text-indigo-200 cursor-wait' : 'bg-white text-slate-900 hover:bg-indigo-50 shadow-[0_0_20px_rgba(255,255,255,0.15)] active:scale-95'}`}
+              >
+                {isParsing ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Parsing Document...</>
+                ) : (
+                  <><UploadCloud className="w-4 h-4 text-blue-600" /> Upload PDF CV</>
+                )}
+              </button>
             </div>
+          )}
 
-            <button 
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isParsing}
-              className={`relative z-10 px-6 py-4 rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 shrink-0 w-full md:w-auto ${isParsing ? 'bg-indigo-800 text-indigo-200 cursor-wait' : 'bg-white text-slate-900 hover:bg-indigo-50 shadow-[0_0_20px_rgba(255,255,255,0.15)] active:scale-95'}`}
-            >
-              {isParsing ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Parsing Document...</>
-              ) : (
-                <><UploadCloud className="w-4 h-4 text-blue-600" /> Upload PDF CV</>
-              )}
-            </button>
-          </div>
-
-          {/* --- SECTION 1: BASIC INFO --- */}
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
-            <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
-              <User className="w-5 h-5 text-blue-600" /> Basic Information
-            </h3>
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Full Name</label>
-                  <input 
-                    type="text" value={profile.name} onChange={e => setProfile({...profile, name: e.target.value})}
-                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900" 
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Location</label>
-                  <div className="relative">
-                    <MapPin className="absolute left-4 top-4 w-5 h-5 text-slate-400" />
-                    <input 
-                      type="text" value={profile.location} onChange={e => setProfile({...profile, location: e.target.value})}
-                      placeholder="e.g. Remote, US"
-                      className="w-full p-4 pl-12 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900" 
+          {/* SEEKER PROFILE FORM */}
+          {isSeekerProfile && (
+            <>
+              {/* BASIC INFO */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
+                  <User className="w-5 h-5 text-blue-600" /> Basic Information
+                </h3>
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                      <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Full Name</label>
+                      <input
+                        type="text"
+                        value={(profile as SeekerProfileData).name}
+                        onChange={e => setProfile({ ...profile, name: e.target.value } as ProfileData)}
+                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Location</label>
+                      <div className="relative">
+                        <MapPin className="absolute left-4 top-4 w-5 h-5 text-slate-400" />
+                        <input
+                          type="text"
+                          value={(profile as SeekerProfileData).location}
+                          onChange={e => setProfile({ ...profile, location: e.target.value } as ProfileData)}
+                          placeholder="e.g. Remote, US"
+                          className="w-full p-4 pl-12 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Professional Headline</label>
+                    <input
+                      type="text"
+                      value={(profile as SeekerProfileData).headline}
+                      onChange={e => setProfile({ ...profile, headline: e.target.value } as ProfileData)}
+                      placeholder="e.g. Senior Full Stack Engineer"
+                      className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">About Me Summary</label>
+                    <textarea
+                      rows={4}
+                      value={(profile as SeekerProfileData).about}
+                      onChange={e => setProfile({ ...profile, about: e.target.value } as ProfileData)}
+                      className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900 resize-none leading-relaxed"
                     />
                   </div>
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Professional Headline</label>
-                <input 
-                  type="text" value={profile.headline} onChange={e => setProfile({...profile, headline: e.target.value})}
-                  placeholder="e.g. Senior Full Stack Engineer at TechCorp"
-                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900" 
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">About Me Summary</label>
-                <textarea 
-                  rows={4} value={profile.about} onChange={e => setProfile({...profile, about: e.target.value})}
-                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900 resize-none leading-relaxed" 
-                />
-              </div>
-            </div>
-          </div>
 
-          {/* --- SECTION 2: EXPERIENCE --- */}
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
-            <div className="flex items-center justify-between mb-8">
-              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 uppercase tracking-wide">
-                <Briefcase className="w-5 h-5 text-emerald-500" /> Experience
-              </h3>
-              <button 
-                onClick={() => setProfile({...profile, experience: [{id: Date.now(), role: '', company: '', dates: '', desc: ''}, ...profile.experience]})}
-                className="text-xs font-black uppercase tracking-widest text-emerald-600 bg-emerald-50 hover:bg-emerald-100 px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" /> Add Role
-              </button>
-            </div>
-            
-            <div className="space-y-6">
-              {profile.experience.map((exp, index) => (
-                <div key={exp.id || index} className="p-6 rounded-2xl border border-slate-200 bg-slate-50 relative group">
-                  <button 
-                    onClick={() => setProfile({...profile, experience: profile.experience.filter((_, i) => i !== index)})}
-                    className="absolute top-4 right-4 p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+              {/* EXPERIENCE */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                <div className="flex items-center justify-between mb-8">
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 uppercase tracking-wide">
+                    <Briefcase className="w-5 h-5 text-emerald-500" /> Experience
+                  </h3>
+                  <button
+                    onClick={() => setProfile({
+                      ...profile,
+                      experience: [{ id: Date.now(), role: '', company: '', dates: '', desc: '' }, ...(profile as SeekerProfileData).experience]
+                    } as ProfileData)}
+                    className="text-xs font-black uppercase tracking-widest text-emerald-600 bg-emerald-50 hover:bg-emerald-100 px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5"
                   >
-                    <Trash2 className="w-5 h-5" />
+                    <Plus className="w-4 h-4" /> Add Role
                   </button>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5 pr-10">
-                    <div>
-                      <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Role Title</label>
-                      <input 
-                        type="text" value={exp.role} 
-                        onChange={e => {
-                          const newExp = [...profile.experience];
-                          newExp[index].role = e.target.value;
-                          setProfile({...profile, experience: newExp});
+                </div>
+                <div className="space-y-6">
+                  {(profile as SeekerProfileData).experience.map((exp, index) => (
+                    <div key={exp.id || index} className="p-6 rounded-2xl border border-slate-200 bg-slate-50 relative group">
+                      <button
+                        onClick={() => setProfile({
+                          ...profile,
+                          experience: (profile as SeekerProfileData).experience.filter((_, i) => i !== index)
+                        } as ProfileData)}
+                        className="absolute top-4 right-4 p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                      >
+                        <Trash2 className="w-5 h-5" />
+                      </button>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5 pr-10">
+                        <div>
+                          <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Role Title</label>
+                          <input
+                            type="text"
+                            value={exp.role}
+                            onChange={e => {
+                              const newExp = [...(profile as SeekerProfileData).experience];
+                              newExp[index].role = e.target.value;
+                              setProfile({ ...profile, experience: newExp } as ProfileData);
+                            }}
+                            className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-bold text-slate-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Company</label>
+                          <input
+                            type="text"
+                            value={exp.company}
+                            onChange={e => {
+                              const newExp = [...(profile as SeekerProfileData).experience];
+                              newExp[index].company = e.target.value;
+                              setProfile({ ...profile, experience: newExp } as ProfileData);
+                            }}
+                            className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-bold text-slate-900"
+                          />
+                        </div>
+                        <div className="md:col-span-2">
+                          <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Duration</label>
+                          <input
+                            type="text"
+                            value={exp.dates}
+                            onChange={e => {
+                              const newExp = [...(profile as SeekerProfileData).experience];
+                              newExp[index].dates = e.target.value;
+                              setProfile({ ...profile, experience: newExp } as ProfileData);
+                            }}
+                            placeholder="e.g. Jan 2022 - Present"
+                            className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-bold text-slate-900"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Description & Achievements</label>
+                        <textarea
+                          rows={3}
+                          value={exp.desc}
+                          onChange={e => {
+                            const newExp = [...(profile as SeekerProfileData).experience];
+                            newExp[index].desc = e.target.value;
+                            setProfile({ ...profile, experience: newExp } as ProfileData);
+                          }}
+                          className="w-full p-4 bg-white border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium text-slate-700 resize-none"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* SKILLS & LINKS */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                  <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
+                    <Sparkles className="w-5 h-5 text-amber-500" /> Skills
+                  </h3>
+                  <div className="space-y-4">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newSkill}
+                        onChange={e => setNewSkill(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' && newSkill.trim()) {
+                            e.preventDefault();
+                            if (!(profile as SeekerProfileData).skills.includes(newSkill.trim())) {
+                              setProfile({ ...profile, skills: [...(profile as SeekerProfileData).skills, newSkill.trim()] } as ProfileData);
+                            }
+                            setNewSkill('');
+                          }
                         }}
-                        className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-bold text-slate-900" 
+                        placeholder="Add a skill..."
+                        className="flex-1 p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 text-sm font-medium"
+                      />
+                      <button
+                        onClick={() => {
+                          if (newSkill.trim() && !(profile as SeekerProfileData).skills.includes(newSkill.trim())) {
+                            setProfile({ ...profile, skills: [...(profile as SeekerProfileData).skills, newSkill.trim()] } as ProfileData);
+                            setNewSkill('');
+                          }
+                        }}
+                        className="px-4 py-3 bg-amber-50 hover:bg-amber-100 text-amber-600 rounded-xl font-bold transition-colors"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {(profile as SeekerProfileData).skills.map((skill, index) => (
+                        <div
+                          key={index}
+                          className="px-4 py-2 bg-amber-100 text-amber-900 rounded-full text-xs font-bold flex items-center gap-2 group hover:bg-rose-100"
+                        >
+                          {skill}
+                          <button
+                            onClick={() => setProfile({
+                              ...profile,
+                              skills: (profile as SeekerProfileData).skills.filter((s, i) => i !== index)
+                            } as ProfileData)}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <X className="w-3 h-3 text-amber-700 hover:text-rose-600" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                  <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
+                    <Link2 className="w-5 h-5 text-purple-500" /> Links
+                  </h3>
+                  <div className="space-y-4">
+                    {['linkedin', 'github', 'portfolio'].map(link => {
+                      const seekerProfile = profile as SeekerProfileData;
+                      const linkValue = seekerProfile.links[link as 'linkedin' | 'github' | 'portfolio'] || '';
+                      return (
+                        <div key={link}>
+                          <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">{link.charAt(0).toUpperCase() + link.slice(1)} URL</label>
+                          <input
+                            type="url"
+                            value={linkValue}
+                            onChange={e => setProfile({
+                              ...profile,
+                              links: { ...seekerProfile.links, [link]: e.target.value }
+                            } as ProfileData)}
+                            placeholder={`https://${link}.com/...`}
+                            className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-sm font-medium text-slate-900"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* RECRUITER PROFILE FORM */}
+          {!isSeekerProfile && (
+            <>
+              {/* COMPANY BASIC INFO */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
+                  <Building2 className="w-5 h-5 text-blue-600" /> Company Information
+                </h3>
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                      <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Company Name</label>
+                      <input
+                        type="text"
+                        value={(profile as RecruiterProfileData).companyName}
+                        onChange={e => setProfile({ ...profile, companyName: e.target.value } as ProfileData)}
+                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Company</label>
-                      <input 
-                        type="text" value={exp.company} 
-                        onChange={e => {
-                          const newExp = [...profile.experience];
-                          newExp[index].company = e.target.value;
-                          setProfile({...profile, experience: newExp});
-                        }}
-                        className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-bold text-slate-900" 
-                      />
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Duration</label>
-                      <input 
-                        type="text" value={exp.dates} 
-                        onChange={e => {
-                          const newExp = [...profile.experience];
-                          newExp[index].dates = e.target.value;
-                          setProfile({...profile, experience: newExp});
-                        }}
-                        placeholder="e.g. Jan 2022 - Present"
-                        className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-bold text-slate-900" 
+                      <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Company Size</label>
+                      <input
+                        type="text"
+                        value={(profile as RecruiterProfileData).companySize || ''}
+                        onChange={e => setProfile({ ...profile, companySize: e.target.value } as ProfileData)}
+                        placeholder="e.g. 100-500 employees"
+                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Description & Achievements</label>
-                    <textarea 
-                      rows={3} value={exp.desc} 
-                      onChange={e => {
-                        const newExp = [...profile.experience];
-                        newExp[index].desc = e.target.value;
-                        setProfile({...profile, experience: newExp});
-                      }}
-                      className="w-full p-4 bg-white border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium text-slate-700 resize-none" 
+                    <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Company Tagline</label>
+                    <input
+                      type="text"
+                      value={(profile as RecruiterProfileData).companyTagline}
+                      onChange={e => setProfile({ ...profile, companyTagline: e.target.value } as ProfileData)}
+                      placeholder="e.g. Connecting global talent to borderless opportunities"
+                      className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Company About</label>
+                    <textarea
+                      rows={4}
+                      value={(profile as RecruiterProfileData).companyAbout}
+                      onChange={e => setProfile({ ...profile, companyAbout: e.target.value } as ProfileData)}
+                      className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-bold text-slate-900 resize-none leading-relaxed"
                     />
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* --- SECTION 3: SKILLS & LINKS --- */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            
-            {/* Skills */}
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
-              <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
-                <Sparkles className="w-5 h-5 text-amber-500" /> Skills
-              </h3>
-              <div className="relative mb-6">
-                <input 
-                  type="text" placeholder="Type a skill and press Enter..." 
-                  value={newSkill} onChange={e => setNewSkill(e.target.value)} onKeyDown={handleAddSkill}
-                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all text-sm font-bold text-slate-900" 
-                />
               </div>
-              <div className="flex flex-wrap gap-2">
-                {profile.skills.map(skill => (
-                  <span key={skill} className="px-3.5 py-2 bg-slate-900 text-white rounded-xl text-xs font-black tracking-wide flex items-center gap-2 animate-in zoom-in duration-200">
-                    {skill}
-                    <button onClick={() => handleRemoveSkill(skill)} className="hover:text-rose-400 transition-colors">
-                      <X className="w-4 h-4" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
 
-            {/* Links */}
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
-              <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
-                <Link2 className="w-5 h-5 text-indigo-500" /> Social & Links
-              </h3>
-              <div className="space-y-5">
-                <div>
-                  <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">LinkedIn Profile</label>
-                  <input type="text" value={profile.links?.linkedin || ''} onChange={e => setProfile({...profile, links: {...profile.links, linkedin: e.target.value}})} className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-sm font-bold text-slate-900" />
+              {/* COMPANY LOCATIONS */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                <div className="flex items-center justify-between mb-8">
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 uppercase tracking-wide">
+                    <MapPin className="w-5 h-5 text-emerald-500" /> Office Locations
+                  </h3>
+                  <button
+                    onClick={() => {
+                      if (newOffice.trim()) {
+                        setProfile({
+                          ...profile,
+                          companyOffices: [...((profile as RecruiterProfileData).companyOffices || []), newOffice.trim()]
+                        } as ProfileData);
+                        setNewOffice('');
+                      }
+                    }}
+                    className="text-xs font-black uppercase tracking-widest text-emerald-600 bg-emerald-50 hover:bg-emerald-100 px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" /> Add Office
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">GitHub URL</label>
-                  <input type="text" value={profile.links?.github || ''} onChange={e => setProfile({...profile, links: {...profile.links, github: e.target.value}})} className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-sm font-bold text-slate-900" />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-black text-slate-400 mb-1.5 uppercase tracking-widest">Portfolio / Website</label>
-                  <input type="text" placeholder="https://" value={profile.links?.portfolio || ''} onChange={e => setProfile({...profile, links: {...profile.links, portfolio: e.target.value}})} className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-sm font-bold text-slate-900" />
+                <div className="space-y-4">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newOffice}
+                      onChange={e => setNewOffice(e.target.value)}
+                      placeholder="e.g. San Francisco, CA"
+                      className="flex-1 p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {((profile as RecruiterProfileData).companyOffices || []).map((office, index) => (
+                      <div
+                        key={index}
+                        className="px-4 py-2 bg-emerald-100 text-emerald-900 rounded-full text-xs font-bold flex items-center gap-2 group hover:bg-rose-100"
+                      >
+                        {office}
+                        <button
+                          onClick={() => setProfile({
+                            ...profile,
+                            companyOffices: ((profile as RecruiterProfileData).companyOffices || []).filter((_, i) => i !== index)
+                          } as ProfileData)}
+                          className="opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <X className="w-3 h-3 text-emerald-700 hover:text-rose-600" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* --- STICKY BOTTOM ACTION BAR --- */}
-      <div className="fixed bottom-6 left-0 right-0 z-40 flex justify-center px-6 pointer-events-none">
-        <div className="bg-white/90 backdrop-blur-xl rounded-2xl border border-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.12)] p-4 flex items-center justify-between w-full max-w-5xl pointer-events-auto animate-in slide-in-from-bottom-8 duration-500">
-          <div className="flex items-center gap-3">
-            {showSuccess ? (
-              <span className="flex items-center gap-2 text-emerald-600 text-sm font-black uppercase tracking-widest animate-in fade-in zoom-in px-2">
-                <CheckCircle2 className="w-5 h-5" /> Profile Saved
-              </span>
-            ) : (
-              <span className="text-slate-500 text-sm font-bold px-2">
-                {isParsing ? <span className="text-indigo-600 animate-pulse">AI is updating your profile...</span> : 'Unsaved changes will be lost.'}
-              </span>
-            )}
-          </div>
-          <div className="flex gap-3">
-            {!isOnboarding && (
-              <button onClick={() => navigate(-1)} className="px-6 py-3 text-slate-600 text-xs font-black uppercase tracking-widest hover:bg-slate-100 rounded-xl transition-colors">
-                Cancel
-              </button>
-            )}
-            <button 
+              {/* CONTACT INFO */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
+                  <Mail className="w-5 h-5 text-orange-500" /> Contact Information
+                </h3>
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                      <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Support Email</label>
+                      <input
+                        type="email"
+                        value={(profile as RecruiterProfileData).supportEmail || ''}
+                        onChange={e => setProfile({ ...profile, supportEmail: e.target.value } as ProfileData)}
+                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all text-sm font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Support Phone</label>
+                      <input
+                        type="tel"
+                        value={(profile as RecruiterProfileData).supportPhone || ''}
+                        onChange={e => setProfile({ ...profile, supportPhone: e.target.value } as ProfileData)}
+                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all text-sm font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Headquarters</label>
+                      <input
+                        type="text"
+                        value={(profile as RecruiterProfileData).companyHQ || ''}
+                        onChange={e => setProfile({ ...profile, companyHQ: e.target.value } as ProfileData)}
+                        placeholder="e.g. San Francisco, CA"
+                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all text-sm font-bold text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">Website</label>
+                      <input
+                        type="url"
+                        value={(profile as RecruiterProfileData).companyWebsite || ''}
+                        onChange={e => setProfile({ ...profile, companyWebsite: e.target.value } as ProfileData)}
+                        placeholder="https://company.com"
+                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all text-sm font-bold text-slate-900"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* SOCIAL LINKS */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
+                  <Globe className="w-5 h-5 text-purple-500" /> Social Links
+                </h3>
+                <div className="space-y-4">
+                  {['linkedin', 'twitter', 'github'].map(social => {
+                    const recruiterProfile = profile as RecruiterProfileData;
+                    const socialValue = ((recruiterProfile.socialLinks || {})[social as 'linkedin' | 'twitter' | 'github']) || '';
+                    return (
+                      <div key={social}>
+                        <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">{social.charAt(0).toUpperCase() + social.slice(1)} URL</label>
+                        <input
+                          type="url"
+                          value={socialValue}
+                          onChange={e => setProfile({
+                            ...profile,
+                            socialLinks: { ...((recruiterProfile.socialLinks || {})), [social]: e.target.value }
+                          } as ProfileData)}
+                          placeholder={`https://${social}.com/...`}
+                          className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-sm font-medium text-slate-900"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* SAVE BUTTON */}
+          <div className="flex gap-4 justify-end">
+            <button
               onClick={handleSave}
-              disabled={isSaving || isParsing}
-              className="px-8 py-3 bg-blue-600 text-white text-xs font-black uppercase tracking-widest rounded-xl shadow-lg hover:bg-blue-700 transition-all flex items-center gap-2 active:scale-95 disabled:opacity-70"
+              disabled={isSaving}
+              className={`px-8 py-4 rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 ${
+                isSaving
+                  ? 'bg-slate-200 text-slate-400 cursor-wait'
+                  : 'bg-blue-600 text-white hover:bg-blue-700 active:scale-95 shadow-lg'
+              }`}
             >
-              {isSaving ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> : (
-                isOnboarding ? <ArrowRight className="w-4 h-4" /> : <Save className="w-4 h-4" />
+              {isSaving ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</>
+              ) : (
+                <><Save className="w-4 h-4" /> Save Changes</>
               )}
-              {isSaving ? 'Saving...' : (isOnboarding ? 'Complete Setup' : 'Save Profile')}
             </button>
           </div>
         </div>

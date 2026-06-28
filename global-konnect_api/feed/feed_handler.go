@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"global-konnect-api/config"
+	"global-konnect-api/notifications"
 	"global-konnect-api/storage" // Your newly added storage package
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"google.golang.org/genai"
 )
 
@@ -234,7 +236,23 @@ func GetFeed(c *gin.Context) {
 	c.JSON(http.StatusOK, posts)
 }
 func CreatePost(c *gin.Context) {
+	startTime := time.Now()
 	userID, _ := c.Get("userID")
+	userIDStr := fmt.Sprintf("%v", userID)
+
+	// Log post creation attempt
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userIDStr),
+			Type:         notifications.ActivityTypeCreatePost,
+			Status:       notifications.ActivityStatusPending,
+			Description:  "Attempting to create a new post",
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("post"),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	var content, postType string
 	var tags []string
@@ -308,15 +326,49 @@ func CreatePost(c *gin.Context) {
 	_, err := config.DB.Exec(context.Background(), query, userID, content, postType, tagsBytes, mediaBytes)
 	if err != nil {
 		fmt.Printf("[CRITICAL] Create Post Failed: %v\n", err)
+		errMsg := fmt.Sprintf("Failed to publish post: %v", err)
+		go func() {
+			logInput := notifications.LogActivityInput{
+				UserID:       uuid.MustParse(userIDStr),
+				Type:         notifications.ActivityTypeCreatePost,
+				Status:       notifications.ActivityStatusFailure,
+				Description:  "Post creation failed",
+				IPAddress:    c.ClientIP(),
+				UserAgent:    c.Request.UserAgent(),
+				ErrorMessage: &errMsg,
+			}
+			_ = notifications.LogActivity(context.Background(), logInput)
+		}()
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to publish post"})
 		return
 	}
+
+	// Log successful post creation
+	duration := time.Since(startTime).Milliseconds()
+	go func() {
+		contentPreview := content
+		if len(content) > 100 {
+			contentPreview = content[:100] + "..."
+		}
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userIDStr),
+			Type:         notifications.ActivityTypeCreatePost,
+			Status:       notifications.ActivityStatusSuccess,
+			Description:  fmt.Sprintf("Created post (%s): %s", postType, contentPreview),
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("post"),
+			DurationMs:   &duration,
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	c.JSON(http.StatusOK, gin.H{"message": "Post published successfully"})
 }
 
 func AddComment(c *gin.Context) {
 	userID, _ := c.Get("userID")
+	userIDStr := fmt.Sprintf("%v", userID)
 	postID := c.Param("id")
 
 	var input struct {
@@ -327,6 +379,20 @@ func AddComment(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid content"})
 		return
 	}
+
+	// Log comment creation attempt
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userIDStr),
+			Type:         notifications.ActivityTypeCommentPost,
+			Status:       notifications.ActivityStatusPending,
+			Description:  "Attempting to add a comment",
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("post"),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	ctx := context.Background()
 	tx, err := config.DB.Begin(ctx)
@@ -405,8 +471,23 @@ func RepostPost(c *gin.Context) {
 
 func ToggleLike(c *gin.Context) {
 	userID, _ := c.Get("userID")
+	userIDStr := fmt.Sprintf("%v", userID)
 	postID := c.Param("id")
 	ctx := context.Background()
+
+	// Log like/unlike attempt
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userIDStr),
+			Type:         notifications.ActivityTypeLikePost,
+			Status:       notifications.ActivityStatusPending,
+			Description:  "Toggling like on post",
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("post"),
+		}
+		_ = notifications.LogActivity(ctx, logInput)
+	}()
 
 	var exists bool
 	if err := config.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM post_likes WHERE post_id=$1 AND user_id=$2)`, postID, userID).Scan(&exists); err != nil {
@@ -652,6 +733,15 @@ func DraftAIPost(c *gin.Context) {
 
 	draft := result.Candidates[0].Content.Parts[0].Text
 	c.JSON(http.StatusOK, gin.H{"draft": draft})
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }
 
 var isAgentRunning bool

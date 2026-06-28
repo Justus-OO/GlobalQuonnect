@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"global-konnect-api/config"
+	"global-konnect-api/notifications"
 	"global-konnect-api/storage"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"google.golang.org/genai"
 )
 
@@ -173,9 +176,25 @@ func GetChatHistory(c *gin.Context) {
 }
 
 func SendMessage(c *gin.Context) {
+	startTime := time.Now()
 	userID, _ := c.Get("userID")
 	userIDStr := fmt.Sprintf("%v", userID)
 	conversationID := c.Param("id")
+
+	// Log message send attempt
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userIDStr),
+			Type:         notifications.ActivityTypeMessageSend,
+			Status:       notifications.ActivityStatusPending,
+			Description:  fmt.Sprintf("Attempting to send message in conversation: %s", conversationID),
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("message"),
+			ResourceID:   uuidPtr(uuid.MustParse(conversationID)),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	var textContent string
 	var attachment *AttachmentData
@@ -295,6 +314,24 @@ func SendMessage(c *gin.Context) {
 
 	// Return successful dispatch
 	msgPayload.Sender = "me"
+
+	// Log successful message send
+	duration := time.Since(startTime).Milliseconds()
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userIDStr),
+			Type:         notifications.ActivityTypeMessageSend,
+			Status:       notifications.ActivityStatusSuccess,
+			Description:  fmt.Sprintf("Successfully sent message in conversation: %s (Recipients: %d)", conversationID, 1),
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("message"),
+			ResourceID:   uuidPtr(uuid.MustParse(newMessageID)),
+			DurationMs:   &duration,
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
+
 	c.JSON(http.StatusOK, msgPayload)
 }
 
@@ -577,4 +614,13 @@ func GetMessageableApplicants(c *gin.Context) {
 		applicants = []NetworkUser{}
 	}
 	c.JSON(http.StatusOK, applicants)
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

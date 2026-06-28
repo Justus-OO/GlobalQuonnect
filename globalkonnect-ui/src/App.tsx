@@ -7,6 +7,9 @@ import ProtectedRoute from './components/auth/ProtectedRoute'; // Adjust path if
 // --- Components & Pages ---
 import MainLayout from './components/MainLayout';
 import Home from './pages/public/home/Home';
+import About from './pages/public/about/About';
+import Pricing from './pages/public/pricing/Pricing';
+import Contact from './pages/public/contact/Contact';
 import Chat from './pages/user/chat/Chat';
 import Dashboard from './pages/user/dashboard/Dashboard';
 import Login from './pages/user/login/Login';
@@ -46,6 +49,9 @@ export default function App() {
           {/* PUBLIC ROUTES (No login required)            */}
           {/* ========================================== */}
           <Route path="/" element={<Home />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/contact" element={<Contact />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />  
 

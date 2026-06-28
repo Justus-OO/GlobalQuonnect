@@ -12,7 +12,9 @@ import (
 	"global-konnect-api/messages"
 	"global-konnect-api/middleware"
 	"global-konnect-api/network"
+	"global-konnect-api/notifications"
 	"global-konnect-api/profile"
+	"global-konnect-api/publiccontent"
 	"global-konnect-api/recruiter"
 	"global-konnect-api/storage"
 	"global-konnect-api/tracker"
@@ -38,6 +40,15 @@ func main() {
 	}
 	if err := admin.InitAdminSchema(); err != nil {
 		log.Fatalf("Fatal: Could not initialize admin schema: %v", err)
+	}
+	if err := notifications.InitNotificationSchema(); err != nil {
+		log.Fatalf("Fatal: Could not initialize notification schema: %v", err)
+	}
+	if err := publiccontent.InitializePublicContentSchema(); err != nil {
+		log.Fatalf("Fatal: Could not initialize public content schema: %v", err)
+	}
+	if err := publiccontent.SeedPublicContent(); err != nil {
+		log.Fatalf("Fatal: Could not seed public content: %v", err)
 	}
 	defer config.DB.Close()
 	workers.StartJobEngine()
@@ -84,6 +95,9 @@ func main() {
 		authRoutes.POST("/reset-password", auth.ResetPassword)
 	}
 	r.GET("/api/jobs/public", jobs.GetPublicJobs)
+	r.GET("/api/public/about", publiccontent.GetAboutContent)
+	r.GET("/api/public/contact", publiccontent.GetContactContent)
+	r.GET("/api/public/pricing", publiccontent.GetPricingContent)
 
 	protectedRoutes := r.Group("/api")
 	protectedRoutes.Use(middleware.RequireAuth)
@@ -94,6 +108,32 @@ func main() {
 		protectedRoutes.GET("/profile", profile.GetMyProfile)
 		protectedRoutes.PUT("/profile", profile.UpdateMyProfile)
 		protectedRoutes.POST("/profile/parse-cv", profile.ParseCV)
+
+		// ==========================================
+		// NOTIFICATION ROUTES
+		// ==========================================
+		protectedRoutes.GET("/notifications", notifications.GetNotifications)
+		protectedRoutes.POST("/notifications", notifications.CreateNotification)
+		protectedRoutes.GET("/notifications/unread-count", notifications.GetUnreadCount)
+		protectedRoutes.PUT("/notifications/:id/read", notifications.MarkAsRead)
+		protectedRoutes.POST("/notifications/mark-all-read", notifications.MarkAllAsRead)
+		protectedRoutes.DELETE("/notifications/:id", notifications.DeleteNotification)
+
+		// Notification Preferences
+		protectedRoutes.GET("/notification-preferences", notifications.GetNotificationPreferences)
+		protectedRoutes.PUT("/notification-preferences", notifications.UpdateNotificationPreferences)
+		protectedRoutes.POST("/notification-preferences/reset", notifications.ResetNotificationPreferences)
+		protectedRoutes.POST("/notification-preferences/disable-all", notifications.DisableAllNotifications)
+		protectedRoutes.POST("/notification-preferences/enable-all", notifications.EnableAllNotifications)
+
+		// Activity Logs (Personal)
+		protectedRoutes.GET("/activity-logs", notifications.GetActivityLogs)
+		protectedRoutes.GET("/activity-logs/:id", notifications.GetActivityDetails)
+		protectedRoutes.GET("/activity-logs/summary", notifications.GetActivitySummary)
+
+		// ==========================================
+		// END NOTIFICATION ROUTES
+		// ==========================================
 
 		protectedRoutes.GET("/network", network.GetMyNetwork)
 		protectedRoutes.POST("/network/follow/:target_id", network.ToggleFollow)
@@ -180,6 +220,13 @@ func main() {
 		adminRoutes.GET("/billing/gateway-logs", admin.ListGatewayLogs)
 		adminRoutes.POST("/billing/gateway-logs", admin.RecordGatewayEvent)
 		adminRoutes.POST("/billing/gateway-logs/:id/replay", admin.ReplayGatewayEvent)
+
+		// ==========================================
+		// AUDIT & ACTIVITY LOGGING ROUTES
+		// ==========================================
+		adminRoutes.GET("/audit-logs", notifications.GetAuditLogs)
+		adminRoutes.GET("/activity-logs", notifications.GetActivityLogs)
+		adminRoutes.GET("/activity-logs/:id", notifications.GetActivityDetails)
 	}
 
 	// ==========================================

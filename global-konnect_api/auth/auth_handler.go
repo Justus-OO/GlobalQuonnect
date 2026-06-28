@@ -13,7 +13,8 @@ import (
 	"time"
 
 	"global-konnect-api/config"
-	"global-konnect-api/mailer" // Make sure this path matches your setup
+	"global-konnect-api/mailer"
+	"global-konnect-api/notifications"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -93,6 +94,13 @@ func RegisterSeeker(c *gin.Context) {
 		fmt.Printf("[DB ERROR - RegisterSeeker]: %v\n", err)
 		c.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "Email already exists or registration failed."})
 		return
+	}
+
+	// Initialize notification preferences for new user
+	userID, _ := uuid.Parse(newUserID)
+	if err := notifications.InitializeUserNotificationPreferences(context.Background(), userID); err != nil {
+		fmt.Printf("[Notification Error] Failed to initialize preferences for user %s: %v\n", newUserID, err)
+		// Don't fail registration if notification preferences fail to initialize
 	}
 
 	// Async Email Verification Dispatch
@@ -176,6 +184,13 @@ func RegisterRecruiter(c *gin.Context) {
 	if err = tx.Commit(ctx); err != nil {
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to finalize account."})
 		return
+	}
+
+	// Initialize notification preferences for new recruiter
+	userID, _ := uuid.Parse(newUserID)
+	if err := notifications.InitializeUserNotificationPreferences(context.Background(), userID); err != nil {
+		fmt.Printf("[Notification Error] Failed to initialize preferences for recruiter %s: %v\n", newUserID, err)
+		// Don't fail registration if notification preferences fail to initialize
 	}
 
 	// Async Email Verification Dispatch

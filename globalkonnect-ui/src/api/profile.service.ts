@@ -25,27 +25,49 @@ export interface ProfileLinks {
   portfolio: string;
 }
 
-export interface ProfileData {
+// SEEKER/USER PROFILE
+export interface SeekerProfileData {
+  userType: 'seeker';
   name: string;
-
   headline: string;
-
   location: string;
-
   about: string;
-
   skills: string[];
-
   experience: ExperienceItem[];
-
   education: EducationItem[];
-
   links: ProfileLinks;
-
   views?: number;
-
   ats_matches?: number;
+  availabilityStatus?: string;
+  expectedSalary?: string;
+  currentCompany?: string;
+  visaRequired?: boolean;
+  yearsOfExperience?: number;
 }
+
+// RECRUITER/COMPANY PROFILE
+export interface RecruiterProfileData {
+  userType: 'recruiter';
+  companyName: string;
+  companyTagline: string;
+  companyLocation: string;
+  companyAbout: string;
+  companyWebsite?: string;
+  companyLogo?: string;
+  companySize?: string;
+  companyIndustry?: string;
+  companyHQ?: string;
+  companyOffices?: string[];
+  supportEmail?: string;
+  supportPhone?: string;
+  socialLinks?: {
+    linkedin?: string;
+    twitter?: string;
+    github?: string;
+  };
+}
+
+export type ProfileData = SeekerProfileData | RecruiterProfileData;
 
 // ==========================================
 // NETWORK USER
@@ -53,17 +75,11 @@ export interface ProfileData {
 
 export interface NetworkUser {
   id: string;
-
   name: string;
-
   role: string;
-
   company: string;
-
   isFollowing: boolean;
-
   avatarInit: string;
-
   grad: string;
 }
 
@@ -73,17 +89,13 @@ export interface NetworkUser {
 
 export interface ToggleFollowResponse {
   success: boolean;
-
   isFollowing: boolean;
-
   message?: string;
 }
 
 export interface UpgradePremiumResponse {
   success: boolean;
-
   message: string;
-
   isPremium: boolean;
 }
 

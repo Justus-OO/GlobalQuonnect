@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import PublicPageHeader from '../../../components/PublicPageHeader';
 import { 
   Search, MapPin, Briefcase, DollarSign, Globe, 
-  Flame, Heart, Target, Filter, TrendingUp, 
+  Flame, Heart, Filter, TrendingUp, 
   Users, Activity, ChevronDown, XCircle, Loader2,
   ArrowRight, ShieldCheck, Zap
 } from 'lucide-react';
@@ -14,12 +15,6 @@ import { useAuth } from '../../../context/AuthContext';
 // ==========================================
 // CONFIGURATION & SEO CONSTANTS
 // ==========================================
-
-const NAV_LINKS = [
-  { label: 'Explore Careers', href: '/jobs', active: true },
-  { label: 'Market Insights', href: '/insights', active: false },
-  { label: 'Talent Network', href: '/network', active: false },
-];
 
 const ADVANCED_FILTERS = [
   { id: 'workModel', title: 'Work Model', options: ['Remote', 'Hybrid', 'On-site'] },
@@ -230,55 +225,15 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen w-screen bg-slate-50 font-sans text-slate-900 antialiased overflow-x-hidden">
+    <div className="min-h-screen w-full bg-slate-50 font-sans text-slate-900 antialiased overflow-x-hidden">
       
       {/* --- HEADER NAVIGATION --- */}
-      <header className="fixed top-0 w-full z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
-        <div className="w-full px-6 xl:px-12 h-20 flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl flex items-center justify-center text-white font-black text-base shadow-md">
-              G
-            </div>
-            <span className="font-black text-xl tracking-tight">GlobalKonnect</span>
-          </div>
-          
-          <nav className="hidden md:flex items-center gap-8">
-            {NAV_LINKS.map((link) => (
-              <a 
-                key={link.label} 
-                href={link.href} 
-                className={`text-sm font-bold tracking-wide transition-colors ${link.active ? "text-blue-600" : "text-slate-500 hover:text-slate-900"}`}
-              >
-                {link.label}
-              </a>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-4">
-            {isAuthenticated ? (
-              <button 
-                onClick={() => navigate('/app/dashboard')}
-                className="text-sm font-bold text-blue-600 hover:text-blue-800 transition-colors"
-              >
-                Go to Dashboard
-              </button>
-            ) : (
-              <button 
-                onClick={() => navigate('/login')}
-                className="text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors"
-              >
-                Sign In
-              </button>
-            )}
-            <button 
-              onClick={() => navigate('/register')}
-              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all shadow-sm flex items-center gap-1.5"
-            >
-              <Target className="w-4 h-4" /> Post Job
-            </button>
-          </div>
-        </div>
-      </header>
+      <PublicPageHeader
+        isAuthenticated={isAuthenticated}
+        onDashboardClick={() => navigate('/app/dashboard')}
+        onSignInClick={() => navigate('/login')}
+        onRegisterClick={() => navigate('/register')}
+      />
 
       {/* --- HIGH-CONVERTING HERO SECTION (SEO TARGET) --- */}
       <main className="pt-20 w-full">

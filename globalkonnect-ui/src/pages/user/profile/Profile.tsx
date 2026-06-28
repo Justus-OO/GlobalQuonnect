@@ -19,11 +19,16 @@ import {
   Globe,
   UserCircle2,
   RefreshCcw,
+  Building2,
+  Mail,
+  Phone,
 } from 'lucide-react';
 
 import {
   profileService,
   type ProfileData,
+  type SeekerProfileData,
+  type RecruiterProfileData,
   type NetworkUser,
 } from '../../../api/profile.service';
 import { notify, setLoading } from '../../../utils/ui';
@@ -231,76 +236,133 @@ export default function MasterProfileRoute() {
         <div className="px-8 pb-8 -mt-12 relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-end">
             <div className="w-28 h-28 rounded-3xl bg-linear-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white text-4xl font-black ring-4 ring-white shadow-xl">
-              {profile.name?.charAt(0)}
+              {profile.userType === 'seeker'
+                ? (profile as SeekerProfileData).name?.charAt(0)
+                : (profile as RecruiterProfileData).companyName?.charAt(0)
+              }
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-                  {profile.name}
+                  {profile.userType === 'seeker'
+                    ? (profile as SeekerProfileData).name
+                    : (profile as RecruiterProfileData).companyName
+                  }
                 </h1>
 
                 <span className="px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-700 border border-blue-200">
-                  verified
+                  {profile.userType === 'seeker' ? 'Candidate' : 'Recruiter'}
                 </span>
               </div>
 
               <p className="text-slate-600 font-medium max-w-2xl">
-                {profile.headline}
+                {profile.userType === 'seeker'
+                  ? (profile as SeekerProfileData).headline
+                  : (profile as RecruiterProfileData).companyTagline
+                }
               </p>
 
               <div className="flex items-center gap-2 text-slate-400 text-sm font-semibold">
                 <MapPin className="w-4 h-4" />
 
-                {profile.location}
+                {profile.userType === 'seeker'
+                  ? (profile as SeekerProfileData).location
+                  : (profile as RecruiterProfileData).companyLocation
+                }
               </div>
 
               {/* LINKS */}
 
               <div className="flex flex-wrap gap-3 pt-2">
-                {profile.links?.linkedin && (
-                  <a
-                    href={
-                      profile.links.linkedin
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
-                  >
-                    <Link className="w-4 h-4 text-blue-600" />
+                {profile.userType === 'seeker' && (
+                  <>
+                    {(profile as SeekerProfileData).links?.linkedin && (
+                      <a
+                        href={
+                          (profile as SeekerProfileData).links.linkedin
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
+                      >
+                        <Link className="w-4 h-4 text-blue-600" />
 
-                    LinkedIn
-                  </a>
+                        LinkedIn
+                      </a>
+                    )}
+
+                    {(profile as SeekerProfileData).links?.github && (
+                      <a
+                        href={(profile as SeekerProfileData).links.github}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
+                      >
+                        <Code className="w-4 h-4" />
+
+                        GitHub
+                      </a>
+                    )}
+
+                    {(profile as SeekerProfileData).links?.portfolio && (
+                      <a
+                        href={
+                          (profile as SeekerProfileData).links.portfolio
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
+                      >
+                        <Globe className="w-4 h-4 text-emerald-600" />
+
+                        Portfolio
+
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </>
                 )}
 
-                {profile.links?.github && (
-                  <a
-                    href={profile.links.github}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
-                  >
-                    <Code className="w-4 h-4" />
+                {profile.userType === 'recruiter' && (
+                  <>
+                    {(profile as RecruiterProfileData).companyWebsite && (
+                      <a
+                        href={(profile as RecruiterProfileData).companyWebsite}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
+                      >
+                        <Globe className="w-4 h-4 text-emerald-600" />
+                        Visit Website
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
 
-                    GitHub
-                  </a>
-                )}
+                    {(profile as RecruiterProfileData).socialLinks?.linkedin && (
+                      <a
+                        href={(profile as RecruiterProfileData).socialLinks!.linkedin}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
+                      >
+                        <Link className="w-4 h-4 text-blue-600" />
+                        LinkedIn
+                      </a>
+                    )}
 
-                {profile.links?.portfolio && (
-                  <a
-                    href={
-                      profile.links.portfolio
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
-                  >
-                    <Globe className="w-4 h-4 text-emerald-600" />
-
-                    Portfolio
-
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                    {(profile as RecruiterProfileData).socialLinks?.twitter && (
+                      <a
+                        href={(profile as RecruiterProfileData).socialLinks!.twitter}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl theme-panel border theme-border text-slate-700 text-sm font-bold hover:theme-input transition-all"
+                      >
+                        <Globe className="w-4 h-4" />
+                        Twitter
+                      </a>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -393,136 +455,217 @@ export default function MasterProfileRoute() {
           {/* LEFT */}
 
           <div className="lg:col-span-2 space-y-8">
-            {/* ABOUT */}
+            
+            {/* SEEKER PROFILE CONTENT */}
+            {profile.userType === 'seeker' && (
+              <>
+                {/* ABOUT */}
+                <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-4">
+                    <UserCircle2 className="w-5 h-5 text-slate-400" />
+                    About
+                  </h3>
+                  <p className="text-slate-600 leading-relaxed font-medium">
+                    {(profile as SeekerProfileData).about}
+                  </p>
+                </div>
 
-            <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
-              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-4">
-                <UserCircle2 className="w-5 h-5 text-slate-400" />
+                {/* EXPERIENCE */}
+                <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-6">
+                    <Briefcase className="w-5 h-5 text-slate-400" />
+                    Professional Experience
+                  </h3>
+                  <div className="space-y-7 border-l theme-border pl-5 ml-2">
+                    {(profile as SeekerProfileData).experience?.map(
+                      (exp, i) => (
+                        <div key={i} className="relative">
+                          <div className="absolute -left-[27px] top-1.5 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-blue-50"></div>
+                          <h4 className="font-black text-slate-900">{exp.role}</h4>
+                          <p className="text-blue-600 text-sm font-bold">
+                            {exp.company}
+                            <span className="text-slate-400 font-semibold"> • {exp.dates}</span>
+                          </p>
+                          <p className="text-slate-500 text-sm leading-relaxed mt-2 font-medium">
+                            {exp.desc}
+                          </p>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
 
-                About
-              </h3>
-
-              <p className="text-slate-600 leading-relaxed font-medium">
-                {profile.about}
-              </p>
-            </div>
-
-            {/* EXPERIENCE */}
-
-            <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
-              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-6">
-                <Briefcase className="w-5 h-5 text-slate-400" />
-
-                Professional Experience
-              </h3>
-
-              <div className="space-y-7 border-l theme-border pl-5 ml-2">
-                {profile.experience?.map(
-                  (exp, i) => (
-                    <div
-                      key={i}
-                      className="relative"
-                    >
-                      <div className="absolute -left-[27px] top-1.5 w-3 h-3 rounded-full bg-blue-600 ring-4 ring-blue-50"></div>
-
-                      <h4 className="font-black text-slate-900">
-                        {exp.role}
-                      </h4>
-
-                      <p className="text-blue-600 text-sm font-bold">
-                        {exp.company}
-
-                        <span className="text-slate-400 font-semibold">
-                          {' '}
-                          • {exp.dates}
+                {/* SKILLS */}
+                <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-5">
+                    <FileText className="w-5 h-5 text-slate-400" />
+                    Technical Competencies
+                  </h3>
+                  <div className="flex flex-wrap gap-3">
+                    {(profile as SeekerProfileData).skills?.map(
+                      (skill) => (
+                        <span
+                          key={skill}
+                          className="px-4 py-2 rounded-xl theme-panel border theme-border text-slate-700 font-bold text-sm shadow-sm"
+                        >
+                          {skill}
                         </span>
-                      </p>
+                      )
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
 
-                      <p className="text-slate-500 text-sm leading-relaxed mt-2 font-medium">
-                        {exp.desc}
+            {/* RECRUITER PROFILE CONTENT */}
+            {profile.userType === 'recruiter' && (
+              <>
+                {/* COMPANY INFO */}
+                <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-4">
+                    <Building2 className="w-5 h-5 text-slate-400" />
+                    Company Overview
+                  </h3>
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-sm font-bold text-slate-500 mb-1">Tagline</p>
+                      <p className="text-slate-900 font-semibold text-lg">{(profile as RecruiterProfileData).companyTagline}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-slate-500 mb-1">About</p>
+                      <p className="text-slate-600 leading-relaxed font-medium">
+                        {(profile as RecruiterProfileData).companyAbout}
                       </p>
                     </div>
-                  )
+                    <div className="grid grid-cols-2 gap-4">
+                      {(profile as RecruiterProfileData).companySize && (
+                        <div>
+                          <p className="text-sm font-bold text-slate-500 mb-1">Company Size</p>
+                          <p className="text-slate-900 font-semibold">{(profile as RecruiterProfileData).companySize}</p>
+                        </div>
+                      )}
+                      {(profile as RecruiterProfileData).companyIndustry && (
+                        <div>
+                          <p className="text-sm font-bold text-slate-500 mb-1">Industry</p>
+                          <p className="text-slate-900 font-semibold">{(profile as RecruiterProfileData).companyIndustry}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* OFFICE LOCATIONS */}
+                {(profile as RecruiterProfileData).companyOffices && (profile as RecruiterProfileData).companyOffices!.length > 0 && (
+                  <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
+                    <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-5">
+                      <MapPin className="w-5 h-5 text-slate-400" />
+                      Office Locations
+                    </h3>
+                    <div className="flex flex-wrap gap-3">
+                      {(profile as RecruiterProfileData).companyOffices?.map(
+                        (office, idx) => (
+                          <span
+                            key={idx}
+                            className="px-4 py-2 rounded-xl theme-panel border theme-border text-slate-700 font-bold text-sm shadow-sm"
+                          >
+                            {office}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  </div>
                 )}
-              </div>
-            </div>
-
-            {/* SKILLS */}
-
-            <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
-              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-5">
-                <FileText className="w-5 h-5 text-slate-400" />
-
-                Technical Competencies
-              </h3>
-
-              <div className="flex flex-wrap gap-3">
-                {profile.skills?.map(
-                  (skill) => (
-                    <span
-                      key={skill}
-                      className="px-4 py-2 rounded-xl theme-panel border theme-border text-slate-700 font-bold text-sm shadow-sm"
-                    >
-                      {skill}
-                    </span>
-                  )
-                )}
-              </div>
-            </div>
+              </>
+            )}
           </div>
 
           {/* RIGHT */}
 
           <div className="space-y-6">
-            {/* ANALYTICS */}
-
-            <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
-              <h3 className="text-xs uppercase tracking-wider font-black text-slate-400 mb-4">
-                Analytics Overview
-              </h3>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-5 rounded-2xl theme-panel border theme-border">
-                  <p className="text-3xl font-black text-slate-900">
-                    {profile.views || 0}
-                  </p>
-
-                  <p className="text-xs text-slate-400 font-bold mt-1">
-                    Profile Views
-                  </p>
-                </div>
-
-                <div className="p-5 rounded-2xl theme-panel border theme-border">
-                  <p className="text-3xl font-black text-blue-600">
-                    {profile.ats_matches || 0}%
-                  </p>
-
-                  <p className="text-xs text-slate-400 font-bold mt-1">
-                    ATS Match
-                  </p>
-                </div>
-
-                <div className="p-5 rounded-2xl theme-panel border theme-border">
-                  <p className="text-3xl font-black text-emerald-600">
-                    {connections.length}
-                  </p>
-
-                  <p className="text-xs text-slate-400 font-bold mt-1">
-                    Connections
-                  </p>
-                </div>
-
-                <div className="p-5 rounded-2xl theme-panel border theme-border">
-                  <p className="text-3xl font-black text-orange-600">
-                    {followingCount}
-                  </p>
-
-                  <p className="text-xs text-slate-400 font-bold mt-1">
-                    Following
-                  </p>
+            {/* ANALYTICS FOR SEEKERS */}
+            {profile.userType === 'seeker' && (
+              <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
+                <h3 className="text-xs uppercase tracking-wider font-black text-slate-400 mb-4">
+                  Analytics Overview
+                </h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-5 rounded-2xl theme-panel border theme-border">
+                    <p className="text-3xl font-black text-slate-900">
+                      {(profile as SeekerProfileData).views || 0}
+                    </p>
+                    <p className="text-xs text-slate-400 font-bold mt-1">Profile Views</p>
+                  </div>
+                  <div className="p-5 rounded-2xl theme-panel border theme-border">
+                    <p className="text-3xl font-black text-blue-600">
+                      {(profile as SeekerProfileData).ats_matches || 0}%
+                    </p>
+                    <p className="text-xs text-slate-400 font-bold mt-1">ATS Match</p>
+                  </div>
+                  <div className="p-5 rounded-2xl theme-panel border theme-border">
+                    <p className="text-3xl font-black text-emerald-600">
+                      {connections.length}
+                    </p>
+                    <p className="text-xs text-slate-400 font-bold mt-1">Connections</p>
+                  </div>
+                  <div className="p-5 rounded-2xl theme-panel border theme-border">
+                    <p className="text-3xl font-black text-orange-600">
+                      {followingCount}
+                    </p>
+                    <p className="text-xs text-slate-400 font-bold mt-1">Following</p>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
+
+            {/* COMPANY CONTACT FOR RECRUITERS */}
+            {profile.userType === 'recruiter' && (
+              <div className="theme-surface p-6 rounded-[2rem] border theme-border shadow-sm">
+                <h3 className="text-xs uppercase tracking-wider font-black text-slate-400 mb-4">
+                  Contact Information
+                </h3>
+                <div className="space-y-4">
+                  {(profile as RecruiterProfileData).supportEmail && (
+                    <div className="flex items-start gap-3">
+                      <Mail className="w-5 h-5 text-orange-500 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs text-slate-400 font-bold">Email</p>
+                        <a
+                          href={`mailto:${(profile as RecruiterProfileData).supportEmail}`}
+                          className="text-slate-900 font-semibold hover:text-blue-600 transition-colors"
+                        >
+                          {(profile as RecruiterProfileData).supportEmail}
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                  {(profile as RecruiterProfileData).supportPhone && (
+                    <div className="flex items-start gap-3">
+                      <Phone className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs text-slate-400 font-bold">Phone</p>
+                        <p className="text-slate-900 font-semibold">{(profile as RecruiterProfileData).supportPhone}</p>
+                      </div>
+                    </div>
+                  )}
+                  {(profile as RecruiterProfileData).companyWebsite && (
+                    <div className="flex items-start gap-3">
+                      <Globe className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs text-slate-400 font-bold">Website</p>
+                        <a
+                          href={(profile as RecruiterProfileData).companyWebsite}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-blue-600 font-semibold hover:underline transition-colors"
+                        >
+                          Visit Website
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

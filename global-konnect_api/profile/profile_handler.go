@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
+
 	"global-konnect-api/config"
+	"global-konnect-api/notifications"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"google.golang.org/genai"
 )
 
@@ -51,12 +55,28 @@ func GetMyProfile(c *gin.Context) {
 
 // 2. Save/Update the Profile
 func UpdateMyProfile(c *gin.Context) {
+	startTime := time.Now()
 	userID, exists := c.Get("userID")
 	if !exists {
 		c.AbortWithError(http.StatusUnauthorized, errors.New("Unauthorized"))
 		return
 	}
 	userIDStr := fmt.Sprintf("%v", userID)
+
+	// Log profile update attempt
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userIDStr),
+			Type:         notifications.ActivityTypeProfileUpdate,
+			Status:       notifications.ActivityStatusPending,
+			Description:  "Attempting to update profile information",
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("profile"),
+			ResourceID:   uuidPtr(uuid.MustParse(userIDStr)),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	var input Profile
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -69,7 +89,20 @@ func UpdateMyProfile(c *gin.Context) {
 	// Update the full_name in the users table first
 	if input.Name != "" {
 		if _, err := config.DB.Exec(ctx, "UPDATE users SET full_name = $1 WHERE id = $2", input.Name, userIDStr); err != nil {
-			c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to update profile name"))
+			errMsg := "Failed to update profile name"
+			go func() {
+				logInput := notifications.LogActivityInput{
+					UserID:       uuid.MustParse(userIDStr),
+					Type:         notifications.ActivityTypeProfileUpdate,
+					Status:       notifications.ActivityStatusFailure,
+					Description:  errMsg,
+					IPAddress:    c.ClientIP(),
+					UserAgent:    c.Request.UserAgent(),
+					ErrorMessage: &errMsg,
+				}
+				_ = notifications.LogActivity(context.Background(), logInput)
+			}()
+			c.AbortWithError(http.StatusInternalServerError, errors.New(errMsg))
 			return
 		}
 	}
@@ -96,9 +129,39 @@ func UpdateMyProfile(c *gin.Context) {
 
 	if err != nil {
 		fmt.Printf("Update Profile Error: %v\n", err)
+		errMsg := fmt.Sprintf("Failed to save profile: %v", err)
+		go func() {
+			logInput := notifications.LogActivityInput{
+				UserID:       uuid.MustParse(userIDStr),
+				Type:         notifications.ActivityTypeProfileUpdate,
+				Status:       notifications.ActivityStatusFailure,
+				Description:  "Profile update failed",
+				IPAddress:    c.ClientIP(),
+				UserAgent:    c.Request.UserAgent(),
+				ErrorMessage: &errMsg,
+			}
+			_ = notifications.LogActivity(context.Background(), logInput)
+		}()
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to save profile"))
 		return
 	}
+
+	// Log successful profile update
+	duration := time.Since(startTime).Milliseconds()
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userIDStr),
+			Type:         notifications.ActivityTypeProfileUpdate,
+			Status:       notifications.ActivityStatusSuccess,
+			Description:  fmt.Sprintf("Profile updated: Name='%s', Headline='%s', Location='%s'", input.Name, input.Headline, input.Location),
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("profile"),
+			ResourceID:   uuidPtr(uuid.MustParse(userIDStr)),
+			DurationMs:   &duration,
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -170,4 +233,13 @@ Return ONLY raw JSON matching this exact schema. Do not include markdown blocks.
 	json.Unmarshal([]byte(result.Candidates[0].Content.Parts[0].Text), &parsedData)
 
 	c.JSON(http.StatusOK, parsedData)
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

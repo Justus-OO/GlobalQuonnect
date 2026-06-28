@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"global-konnect-api/config"
 	"net/http"
 
+	"global-konnect-api/config"
+	"global-konnect-api/notifications"
+
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // Represents a connection in your React frontend
@@ -30,6 +33,19 @@ func GetMyNetwork(c *gin.Context) {
 		return
 	}
 	userIDStr := fmt.Sprintf("%v", userID)
+
+	// Log network access
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:      uuid.MustParse(userIDStr),
+			Type:        "NETWORK_VIEW",
+			Status:      notifications.ActivityStatusSuccess,
+			Description: "Viewing network connections",
+			IPAddress:   c.ClientIP(),
+			UserAgent:   c.Request.UserAgent(),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	// In a real app, you'd fetch recommendations AND current follows.
 	// This query fetches people you follow.
@@ -223,4 +239,13 @@ func GetMyFollowers(c *gin.Context) {
 		connections = []Connection{}
 	}
 	c.JSON(http.StatusOK, connections)
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"global-konnect-api/config"
+	"global-konnect-api/notifications"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"google.golang.org/genai"
 )
 
@@ -29,6 +31,19 @@ func GetJobs(c *gin.Context) {
 	userIDContext, exists := c.Get("userID")
 	if exists && userIDContext != nil {
 		userIDStr := fmt.Sprintf("%v", userIDContext)
+
+		// Log job search activity
+		go func() {
+			logInput := notifications.LogActivityInput{
+				UserID:      uuid.MustParse(userIDStr),
+				Type:        notifications.ActivityTypeJobSearch,
+				Status:      notifications.ActivityStatusSuccess,
+				Description: fmt.Sprintf("Searching for jobs - Search: %s, Location: %s, Filter: %s", searchQuery, locationQuery, filterQuery),
+				IPAddress:   c.ClientIP(),
+				UserAgent:   c.Request.UserAgent(),
+			}
+			_ = notifications.LogActivity(context.Background(), logInput)
+		}()
 
 		// Hide jobs where a record exists in job_applications for this user
 		whereClause += fmt.Sprintf(" AND NOT EXISTS (SELECT 1 FROM job_applications ja WHERE ja.job_id = jobs.id AND ja.user_id = $%d)", argCount)
@@ -524,4 +539,13 @@ CRITICAL INSTRUCTIONS:
 		"success": true,
 		"cvText":  cvText,
 	})
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

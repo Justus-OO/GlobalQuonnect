@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"global-konnect-api/config"
-	"global-konnect-api/jobs" // 1. Added the jobs package import
+	"global-konnect-api/jobs"
+	"global-konnect-api/notifications"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 func getSafeCompanyID(c *gin.Context) (string, error) {
@@ -39,12 +41,28 @@ func CreateRequisition(c *gin.Context) {
 		return
 	}
 
+	recruiterIDStr := fmt.Sprintf("%v", recruiterID)
+
 	// 2. Strict Input Binding
 	var payload jobs.JobCreationPayload
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Validation failed: Check Title (req) and Description (min 50 chars)."})
 		return
 	}
+
+	// Log job creation attempt
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(recruiterIDStr),
+			Type:         notifications.ActivityTypeJobCreate,
+			Status:       notifications.ActivityStatusPending,
+			Description:  fmt.Sprintf("Attempting to create job requisition: %s", payload.Title),
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("job"),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	// 3. Dynamic Company Lookup
 	// We ignore payload.Company and look it up based on the authenticated context.
@@ -347,4 +365,13 @@ func UpdateJob(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Requisition updated"})
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

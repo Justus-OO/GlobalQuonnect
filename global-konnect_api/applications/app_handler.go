@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"global-konnect-api/config"
-	"global-konnect-api/mailer" // Your new mailer package
+	"global-konnect-api/mailer"
+	"global-konnect-api/notifications"
 	"global-konnect-api/storage"
 
 	"github.com/gin-gonic/gin"
@@ -16,15 +18,32 @@ import (
 )
 
 func ApplyForJob(c *gin.Context) {
+	startTime := time.Now()
 	userIDContext, exists := c.Get("userID")
 	if !exists || userIDContext == nil {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
-	userIDStr := fmt.Sprintf("%v", userIDContext)
+	userID := userIDContext.(string)
+	userIDStr := fmt.Sprintf("%v", userID)
 	jobID := c.Param("id")
 
 	ctx := context.Background()
+
+	// Log application attempt
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userID),
+			Type:         notifications.ActivityTypeJobApply,
+			Status:       notifications.ActivityStatusPending,
+			Description:  fmt.Sprintf("Attempting to apply for job: %s", jobID),
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("job"),
+			ResourceID:   uuidPtr(uuid.MustParse(jobID)),
+		}
+		_ = notifications.LogActivity(ctx, logInput)
+	}()
 
 	// 1. Fetch Job and User Details (Ultra Null-Safe to prevent 404s)
 	var jobCompany, jobTitle, appMethod, applyTarget string
@@ -52,6 +71,19 @@ func ApplyForJob(c *gin.Context) {
 	var hasApplied bool
 	config.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM job_applications WHERE job_id=$1 AND user_id=$2)", jobID, userIDStr).Scan(&hasApplied)
 	if hasApplied {
+		errMsg := "Already applied to this job"
+		go func() {
+			logInput := notifications.LogActivityInput{
+				UserID:       uuid.MustParse(userID),
+				Type:         notifications.ActivityTypeJobApply,
+				Status:       notifications.ActivityStatusFailure,
+				Description:  errMsg,
+				IPAddress:    c.ClientIP(),
+				UserAgent:    c.Request.UserAgent(),
+				ErrorMessage: &errMsg,
+			}
+			_ = notifications.LogActivity(ctx, logInput)
+		}()
 		c.JSON(http.StatusConflict, gin.H{"error": "Already applied."})
 		return
 	}
@@ -205,5 +237,31 @@ func ApplyForJob(c *gin.Context) {
 		return
 	}
 
+	// Log successful application
+	duration := time.Since(startTime).Milliseconds()
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:       uuid.MustParse(userID),
+			Type:         notifications.ActivityTypeJobApply,
+			Status:       notifications.ActivityStatusSuccess,
+			Description:  fmt.Sprintf("Successfully applied for job: %s (%s at %s)", jobTitle, jobTitle, jobCompany),
+			IPAddress:    c.ClientIP(),
+			UserAgent:    c.Request.UserAgent(),
+			ResourceType: strPtr("job"),
+			ResourceID:   uuidPtr(uuid.MustParse(jobID)),
+			DurationMs:   &duration,
+		}
+		_ = notifications.LogActivity(ctx, logInput)
+	}()
+
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Application sent successfully"})
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

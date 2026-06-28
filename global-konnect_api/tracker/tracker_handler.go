@@ -9,8 +9,10 @@ import (
 	"strings"
 
 	"global-konnect-api/config"
+	"global-konnect-api/notifications"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"google.golang.org/genai"
 )
 
@@ -18,6 +20,19 @@ import (
 func GetPipeline(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	userIDStr := fmt.Sprintf("%v", userID)
+
+	// Log application tracking access
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:      uuid.MustParse(userIDStr),
+			Type:        "APPLICATION_TRACKING",
+			Status:      notifications.ActivityStatusSuccess,
+			Description: "Accessing application pipeline",
+			IPAddress:   c.ClientIP(),
+			UserAgent:   c.Request.UserAgent(),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	// FIX 1: Join the 'companies' table to get the actual company name
 	query := `
@@ -226,4 +241,13 @@ Provide a highly insightful, concise, 2-sentence strategy focusing on the likely
 	}
 
 	c.JSON(http.StatusOK, response)
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

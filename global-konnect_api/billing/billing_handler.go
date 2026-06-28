@@ -8,8 +8,10 @@ import (
 
 	"global-konnect-api/config"
 	"global-konnect-api/mailer" // Import your new mailer package
+	"global-konnect-api/notifications"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // UpgradeRequest maps the JSON payload from the React frontend
@@ -46,6 +48,19 @@ func UpgradeToPremium(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid subscription plan selected."})
 		return
 	}
+
+	// Log subscription upgrade attempt
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:      uuid.MustParse(userIDStr),
+			Type:        notifications.ActivityTypeSubscriptionChange,
+			Status:      notifications.ActivityStatusPending,
+			Description: fmt.Sprintf("Attempting to upgrade to %s plan", planName),
+			IPAddress:   c.ClientIP(),
+			UserAgent:   c.Request.UserAgent(),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
 
 	// 3. Execute the database update AND retrieve user details in ONE query
 	var fullName, userEmail string
@@ -87,4 +102,13 @@ func UpgradeToPremium(c *gin.Context) {
 		"isPremium": true,
 		"plan":      planName,
 	})
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

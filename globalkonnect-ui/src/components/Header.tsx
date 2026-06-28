@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import logoSvg from '../assets/logo.svg';
 import { 
   Bell, Search, ChevronDown, Briefcase, BrainCircuit, LayoutDashboard, 
@@ -7,12 +7,16 @@ import {
 import ThemeToggle from './ThemeToggle';
 import NotificationModal from './NotificationModal';
 import { authService, type User as AuthUser } from '../api/auth.service';
+import { notificationService, type NotificationItem } from '../api/notifications.service';
 
 export default function Header() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isNotificationsLoading, setIsNotificationsLoading] = useState(false);
   
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -42,15 +46,66 @@ export default function Header() {
     fetchUser();
   }, []);
 
-  // Helper to generate initials from the full name
+  useEffect(() => {
+    const loadUnreadCount = async () => {
+      try {
+        const { unreadCount } = await notificationService.getUnreadCount();
+        setUnreadCount(unreadCount);
+      } catch (error) {
+        console.error('Failed to load unread notifications:', error);
+      }
+    };
+
+    loadUnreadCount();
+  }, []);
+
   const getInitials = (name: string) => {
     if (!name) return '??';
     return name
       .split(' ')
-      .map(n => n[0])
+      .map((n) => n[0])
       .join('')
       .substring(0, 2)
       .toUpperCase();
+  };
+
+  const loadNotifications = async () => {
+    setIsNotificationsLoading(true);
+    try {
+      const data = await notificationService.list({ limit: 8 });
+      setNotifications(data.notifications);
+      const unread = await notificationService.getUnreadCount();
+      setUnreadCount(unread.unreadCount);
+    } catch (error) {
+      console.error('Failed to load notifications:', error);
+    } finally {
+      setIsNotificationsLoading(false);
+    }
+  };
+
+  const handleOpenNotifications = () => {
+    setIsModalOpen(true);
+    void loadNotifications();
+  };
+
+  const handleMarkAllAsRead = async () => {
+    try {
+      await notificationService.markAllAsRead();
+      setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+      setUnreadCount(0);
+    } catch (error) {
+      console.error('Failed to mark notifications as read:', error);
+    }
+  };
+
+  const handleNotificationSelect = async (id: string) => {
+    try {
+      await notificationService.markAsRead(id);
+      setNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, isRead: true } : item)));
+      setUnreadCount((prev) => Math.max(prev - 1, 0));
+    } catch (error) {
+      console.error('Failed to mark notification as read:', error);
+    }
   };
 
   const handleSignOut = () => {
@@ -68,7 +123,7 @@ export default function Header() {
       alt="GlobalKonnect Logo" 
       className="w-20 h-20 object-contain" 
     />
-    GlobalQuonnect
+    GlobalKonnect
   </div>
 
         {/* Navigation & Actions */}
@@ -95,12 +150,14 @@ export default function Header() {
 
           {/* Notifications */}
           <button 
-            onClick={() => setIsModalOpen(true)}
+            onClick={handleOpenNotifications}
             className="relative text-[var(--color-muted)] hover:text-[var(--color-primary)] transition-colors"
           >
             <Bell className="w-5 h-5" />
-            {!isModalOpen && (
-              <span className="absolute -top-0.5 -right-0.5 block h-2 w-2 rounded-full bg-[var(--color-primary)] ring-2 ring-[var(--color-surface)]"></span>
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-primary)] px-1 text-[10px] font-bold text-[var(--color-surface)] ring-2 ring-[var(--color-surface)]">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
             )}
           </button>
 
@@ -183,7 +240,15 @@ export default function Header() {
       </header>
 
       {/* Notification Modal */}
-      <NotificationModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+      <NotificationModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        notifications={notifications}
+        unreadCount={unreadCount}
+        isLoading={isNotificationsLoading}
+        onMarkAllRead={handleMarkAllAsRead}
+        onSelectNotification={handleNotificationSelect}
+      />
     </>
   );
 }

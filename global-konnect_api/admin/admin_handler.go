@@ -14,8 +14,10 @@ import (
 
 	"global-konnect-api/config"
 	"global-konnect-api/mailer"
+	"global-konnect-api/notifications"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -135,6 +137,23 @@ func InitAdminSchema() error {
 }
 
 func ListUsers(c *gin.Context) {
+	// Log admin access
+	adminID, _ := c.Get("userID")
+	adminIDStr := fmt.Sprintf("%v", adminID)
+	go func() {
+		if adminID != nil && adminIDStr != "<nil>" {
+			logInput := notifications.LogActivityInput{
+				UserID:      uuid.MustParse(adminIDStr),
+				Type:        notifications.ActivityTypeAdminLogin,
+				Status:      notifications.ActivityStatusSuccess,
+				Description: "Accessed user management list",
+				IPAddress:   c.ClientIP(),
+				UserAgent:   c.Request.UserAgent(),
+			}
+			_ = notifications.LogActivity(context.Background(), logInput)
+		}
+	}()
+
 	search := strings.TrimSpace(c.Query("search"))
 	roleFilter := strings.TrimSpace(c.Query("role"))
 	statusFilter := strings.TrimSpace(c.Query("status"))
@@ -499,6 +518,24 @@ func SetUserStatus(c *gin.Context) {
 
 func DeleteUser(c *gin.Context) {
 	userID := c.Param("id")
+	adminID, _ := c.Get("userID")
+	adminIDStr := fmt.Sprintf("%v", adminID)
+
+	// Log user deletion
+	go func() {
+		if adminID != nil && adminIDStr != "<nil>" {
+			logInput := notifications.LogActivityInput{
+				UserID:      uuid.MustParse(adminIDStr),
+				Type:        notifications.ActivityTypeUserModeration,
+				Status:      notifications.ActivityStatusPending,
+				Description: fmt.Sprintf("Attempting to delete user: %s", userID),
+				IPAddress:   c.ClientIP(),
+				UserAgent:   c.Request.UserAgent(),
+			}
+			_ = notifications.LogActivity(context.Background(), logInput)
+		}
+	}()
+
 	res, err := config.DB.Exec(context.Background(), "DELETE FROM users WHERE id = $1", userID)
 	if err != nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "User could not be deleted because related records still exist"})
@@ -680,4 +717,13 @@ func sendAdminInvite(email, fullName, token string) {
 	if err := mailer.SendTemplateEmail([]string{email}, "password_reset", templateData); err != nil {
 		fmt.Printf("[ADMIN MAILER ERROR] Failed to send invite/reset to %s: %v\n", email, err)
 	}
+}
+
+// Helper functions for logging
+func strPtr(s string) *string {
+	return &s
+}
+
+func uuidPtr(id uuid.UUID) *uuid.UUID {
+	return &id
 }

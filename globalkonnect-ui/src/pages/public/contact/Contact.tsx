@@ -1,27 +1,50 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Mail, MapPin, Phone, MessageSquare, Send, Globe } from 'lucide-react';
+import PublicPageHeader from '../../../components/PublicPageHeader';
+import { publicContentService, type ContactContent } from '../../../api/publicContent.service';
 
 export default function Contact() {
+  const [content, setContent] = useState<ContactContent | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    publicContentService.getContact()
+      .then((data) => {
+        if (active) setContent(data);
+      })
+      .catch((error) => {
+        console.error('Failed to load contact page content:', error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const contactContent = content ?? {
+    name: 'GlobalKonnect',
+    tagline: 'Let’s build the next chapter of global hiring together.',
+    description: 'Whether you have questions about our platform or need a custom hiring solution, our team is here to help. Reach out and we will respond within 24 hours.',
+    supportEmail: 'support@globalkonnect.com',
+    supportPhone: '+1 (555) 000-1234',
+    headquarters: 'San Francisco, CA',
+    offices: ['London, UK', 'Berlin, Germany', 'Toronto, Canada'],
+    contactMethods: [
+      { title: 'Email Us', value: 'support@globalkonnect.com' },
+      { title: 'Call Support', value: '+1 (555) 000-1234' },
+      { title: 'Headquarters', value: 'San Francisco, CA' },
+      { title: 'Global Offices', value: 'London, Berlin, Toronto' },
+    ],
+    formTitle: 'Send us a message',
+    formSubtitle: 'We typically reply within one business day.',
+  };
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900">
       
-      {/* HEADER - Consistent with Home */}
-      <header className="fixed top-0 w-full z-50 bg-white/80 backdrop-blur-xl border-b border-slate-200">
-        <div className="w-full px-6 md:px-12 h-20 flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-lg shadow-blue-600/20">
-              G
-            </div>
-            <span className="font-black text-2xl tracking-tight text-slate-900">GlobalKonnect</span>
-          </div>
-          <a href="/" className="text-sm font-black text-slate-500 hover:text-blue-600 uppercase tracking-widest transition-colors">
-            Back to Home
-          </a>
-        </div>
-      </header>
+      <PublicPageHeader />
 
       {/* CONTACT SECTION - Stretched Layout */}
-      <main className="pt-32 pb-20 px-6 md:px-12 w-full max-w-[1800px] mx-auto">
+      <main className="pt-32 pb-20 px-6 md:px-12 w-full mx-auto">
         
         <div className="grid lg:grid-cols-2 gap-16 items-start">
           
@@ -32,36 +55,35 @@ export default function Contact() {
                 <MessageSquare className="w-4 h-4" /> Let's Connect
               </div>
               <h1 className="text-5xl md:text-6xl font-black tracking-tighter text-slate-900 mb-6 leading-tight">
-                Get in touch with our team.
+                {contactContent.tagline}
               </h1>
               <p className="text-xl text-slate-500 font-medium leading-relaxed max-w-lg">
-                Whether you have questions about our platform or need a custom solution, we're here to help. Reach out and we'll respond within 24 hours.
+                {contactContent.description}
               </p>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-6">
-              {[
-                { icon: Mail, title: 'Email Us', desc: 'support@globalkonnect.com' },
-                { icon: Phone, title: 'Call Support', desc: '+1 (555) 000-1234' },
-                { icon: MapPin, title: 'Headquarters', desc: 'San Francisco, CA' },
-                { icon: Globe, title: 'Global Offices', desc: 'London, Berlin, Toronto' }
-              ].map((item, i) => (
-                <div key={i} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-4">
-                  <div className="p-3 bg-slate-50 text-blue-600 rounded-xl">
-                    <item.icon className="w-5 h-5" />
+              {contactContent.contactMethods.map((item, i) => {
+                const icons = [Mail, Phone, MapPin, Globe];
+                const Icon = icons[i % icons.length];
+                return (
+                  <div key={item.title} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-4">
+                    <div className="p-3 bg-slate-50 text-blue-600 rounded-xl">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-black text-slate-900 text-sm uppercase tracking-widest mb-1">{item.title}</h4>
+                      <p className="text-sm font-bold text-slate-500">{item.value}</p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="font-black text-slate-900 text-sm uppercase tracking-widest mb-1">{item.title}</h4>
-                    <p className="text-sm font-bold text-slate-500">{item.desc}</p>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
           {/* RIGHT: Contact Form */}
           <div className="bg-white p-8 md:p-10 rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/20">
-            <h3 className="text-xl font-black text-slate-900 mb-8">Send us a message</h3>
+            <h3 className="text-xl font-black text-slate-900 mb-8">{contactContent.formTitle}</h3>
             <form className="space-y-6">
               <div className="grid md:grid-cols-2 gap-6">
                 <div className="space-y-2">
