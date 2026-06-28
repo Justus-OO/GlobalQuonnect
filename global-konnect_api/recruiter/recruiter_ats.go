@@ -4,18 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"global-konnect-api/config"
 	"net/http"
 	"strings"
-
-	"global-konnect-api/config"
 
 	"github.com/gin-gonic/gin"
 )
 
+// ============================================================================
+// 1. GET ATS DROPDOWN
+// ============================================================================
 func GetATSJobDropdown(c *gin.Context) {
 	companyIDContext, exists := c.Get("companyID")
 
-	// DEBUG: Print what the backend actually receives
 	fmt.Printf("[DEBUG] Raw companyID from context: %v | Exists: %v\n", companyIDContext, exists)
 
 	if !exists || companyIDContext == nil {
@@ -25,7 +26,6 @@ func GetATSJobDropdown(c *gin.Context) {
 
 	companyID := fmt.Sprintf("%v", companyIDContext)
 
-	// DEBUG: Print the query parameters being sent to Postgres
 	fmt.Printf("[DEBUG] Querying jobs for companyID: %s\n", companyID)
 
 	query := `SELECT id, title FROM jobs WHERE company_id = $1 ORDER BY created_at DESC`
@@ -46,7 +46,6 @@ func GetATSJobDropdown(c *gin.Context) {
 		}
 	}
 
-	// DEBUG: Check if we actually found anything
 	fmt.Printf("[DEBUG] Found %d jobs for this company\n", len(jobs))
 
 	if jobs == nil {
@@ -55,6 +54,9 @@ func GetATSJobDropdown(c *gin.Context) {
 	c.JSON(http.StatusOK, jobs)
 }
 
+// ============================================================================
+// 2. GET APPLICANTS (UPDATED WITH AI INSIGHTS JOIN)
+// ============================================================================
 func GetJobApplicants(c *gin.Context) {
 	companyIDContext, exists := c.Get("companyID")
 	if !exists || companyIDContext == nil {
@@ -64,6 +66,7 @@ func GetJobApplicants(c *gin.Context) {
 	companyID := fmt.Sprintf("%v", companyIDContext)
 	jobID := c.Param("jobId")
 
+	// Added LEFT JOIN ai_application_insights to pull AI data directly into the ATS board
 	query := `
        SELECT 
           a.id, u.full_name, 
@@ -78,11 +81,15 @@ func GetJobApplicants(c *gin.Context) {
           TO_CHAR(a.applied_at, 'Mon DD, YYYY') as applied_date,
           COALESCE(TO_CHAR(u.updated_at, 'Mon DD, YYYY'), 'Recently') as last_active,
           j.id as job_id,
-          j.title as job_title
+          j.title as job_title,
+          COALESCE(ai.summary, '') as ai_summary,
+          COALESCE(ai.strengths::text, '[]') as ai_strengths,
+          COALESCE(ai.gaps_and_weaknesses::text, '[]') as ai_gaps
        FROM job_applications a
        JOIN users u ON a.user_id = u.id
        LEFT JOIN user_profiles p ON u.id = p.user_id
        JOIN jobs j ON a.job_id = j.id
+       LEFT JOIN ai_application_insights ai ON a.id = ai.application_id
        WHERE j.id = $1 AND j.company_id = $2
        ORDER BY a.match_score DESC, a.applied_at ASC
     `
@@ -99,7 +106,7 @@ func GetJobApplicants(c *gin.Context) {
 
 	for rows.Next() {
 		var id, name, currentRole, experience, location, expectedSalary string
-		var skillsStr string
+		var skillsStr, aiSummary, aiStrengthsStr, aiGapsStr string
 		var dbStage, interviewDate, appliedDate, lastActive, jobIDStr, jobTitle string
 		var matchScore int
 
@@ -107,6 +114,7 @@ func GetJobApplicants(c *gin.Context) {
 			&id, &name, &currentRole, &experience, &location, &expectedSalary,
 			&skillsStr, &dbStage, &interviewDate, &matchScore,
 			&appliedDate, &lastActive, &jobIDStr, &jobTitle,
+			&aiSummary, &aiStrengthsStr, &aiGapsStr,
 		)
 
 		if err != nil {
@@ -121,7 +129,7 @@ func GetJobApplicants(c *gin.Context) {
 			normalizedStage = "Sourced"
 		case "screening":
 			normalizedStage = "Screening"
-		case "interview", "interviewing": // This handles both 'Interview' and 'Interviewing'
+		case "interview", "interviewing":
 			normalizedStage = "Interview"
 		case "offer", "offered":
 			normalizedStage = "Offer"
@@ -133,12 +141,26 @@ func GetJobApplicants(c *gin.Context) {
 		var skills []string
 		json.Unmarshal([]byte(skillsStr), &skills)
 
-		aiAnalysis := map[string]interface{}{
-			"summary": "AI screening is pending or disabled for this candidate.",
-			"pros":    []string{},
-			"cons":    []string{},
+		// Map AI Analysis
+		var aiAnalysis map[string]interface{}
+		if aiSummary != "" {
+			var pros, cons []string
+			json.Unmarshal([]byte(aiStrengthsStr), &pros)
+			json.Unmarshal([]byte(aiGapsStr), &cons)
+			aiAnalysis = map[string]interface{}{
+				"summary": aiSummary,
+				"pros":    pros,
+				"cons":    cons,
+			}
+		} else {
+			aiAnalysis = map[string]interface{}{
+				"summary": "AI screening is pending or disabled for this candidate.",
+				"pros":    []string{},
+				"cons":    []string{},
+			}
 		}
 
+		// Assuming generateAvatarContext is defined elsewhere in your recruiter package
 		initials, color := generateAvatarContext(name)
 
 		if strings.HasPrefix(experience, "[") {
@@ -154,7 +176,7 @@ func GetJobApplicants(c *gin.Context) {
 			"jobId":          jobIDStr,
 			"jobTitle":       jobTitle,
 			"matchScore":     matchScore,
-			"stage":          normalizedStage, // Use the normalized version
+			"stage":          normalizedStage,
 			"appliedDate":    appliedDate,
 			"lastActive":     lastActive,
 			"avatarInitials": initials,

@@ -5,7 +5,7 @@ import {
   CheckCircle2, XCircle, Clock, Video, Sparkles,
   MapPin, Phone, MessageSquare, Download, X,
   ThumbsUp, ThumbsDown, AlertTriangle, Shield,
-  ArrowRight, GripVertical, Plus
+  ArrowRight, GripVertical, Plus, Loader2
 } from 'lucide-react';
 import { recruiterATSService, type Applicant, type ATSJobOption } from '../../../api/recruiter.service';
 import { notify } from '../../../utils/ui';
@@ -39,6 +39,7 @@ export default function ApplicantsATS() {
   const [isLoadingApplicants, setIsLoadingApplicants] = useState(false);
   const [isUpdatingStage, setIsUpdatingStage] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false); // NEW: AI Loading State
 
   // --- UI & Filter States ---
   const [searchQuery, setSearchQuery] = useState('');
@@ -143,6 +144,51 @@ export default function ApplicantsATS() {
     }
   };
 
+  // --- NEW: AI Analysis Handler ---
+  const handleRunAIAnalysis = async () => {
+    if (!focusedApplicant) return;
+    setIsAnalyzing(true);
+    try {
+      const result = await recruiterATSService.analyzeApplicant(focusedApplicant.id);
+
+      // Map the Go AIScreeningResult struct to our frontend aiAnalysis structure
+      const updatedAiAnalysis = {
+        summary: result.summary,
+        pros: result.strengths || [],
+        cons: result.gaps_and_weaknesses || [],
+      };
+
+      const updatedMatchScore = result.match_score;
+      const autoAdvance = result.automated_action === 'AUTO_ADVANCE';
+
+      // 1. Update the focused drawer applicant
+      setFocusedApplicant(prev => prev ? {
+        ...prev,
+        matchScore: updatedMatchScore,
+        aiAnalysis: updatedAiAnalysis,
+        // If the backend auto-advanced them, mirror it instantly in the UI
+        stage: autoAdvance && prev.stage === 'Sourced' ? 'Screening' : prev.stage
+      } : null);
+
+      // 2. Update the main Kanban board state
+      setApplicants(prev => prev.map(app => 
+        app.id === focusedApplicant.id ? { 
+          ...app, 
+          matchScore: updatedMatchScore, 
+          aiAnalysis: updatedAiAnalysis,
+          stage: autoAdvance && app.stage === 'Sourced' ? 'Screening' : app.stage
+        } : app
+      ));
+
+      notify({ type: 'success', title: 'Analysis Complete', message: 'Gemini successfully evaluated this candidate.' });
+    } catch (error) {
+      console.error("AI Analysis failed:", error);
+      notify({ type: 'error', title: 'Analysis Failed', message: 'Could not complete AI screening.' });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
   // --- Drag & Drop Handlers ---
   const handleDragStart = (e: React.DragEvent, applicantId: string) => {
     e.dataTransfer.setData('applicantId', applicantId);
@@ -185,7 +231,7 @@ export default function ApplicantsATS() {
       
       {/* --- HEADER & ACTIVE JOB CONTEXT --- */}
       <div className="shrink-0 theme-surface border-b theme-border z-10 relative">
-        <div className="absolute inset-0 bg-linear-to-r from-blue-50/50 to-indigo-50/50 pointer-events-none"></div>
+        <div className="absolute inset-0 bg-gradient-to-r from-blue-50/50 to-indigo-50/50 pointer-events-none"></div>
         <div className="relative p-6 lg:px-8">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
@@ -276,7 +322,7 @@ export default function ApplicantsATS() {
         </div>
 
         {/* RIGHT PANE: KANBAN BOARD */}
-        <div className="flex-1 overflow-x-auto overflow-y-hidden p-6 custom-scrollbar bg-(--body-bg) relative">
+        <div className="flex-1 overflow-x-auto overflow-y-hidden p-6 custom-scrollbar bg-[var(--body-bg)] relative">
           
           {isLoadingApplicants && (
             <div className="absolute inset-0 z-20 flex items-center justify-center theme-surface/50 backdrop-blur-sm">
@@ -413,10 +459,10 @@ export default function ApplicantsATS() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button className="px-4 py-2 theme-panel border theme-border text-slate-700 text-xs font-bold rounded-lg hover:theme-input transition-colors shadow-sm flex items-center gap-1.5">
+                  <button className="px-4 py-2 theme-panel border theme-border text-slate-700 text-xs font-bold rounded-lg hover:bg-[var(--color-input)] transition-colors shadow-sm flex items-center gap-1.5">
                     <MessageSquare className="w-3.5 h-3.5" /> Contact
                   </button>
-                  <button onClick={() => setFocusedApplicant(null)} className="p-2 theme-surface border theme-border rounded-lg hover:theme-panel transition-colors shadow-sm text-slate-400">
+                  <button onClick={() => setFocusedApplicant(null)} className="p-2 theme-surface border theme-border rounded-lg hover:bg-[var(--color-panel)] transition-colors shadow-sm text-slate-400">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -438,7 +484,7 @@ export default function ApplicantsATS() {
               ].map(tab => (
                 <button 
                   key={tab.id} onClick={() => setDrawerTab(tab.id as any)}
-                  className={`py-4 px-5 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border-b-4 ${drawerTab === tab.id ? 'border-blue-600 text-blue-600 theme-surface' : 'border-transparent text-slate-400 hover:text-slate-700 hover:theme-input'}`}
+                  className={`py-4 px-5 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border-b-4 ${drawerTab === tab.id ? 'border-blue-600 text-blue-600 theme-surface' : 'border-transparent text-slate-400 hover:text-slate-700 hover:bg-[var(--color-input)]'}`}
                 >
                   <tab.icon className="w-4 h-4" /> {tab.label}
                 </button>
@@ -446,52 +492,73 @@ export default function ApplicantsATS() {
             </div>
 
             {/* Drawer Content */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:p-8 bg-(--body-bg)">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 md:p-8 bg-[var(--body-bg)]">
               
               {/* TAB: AI EVALUATION */}
               {drawerTab === 'ai' && (
                 <div className="space-y-6 animate-in fade-in">
                   
-                  {/* Hero AI Block */}
-                  <div className="bg-linear-to-br from-indigo-900 to-slate-900 rounded-3xl p-8 relative overflow-hidden text-white shadow-xl">
-                    <div className="absolute top-0 right-0 p-6 opacity-10"><Sparkles className="w-32 h-32 text-indigo-300" /></div>
-                    <div className="relative z-10 flex items-center gap-6 mb-6">
-                      <div className="w-20 h-20 rounded-full border-4 border-indigo-500/50 flex items-center justify-center bg-indigo-950 text-2xl font-black text-emerald-400 shadow-inner shrink-0">
-                        {focusedApplicant.matchScore}%
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-black uppercase tracking-wider text-indigo-300 mb-1">GlobalKonnect Trust Engine</h3>
-                        <p className="text-xl font-bold">Highly Recommended Match</p>
-                      </div>
+                  {/* NEW: Determine if Analysis is Pending */}
+                  {focusedApplicant.aiAnalysis.summary.includes("pending") ? (
+                    <div className="bg-slate-50 border border-slate-200 rounded-3xl p-12 text-center flex flex-col items-center shadow-sm">
+                      <Sparkles className="w-12 h-12 text-indigo-300 mb-4" />
+                      <h3 className="text-lg font-black text-slate-900 mb-2">AI Screening Pending</h3>
+                      <p className="text-sm font-medium text-slate-500 mb-6 max-w-md">
+                        Run the GlobalKonnect Trust Engine to analyze this candidate's resume against the job requirements, extracting strengths, gaps, and generating an overall match score.
+                      </p>
+                      <button 
+                        onClick={handleRunAIAnalysis}
+                        disabled={isAnalyzing}
+                        className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
+                      >
+                        {isAnalyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                        {isAnalyzing ? 'Analyzing Applicant...' : 'Run AI Analysis'}
+                      </button>
                     </div>
-                    <p className="text-sm font-medium text-indigo-100 leading-relaxed theme-surface/5 backdrop-blur-sm p-5 rounded-2xl border border-white/10 relative z-10">
-                      "{focusedApplicant.aiAnalysis.summary}"
-                    </p>
-                  </div>
+                  ) : (
+                    <>
+                      {/* Existing Completed AI Block */}
+                      <div className="bg-gradient-to-br from-indigo-900 to-slate-900 rounded-3xl p-8 relative overflow-hidden text-white shadow-xl">
+                        <div className="absolute top-0 right-0 p-6 opacity-10"><Sparkles className="w-32 h-32 text-indigo-300" /></div>
+                        <div className="relative z-10 flex items-center gap-6 mb-6">
+                          <div className="w-20 h-20 rounded-full border-4 border-indigo-500/50 flex items-center justify-center bg-indigo-950 text-2xl font-black text-emerald-400 shadow-inner shrink-0">
+                            {focusedApplicant.matchScore}%
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-black uppercase tracking-wider text-indigo-300 mb-1">GlobalKonnect Trust Engine</h3>
+                            <p className="text-xl font-bold">Analysis Complete</p>
+                          </div>
+                        </div>
+                        <p className="text-sm font-medium text-indigo-100 leading-relaxed bg-white/5 backdrop-blur-sm p-5 rounded-2xl border border-white/10 relative z-10">
+                          "{focusedApplicant.aiAnalysis.summary}"
+                        </p>
+                      </div>
 
-                  {/* Pros / Cons Split */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm">
-                      <h4 className="text-xs font-black text-emerald-700 uppercase tracking-wider mb-4 flex items-center gap-2"><ThumbsUp className="w-4 h-4" /> Strengths</h4>
-                      <ul className="space-y-3">
-                        {focusedApplicant.aiAnalysis.pros.map((pro, i) => (
-                          <li key={i} className="flex items-start gap-2 text-sm font-semibold text-slate-700">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /> {pro}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm">
-                      <h4 className="text-xs font-black text-rose-700 uppercase tracking-wider mb-4 flex items-center gap-2"><ThumbsDown className="w-4 h-4" /> Areas of Concern</h4>
-                      <ul className="space-y-3">
-                        {focusedApplicant.aiAnalysis.cons.map((con, i) => (
-                          <li key={i} className="flex items-start gap-2 text-sm font-semibold text-slate-700">
-                            <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" /> {con}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
+                      {/* Pros / Cons Split */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm">
+                          <h4 className="text-xs font-black text-emerald-700 uppercase tracking-wider mb-4 flex items-center gap-2"><ThumbsUp className="w-4 h-4" /> Strengths</h4>
+                          <ul className="space-y-3">
+                            {focusedApplicant.aiAnalysis.pros.map((pro, i) => (
+                              <li key={i} className="flex items-start gap-2 text-sm font-semibold text-slate-700">
+                                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /> {pro}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="theme-surface p-6 rounded-3xl border theme-border shadow-sm">
+                          <h4 className="text-xs font-black text-rose-700 uppercase tracking-wider mb-4 flex items-center gap-2"><ThumbsDown className="w-4 h-4" /> Areas of Concern</h4>
+                          <ul className="space-y-3">
+                            {focusedApplicant.aiAnalysis.cons.map((con, i) => (
+                              <li key={i} className="flex items-start gap-2 text-sm font-semibold text-slate-700">
+                                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" /> {con}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 

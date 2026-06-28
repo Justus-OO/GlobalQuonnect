@@ -12,6 +12,9 @@ export interface FunnelMetrics {
   offer: number;
 }
 
+
+
+
 export interface CompanyJob {
   id: string;
   title: string;
@@ -77,6 +80,15 @@ export interface ApplicantAIAnalysis {
   summary: string;
 }
 
+export interface AIScreeningResult {
+  match_score: number;
+  summary: string;
+  strengths: string[];
+  gaps_and_weaknesses: string[];
+  recommended_questions: string[];
+  automated_action: string;
+}
+
 export interface Applicant {
   id: string;
   name: string;
@@ -123,7 +135,12 @@ export const recruiterATSService = {
   getResumeUrl: async (applicantId: string): Promise<{ url: string }> => {
     const response = await apiClient.get<{ url: string }>(`/recruiter/ats/applicants/${applicantId}/resume`);
     return response.data;
-  }
+  },
+
+  analyzeApplicant: async (applicantId: string): Promise<AIScreeningResult> => {
+    const response = await apiClient.post(`/recruiter/ats/applicants/${applicantId}/analyze`);
+    return response.data;
+  },
 };
 
 
