@@ -14,7 +14,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Helper to safely get Company ID
 func getSafeCompanyID(c *gin.Context) (string, error) {
 	companyIDContext, exists := c.Get("companyID")
 	if !exists || companyIDContext == nil {
@@ -26,7 +25,6 @@ func getSafeCompanyID(c *gin.Context) (string, error) {
 	}
 	return companyID, nil
 }
-
 func CreateRequisition(c *gin.Context) {
 	// 1. Secure Identity Resolution
 	companyID, err := getSafeCompanyID(c)
@@ -131,7 +129,6 @@ func CreateRequisition(c *gin.Context) {
 		"message": "Job published successfully",
 	})
 }
-
 func GetCompanyJobs(c *gin.Context) {
 	companyID, err := getSafeCompanyID(c)
 	if err != nil {
@@ -240,7 +237,6 @@ func BulkUpdateJobStatus(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Job statuses updated"})
 }
-
 func BulkDeleteJobs(c *gin.Context) {
 	companyID, err := getSafeCompanyID(c)
 	if err != nil {
@@ -278,10 +274,6 @@ func BulkDeleteJobs(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Jobs successfully removed"})
 }
-
-// ============================================================================
-// 5. DUPLICATE JOB
-// ============================================================================
 func DuplicateJob(c *gin.Context) {
 	jobID := c.Param("id")
 	companyID, err := getSafeCompanyID(c)
@@ -317,10 +309,6 @@ func DuplicateJob(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "newJobId": newJobID, "message": "Job duplicated successfully"})
 }
-
-// ============================================================================
-// 6. UPDATE JOB CONFIGURATION
-// ============================================================================
 func UpdateJob(c *gin.Context) {
 	jobID := c.Param("id")
 	companyID, err := getSafeCompanyID(c)

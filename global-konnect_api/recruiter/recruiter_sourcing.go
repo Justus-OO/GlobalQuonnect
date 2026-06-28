@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"global-konnect-api/config"
-	"global-konnect-api/messages" // Pulls in the WS Hub and Message structs
 
 	"github.com/gin-gonic/gin"
 )
@@ -216,10 +215,6 @@ func ToggleSaveCandidate(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"saved": true})
 	}
 }
-
-// ============================================================================
-// 3. SEND JOB INVITE TO CANDIDATE (SYNCED TO MESSAGING ENGINE)
-// ============================================================================
 func InviteCandidate(c *gin.Context) {
 	recruiterID, _ := c.Get("userID")
 	candidateID := c.Param("id")
@@ -237,69 +232,29 @@ func InviteCandidate(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Job ID required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Job ID required. Expected format: {\"jobId\": \"...\"}"})
 		return
 	}
 
-	ctx := context.Background()
-
-	// 1. Verify ownership of the job and get the job title
+	// 1. Get job title for the invite message
 	var jobTitle string
-	err := config.DB.QueryRow(ctx, "SELECT title FROM jobs WHERE id=$1 AND company_id=$2", payload.JobID, companyID).Scan(&jobTitle)
+	err := config.DB.QueryRow(context.Background(), "SELECT title FROM jobs WHERE id=$1 AND company_id=$2", payload.JobID, companyID).Scan(&jobTitle)
 	if err != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Unauthorized or invalid job"})
 		return
 	}
 
-	// 2. Resolve or Create the Conversation Tunnel
-	var convoID string
-	checkQuery := `SELECT id FROM conversations WHERE (recruiter_id=$1 AND seeker_id=$2) OR (recruiter_id=$2 AND seeker_id=$1) LIMIT 1`
-	err = config.DB.QueryRow(ctx, checkQuery, recruiterIDStr, candidateID).Scan(&convoID)
-
-	if err != nil { // Conversation doesn't exist, create it
-		insertConvoQuery := `
-          INSERT INTO conversations (recruiter_id, seeker_id, status, job_title, job_location, job_salary, is_ai_chat) 
-          VALUES ($1, $2, 'Invited', $3, 'Remote', 'Competitive', FALSE) 
-          RETURNING id`
-		err = config.DB.QueryRow(ctx, insertConvoQuery, recruiterIDStr, candidateID, jobTitle).Scan(&convoID)
-
-		if err != nil {
-			fmt.Printf("[DB ERROR] Failed to create invite conversation: %v\n", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create conversation thread"})
-			return
-		}
-	}
-
-	// 3. Insert the automated invite message into the chat history
+	// 2. The invite text
 	inviteText := fmt.Sprintf("Hi! Your profile stood out to us, and I'd like to invite you to apply for our open %s role. Let me know if you are open to a quick chat!", jobTitle)
 
-	var newMsgID, timestamp string
-	msgQuery := `INSERT INTO messages (conversation_id, sender_id, content) VALUES ($1, $2, $3) RETURNING id, TO_CHAR(created_at, 'Mon DD, HH12:MI AM')`
+	// 3. Call the unified utility function (Pass recruiterIDStr as the 'sender' ID)
+	err = InviteToATSAndChat(context.Background(), candidateID, payload.JobID, inviteText, companyID, recruiterIDStr)
 
-	err = config.DB.QueryRow(ctx, msgQuery, convoID, recruiterIDStr, inviteText).Scan(&newMsgID, &timestamp)
 	if err != nil {
-		fmt.Printf("[DB ERROR] Failed to insert invite message: %v\n", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to send invite"})
+		fmt.Printf("[SOURCING ERROR] Failed to invite: %v\n", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	// 4. Dispatch WebSocket Notification instantly to the candidate
-	go func() {
-		// Use the messages package to access the Message struct and the Hub safely
-		wsMsg := messages.Message{
-			ID:     newMsgID,
-			Sender: "them",
-			Text:   inviteText,
-			Time:   timestamp,
-			Status: "delivered",
-		}
-
-		messages.Hub.SendToUser(candidateID, messages.WSNotification{
-			Type:           "NEW_MESSAGE",
-			ConversationID: convoID,
-			Message:        wsMsg,
-		})
-	}()
-
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Invite sent to candidate successfully"})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Candidate added to pipeline and message sent successfully"})
 }

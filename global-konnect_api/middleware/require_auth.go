@@ -3,11 +3,12 @@ package middleware
 import (
 	"context"
 	"fmt"
-	"global-konnect-api/config"
 	"net/http"
 	"os"
 	"strings"
 	"time"
+
+	"global-konnect-api/config"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -18,24 +19,21 @@ func RequireAuth(c *gin.Context) {
 	// 1. Get the Authorization header
 	authHeader := c.GetHeader("Authorization")
 	if authHeader == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Authorization header required"})
-		c.Abort()
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Authorization header required"})
 		return
 	}
 
 	// 2. Extract the token
 	parts := strings.Fields(authHeader)
 	if len(parts) != 2 || parts[0] != "Bearer" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid authorization format"})
-		c.Abort()
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid authorization format"})
 		return
 	}
 	tokenString := parts[1]
 
 	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Authentication is not configured"})
-		c.Abort()
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Authentication is not configured"})
 		return
 	}
 
@@ -48,8 +46,7 @@ func RequireAuth(c *gin.Context) {
 	})
 
 	if err != nil || !token.Valid {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired token"})
-		c.Abort()
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired token"})
 		return
 	}
 
@@ -58,20 +55,20 @@ func RequireAuth(c *gin.Context) {
 		// Attach User ID
 		sub, ok := claims["sub"].(string)
 		if !ok || sub == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token subject"})
-			c.Abort()
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid token subject"})
 			return
 		}
 		c.Set("userID", sub)
 
+		// Check if session was revoked by admin
 		if isTokenRevoked(sub, claims) {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Session has been revoked"})
-			c.Abort()
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Session has been revoked"})
 			return
 		}
 
-		// Attach User Role (Ensure it's parsed as a string to avoid type assertion panics later)
+		// Attach User Role (Setting both "role" and "userRole" to fix mismatched lookups across handlers)
 		if role, ok := claims["role"].(string); ok {
+			c.Set("role", role)
 			c.Set("userRole", role)
 		}
 
@@ -82,18 +79,18 @@ func RequireAuth(c *gin.Context) {
 
 		c.Next()
 	} else {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Failed to parse token claims"})
-		c.Abort()
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Failed to parse token claims"})
+		return
 	}
 }
 
 func isTokenRevoked(userID string, claims jwt.MapClaims) bool {
 	var revokedAt time.Time
 	err := config.DB.QueryRow(context.Background(), `
-		SELECT sessions_revoked_at
-		FROM admin_user_controls
-		WHERE user_id = $1 AND sessions_revoked_at IS NOT NULL
-	`, userID).Scan(&revokedAt)
+       SELECT sessions_revoked_at
+       FROM admin_user_controls
+       WHERE user_id = $1 AND sessions_revoked_at IS NOT NULL
+    `, userID).Scan(&revokedAt)
 	if err != nil {
 		return false
 	}
@@ -111,26 +108,28 @@ func isTokenRevoked(userID string, claims jwt.MapClaims) bool {
 // It accepts multiple roles (e.g., RequireRole("ADMIN", "RECRUITER")) to allow shared access.
 func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// 1. Fetch the user's role from the context (set by RequireAuth)
-		userRole, exists := c.Get("userRole")
+		// 1. Fetch the user's role from the context (Checking both keys for safety)
+		userRole, exists := c.Get("role")
 		if !exists {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Access denied: Role identifier missing"})
-			c.Abort()
+			userRole, exists = c.Get("userRole")
+		}
+
+		if !exists || userRole == nil {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Access denied: Role identifier missing"})
 			return
 		}
 
 		// 2. Safely assert to string
 		roleStr, ok := userRole.(string)
-		if !ok {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Invalid role format in token"})
-			c.Abort()
+		if !ok || roleStr == "" {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Invalid role format in token"})
 			return
 		}
 
 		// 3. Check if the user's role is in the list of allowed roles
 		isAllowed := false
 		for _, role := range allowedRoles {
-			if strings.EqualFold(roleStr, role) { // Case-insensitive comparison
+			if strings.EqualFold(roleStr, role) { // Case-insensitive comparison ("recruiter" == "RECRUITER")
 				isAllowed = true
 				break
 			}
@@ -138,8 +137,8 @@ func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 
 		// 4. Block access if no match is found
 		if !isAllowed {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Access denied: Insufficient privileges"})
-			c.Abort()
+			fmt.Printf("[AUTH DENIED] User attempted access with role: '%s'. Required: %v\n", roleStr, allowedRoles)
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Access denied: Insufficient privileges"})
 			return
 		}
 

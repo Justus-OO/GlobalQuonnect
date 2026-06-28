@@ -195,6 +195,13 @@ export const recruiterSourcingService = {
   inviteToJob: async (candidateId: string, jobId: string) => {
     const response = await apiClient.post(`/recruiter/talent/${candidateId}/invite`, { jobId });
     return response.data;
+  },
+  autoSourceCandidates: async (jobId: string): Promise<{ invited_count: number; message: string }> => {
+    const response = await apiClient.post<{ invited_count: number; message: string }>(
+      '/recruiter/ats/auto-source', 
+      { jobId }
+    );
+    return response.data;
   }
 };
 

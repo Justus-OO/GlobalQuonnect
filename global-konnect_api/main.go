@@ -218,6 +218,8 @@ func main() {
 		recruiterRoutes.PUT("/ats/applicants/:id/stage", recruiter.UpdateApplicantStage)
 		recruiterRoutes.GET("/ats/applicants/:id/resume", recruiter.GetApplicantResume)
 		recruiterRoutes.POST("/ats/applicants/:id/analyze", recruiter.AnalyzeApplicant)
+
+		recruiterRoutes.POST("/ats/auto-source", recruiter.AutoSourceCandidates)
 	}
 
 	port := os.Getenv("PORT")
