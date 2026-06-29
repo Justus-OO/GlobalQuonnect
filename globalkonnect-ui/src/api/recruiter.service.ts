@@ -210,7 +210,26 @@ export const recruiterSourcingService = {
 // 4. BILLING SERVICE
 // ============================================================================
 
+export interface UpgradePayload {
+  planId: string;
+  gateway: 'STRIPE' | 'PAYSTACK' | 'MPESA';
+  amount: number;
+  currency: string;
+  idempotencyKey: string;
+  phone?: string;
+}
+
+export interface UpgradeResponse {
+  isImmediate: boolean;
+  message?: string;
+  checkoutUrl?: string;
+}
+
 export const recruiterBillingService = {
+  // --------------------------------------------------------------------------
+  // READ OPERATIONS
+  // --------------------------------------------------------------------------
+
   // Get Plan quotas and limits
   getOverview: async () => {
     const response = await apiClient.get('/recruiter/billing/overview');
@@ -229,15 +248,56 @@ export const recruiterBillingService = {
     return response.data;
   },
 
+  // Get saved cards and M-Pesa numbers
+  getPaymentMethods: async () => {
+    const response = await apiClient.get('/recruiter/billing/methods');
+    return response.data;
+  },
+
+  // --------------------------------------------------------------------------
+  // WRITE OPERATIONS
+  // --------------------------------------------------------------------------
+
   // Update company tax/billing details
   updateComplianceInfo: async (data: { taxId: string; billingAddress: string; billingEmails: string[] }) => {
     const response = await apiClient.put('/recruiter/billing/compliance', data);
     return response.data;
   },
 
-  // Get saved cards and M-Pesa numbers
-  getPaymentMethods: async () => {
-    const response = await apiClient.get('/recruiter/billing/methods');
+  /**
+   * Initializes secure checkout with the backend engine.
+   * Handles Stripe/Paystack routing or triggers direct M-Pesa STK Push.
+   */
+  initializeUpgrade: async (data: UpgradePayload): Promise<UpgradeResponse> => {
+    // Note: Ensure your backend Gin route for this is POST /api/recruiter/billing/checkout
+    // Adjust the endpoint string here if your Go router uses a different path.
+    const response = await apiClient.post<UpgradeResponse>('/recruiter/billing/UpgradeToPremium', data);
+    return response.data;
+  },
+
+  // Cancel subscription (downgrade to free tier)
+  cancelPlan: async () => {
+    const response = await apiClient.post('/recruiter/billing/cancel');
+    return response.data;
+  },
+
+  // Add a new payment method (Card or M-Pesa)
+  addPaymentMethod: async (data: { type: 'card' | 'mpesa'; details: string }) => {
+    const response = await apiClient.post('/recruiter/billing/methods', data);
+    return response.data;
+  },
+
+  // Set a specific payment method as the default billed
+  setDefaultPaymentMethod: async (id: string) => {
+    const response = await apiClient.put(`/recruiter/billing/methods/${id}/default`);
+    return response.data;
+  },
+
+  // Export invoices as a downloadable binary file blob
+  exportStatement: async () => {
+    const response = await apiClient.get('/recruiter/billing/export', {
+      responseType: 'blob' 
+    });
     return response.data;
   }
 };

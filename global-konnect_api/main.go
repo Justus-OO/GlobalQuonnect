@@ -13,6 +13,7 @@ import (
 	"global-konnect-api/middleware"
 	"global-konnect-api/network"
 	"global-konnect-api/notifications"
+	"global-konnect-api/payment"
 	"global-konnect-api/profile"
 	"global-konnect-api/publiccontent"
 	"global-konnect-api/recruiter"
@@ -40,15 +41,6 @@ func main() {
 	}
 	if err := admin.InitAdminSchema(); err != nil {
 		log.Fatalf("Fatal: Could not initialize admin schema: %v", err)
-	}
-	if err := notifications.InitNotificationSchema(); err != nil {
-		log.Fatalf("Fatal: Could not initialize notification schema: %v", err)
-	}
-	if err := publiccontent.InitializePublicContentSchema(); err != nil {
-		log.Fatalf("Fatal: Could not initialize public content schema: %v", err)
-	}
-	if err := publiccontent.SeedPublicContent(); err != nil {
-		log.Fatalf("Fatal: Could not seed public content: %v", err)
 	}
 	defer config.DB.Close()
 	workers.StartJobEngine()
@@ -99,6 +91,16 @@ func main() {
 	r.GET("/api/public/contact", publiccontent.GetContactContent)
 	r.GET("/api/public/pricing", publiccontent.GetPricingContent)
 
+	webhookRoutes := r.Group("/api/webhooks")
+	{
+		webhookRoutes.POST("/mpesa/callback", payment.HandleMpesaCallback)
+		webhookRoutes.POST("/stripe", payment.HandleStripeWebhook)
+		webhookRoutes.POST("/paystack", payment.HandlePaystackWebhook)
+	}
+
+	// ==========================================
+	// PROTECTED USER ROUTES
+	// ==========================================
 	protectedRoutes := r.Group("/api")
 	protectedRoutes.Use(middleware.RequireAuth)
 	{
@@ -174,6 +176,14 @@ func main() {
 		protectedRoutes.POST("/jobs/:id/apply", applications.ApplyForJob)
 
 		protectedRoutes.POST("/request-reset", auth.RequestPasswordReset)
+
+		// PAYMENT ACTIONS (Protected)
+		paymentRoutes := protectedRoutes.Group("/payment")
+		{
+			paymentRoutes.POST("/mpesa/initialize", payment.InitializeMpesaPayment)
+			paymentRoutes.GET("/mpesa/verify/:reference", payment.VerifyMpesaPayment)
+
+		}
 	}
 
 	// ==========================================
@@ -257,7 +267,12 @@ func main() {
 		recruiterRoutes.GET("/billing/invoices", recruiter.GetInvoices)
 		recruiterRoutes.GET("/billing/compliance", recruiter.GetComplianceInfo)
 		recruiterRoutes.PUT("/billing/compliance", recruiter.UpdateComplianceInfo)
+		recruiterRoutes.POST("/billing/methods", recruiter.AddPaymentMethod)
+		recruiterRoutes.PUT("/billing/methods/:id/default", recruiter.SetDefaultPaymentMethod)
 		recruiterRoutes.GET("/billing/methods", recruiter.GetPaymentMethods)
+		recruiterRoutes.POST("/billing/cancel", recruiter.CancelSubscription)
+		recruiterRoutes.GET("/billing/export", recruiter.ExportInvoicesCSV)
+		recruiterRoutes.POST("/billing/upgrade", recruiter.UpgradeSubscription)
 
 		// 2. ATS & Pipeline
 		recruiterRoutes.GET("/ats/dropdown", recruiter.GetATSJobDropdown)

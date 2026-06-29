@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -141,19 +142,26 @@ type AuditLog struct {
 
 // LogActivityInput is used for creating activity logs
 type LogActivityInput struct {
-	UserID       uuid.UUID      `json:"-"`
-	Type         ActivityType   `json:"type" binding:"required"`
-	Status       ActivityStatus `json:"status" binding:"required"`
-	Description  string         `json:"description" binding:"required,max=500"`
-	IPAddress    string         `json:"-"`
-	UserAgent    string         `json:"-"`
-	ResourceType *string        `json:"resourceType" binding:"omitempty,max=50"`
-	ResourceID   *uuid.UUID     `json:"resourceId"`
-	OldValues    *string        `json:"oldValues" binding:"omitempty,max=10000"`
-	NewValues    *string        `json:"newValues" binding:"omitempty,max=10000"`
-	Metadata     *string        `json:"metadata" binding:"omitempty,max=10000"`
-	ErrorMessage *string        `json:"errorMessage" binding:"omitempty,max=1000"`
-	DurationMs   *int64         `json:"durationMs"`
+	UserID      uuid.UUID      `json:"-"`
+	Type        ActivityType   `json:"type" binding:"required"`
+	Status      ActivityStatus `json:"status" binding:"required"`
+	Description string         `json:"description" binding:"required,max=500"`
+	IPAddress   string         `json:"-"`
+	UserAgent   string         `json:"-"`
+
+	// Resource tracking
+	ResourceType *string    `json:"resourceType" binding:"omitempty,max=50"`
+	ResourceID   *uuid.UUID `json:"resourceId"`
+
+	// JSON-friendly fields for structured logging
+	OldValues json.RawMessage `json:"oldValues,omitempty"`
+	NewValues json.RawMessage `json:"newValues,omitempty"`
+
+	// Metadata is now json.RawMessage to support structured objects like payment details
+	Metadata json.RawMessage `json:"metadata,omitempty"`
+
+	ErrorMessage *string `json:"errorMessage" binding:"omitempty,max=1000"`
+	DurationMs   *int64  `json:"durationMs"`
 }
 
 // LogAuditInput is used for audit logging

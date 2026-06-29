@@ -4,7 +4,7 @@ import {
   DownloadCloud, CheckCircle2, Clock, Smartphone, 
   Plus, Building, AlertCircle, Sparkles, ArrowLeft,
   X, Lock, Check, LayoutDashboard, History, Building2,
-  FileText, ArrowRight, Shield, ChevronRight, Briefcase, UserPlus, Layers, Bot, AlertTriangle
+  FileText, ArrowRight, Shield, Briefcase, Loader2
 } from 'lucide-react';
 import { recruiterBillingService } from '../../../api/recruiter.service';
 
@@ -36,9 +36,9 @@ interface ComplianceData {
   billingEmails: string[];
 }
 
-interface PaymentMethod {
+interface PaymenMethod {
   id: string;
-  type: 'card' | 'mpesa';
+  type: 'card' | 'stripe' | 'paystack' | 'mpesa';
   details: string;
   isDefault: boolean;
 }
@@ -58,6 +58,7 @@ export default function RecruiterBilling() {
   
   // Data States
   const [isLoading, setIsLoading] = useState(true);
+  const [isProcessing, setIsProcessing] = useState(false);
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [compliance, setCompliance] = useState<ComplianceData | null>(null);
@@ -66,8 +67,20 @@ export default function RecruiterBilling() {
   // Interactive States
   const [isUpgrading, setIsUpgrading] = useState(false);
   const [isAddingPayment, setIsAddingPayment] = useState(false);
-  const [paymentType, setPaymentType] = useState<'card' | 'mpesa'>('card');
+  const [isEditingCompliance, setIsEditingCompliance] = useState(false);
+  const [paymentType, setPaymentType] = useState<'stripe' | 'paystack' | 'mpesa'>('stripe');
   const [animateBars, setAnimateBars] = useState(false);
+
+  // Upgrade Modal States
+  const [upgradeModal, setUpgradeModal] = useState<{ isOpen: boolean; plan: any | null }>({ isOpen: false, plan: null });
+  const [useNewPayment, setUseNewPayment] = useState(false);
+  const [inlinePaymentType, setInlinePaymentType] = useState<'stripe' | 'paystack' | 'mpesa'>('stripe');
+  const [inlinePaymentForm, setInlinePaymentForm] = useState({ cardNumber: '', expiry: '', cvc: '', phone: '' });
+
+  // Form States
+  const [paymentForm, setPaymentForm] = useState({ cardNumber: '', expiry: '', cvc: '', phone: '' });
+  const [complianceForm, setComplianceForm] = useState<ComplianceData>({ companyName: '', taxId: '', billingAddress: '', billingEmails: [] });
+  const [newEmailInput, setNewEmailInput] = useState('');
 
   // --- Data Fetching ---
   const fetchBillingData = async () => {
@@ -82,6 +95,7 @@ export default function RecruiterBilling() {
       setOverview(overviewData);
       setInvoices(invoicesData);
       setCompliance(compData);
+      setComplianceForm(compData);
       setMethods(methodsData);
     } catch (error) {
       console.error("Failed to load billing info:", error);
@@ -102,6 +116,178 @@ export default function RecruiterBilling() {
       setAnimateBars(false);
     }
   }, [activeTab, isUpgrading, isLoading]);
+
+  // Auto-toggle new payment mode in modal if they have no default saved
+  useEffect(() => {
+    if (upgradeModal.isOpen) {
+      const hasDefault = methods.some(m => m.isDefault);
+      setUseNewPayment(!hasDefault);
+    }
+  }, [upgradeModal.isOpen, methods]);
+
+  // --- Action Handlers ---
+
+  const handleExportStatement = async () => {
+    try {
+      const blob = await recruiterBillingService.exportStatement();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `billing_statement_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (error) {
+      console.error("Failed to export statement:", error);
+      alert("Failed to download statement. Please try again.");
+    }
+  };
+
+  const handleConfirmUpgradeCheckout = async () => {
+    if (!upgradeModal.plan) return;
+    setIsProcessing(true);
+
+    try {
+      // 1. If using a new payment method, save it and set it as default first
+      if (useNewPayment) {
+        let details = '';
+        if (inlinePaymentType === 'stripe' || inlinePaymentType === 'paystack') {
+          const last4 = inlinePaymentForm.cardNumber.slice(-4) || 'XXXX';
+          details = `**** **** **** ${last4}`;
+        } else {
+          details = inlinePaymentForm.phone;
+        }
+
+        const newMethodResp = await recruiterBillingService.addPaymentMethod({ type: inlinePaymentType, details });
+        await recruiterBillingService.setDefaultPaymentMethod(newMethodResp.id || newMethodResp.data?.id);
+        await fetchBillingData(); // Ensure state is synchronized
+      }
+// Add this helper function inside RecruiterBilling.tsx
+const initializePaystack = (amount: number, email: string) => {
+  const handler = (window as any).PaystackPop.setup({
+    key: 'pk_test_your_key', // Replace with your Public Key
+    email: email,
+    amount: amount * 100,
+    container: 'paystack-embed-container',
+    callback: (response: any) => {
+      // Send the reference to your Go backend to call VerifyAndFulfill
+      recruiterBillingService.verifyPaystack(response.reference);
+      setUpgradeModal({ isOpen: false, plan: null });
+    },
+    onClose: () => alert('Transaction cancelled'),
+  });
+  handler.openIframe();
+};
+      // 2. Trigger the actual upgrade checkout
+      const resp = await recruiterBillingService.upgradePlan(upgradeModal.plan.name);
+
+      // 3. Handle Gateway Response
+      if (resp.checkoutUrl) {
+        // Stripe / Paystack URL redirect
+        window.location.href = resp.checkoutUrl;
+      } else if (resp.isImmediate) {
+        // M-Pesa STK Push
+        alert(`Verification Sent: ${resp.message}`);
+        setUpgradeModal({ isOpen: false, plan: null });
+        setIsUpgrading(false);
+        await fetchBillingData();
+      } else {
+        // Fallback for immediate success
+        setUpgradeModal({ isOpen: false, plan: null });
+        setIsUpgrading(false);
+        await fetchBillingData();
+      }
+
+    } catch (error: any) {
+      console.error("Failed to execute checkout:", error);
+      alert(error.response?.data?.error || "Failed to process payment. Please verify your details.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!window.confirm("Are you sure you want to cancel your subscription? You will lose access to premium features immediately.")) return;
+    
+    setIsProcessing(true);
+    try {
+      await recruiterBillingService.cancelPlan();
+      await fetchBillingData();
+    } catch (error) {
+      console.error("Failed to cancel plan:", error);
+      alert("Failed to process cancellation.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleAddPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsProcessing(true);
+    try {
+      let details = '';
+      if (paymentType === 'stripe' || paymentType === 'paystack') {
+        const last4 = paymentForm.cardNumber.slice(-4) || 'XXXX';
+        details = `**** **** **** ${last4}`;
+      } else {
+        details = paymentForm.phone;
+      }
+
+      await recruiterBillingService.addPaymentMethod({ type: paymentType, details });
+      await fetchBillingData();
+      setIsAddingPayment(false);
+      setPaymentForm({ cardNumber: '', expiry: '', cvc: '', phone: '' });
+    } catch (error) {
+      console.error("Failed to add payment method:", error);
+      alert("Failed to save payment method.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleSetDefaultPayment = async (id: string) => {
+    try {
+      await recruiterBillingService.setDefaultPaymentMethod(id);
+      await fetchBillingData();
+    } catch (error) {
+      console.error("Failed to set default payment method:", error);
+      alert("Failed to update default method.");
+    }
+  };
+
+  const handleUpdateCompliance = async () => {
+    setIsProcessing(true);
+    try {
+      await recruiterBillingService.updateComplianceInfo({
+        taxId: complianceForm.taxId,
+        billingAddress: complianceForm.billingAddress,
+        billingEmails: complianceForm.billingEmails
+      });
+      await fetchBillingData();
+      setIsEditingCompliance(false);
+    } catch (error) {
+      console.error("Failed to update compliance:", error);
+      alert("Failed to save compliance data.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleAddEmail = () => {
+    if (!newEmailInput || !newEmailInput.includes('@')) return;
+    if (!complianceForm.billingEmails.includes(newEmailInput)) {
+      setComplianceForm(prev => ({ ...prev, billingEmails: [...prev.billingEmails, newEmailInput] }));
+    }
+    setNewEmailInput('');
+  };
+
+  const handleRemoveEmail = (emailToRemove: string) => {
+    setComplianceForm(prev => ({
+      ...prev,
+      billingEmails: prev.billingEmails.filter(e => e !== emailToRemove)
+    }));
+  };
 
   // --- Render Helpers ---
   const renderStatusBadge = (status: Invoice['status']) => {
@@ -133,10 +319,123 @@ export default function RecruiterBilling() {
 
   const jobUsagePercent = Math.min((overview.jobUsage.used / Math.max(overview.jobUsage.limit, 1)) * 100, 100);
   const aiUsagePercent = Math.min((overview.aiUsage.used / Math.max(overview.aiUsage.limit, 1)) * 100, 100);
+  const defaultMethod = methods.find(m => m.isDefault);
 
   return (
     <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-(--body-bg) font-sans animate-in fade-in duration-500">
       
+
+{/* =====================================================================
+    SIDE-SLIDE CHECKOUT MODAL
+====================================================================== */}
+{upgradeModal.isOpen && upgradeModal.plan && (
+  <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300">
+    <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l theme-border flex flex-col animate-in slide-in-from-right duration-300">
+      
+      {/* Modal Header */}
+      <div className="p-6 border-b theme-border flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+        <div>
+          <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-indigo-600" /> Secure Checkout
+          </h3>
+          <p className="text-xs font-bold text-slate-500 mt-1">Upgrade workspace to {upgradeModal.plan.name}</p>
+        </div>
+        <button 
+          onClick={() => !isProcessing && setUpgradeModal({ isOpen: false, plan: null })}
+          disabled={isProcessing}
+          className="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors"
+        >
+          <X className="w-5 h-5 text-slate-500" />
+        </button>
+      </div>
+
+      {/* Modal Body */}
+      <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">
+        
+        {/* Order Summary */}
+        <div className="bg-linear-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-100 dark:border-blue-800 p-5 rounded-2xl mb-6">
+          <div className="text-[10px] font-black text-blue-600 uppercase tracking-wider mb-2">Order Summary</div>
+          <div className="flex justify-between items-center">
+            <div className="text-lg font-black text-slate-900">{upgradeModal.plan.name}</div>
+            <div className="text-2xl font-black text-slate-900">{upgradeModal.plan.price}<span className="text-sm font-bold text-slate-500">/mo</span></div>
+          </div>
+        </div>
+
+        {/* Payment Selection */}
+        <div className="mb-4 text-sm font-black text-slate-900">Payment Method</div>
+        
+        {!useNewPayment && defaultMethod ? (
+          <div className="border-2 border-emerald-500 bg-emerald-50/30 p-4 rounded-2xl flex justify-between items-center mb-6">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600">
+                {['card', 'stripe', 'paystack'].includes(defaultMethod.type.toLowerCase()) ? <CreditCard className="w-5 h-5" /> : <Smartphone className="w-5 h-5" />}
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{defaultMethod.type.toUpperCase()}</p>
+                <p className="text-sm font-black text-slate-900">{defaultMethod.details}</p>
+              </div>
+            </div>
+            <button onClick={() => setUseNewPayment(true)} className="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors">Change</button>
+          </div>
+        ) : (
+          <div className="space-y-4 mb-6">
+            <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+              {(['stripe', 'paystack', 'mpesa'] as const).map((type) => (
+                <button 
+                  key={type}
+                  onClick={() => setInlinePaymentType(type.toUpperCase() as any)} 
+                  className={`flex-1 py-2 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${inlinePaymentType === type.toUpperCase() ? 'bg-white dark:bg-slate-700 text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+
+            {inlinePaymentType !== 'MPESA' ? (
+              <div className="space-y-3 animate-in fade-in">
+                <input type="text" placeholder="Card Number" value={inlinePaymentForm.cardNumber} onChange={(e) => setInlinePaymentForm({...inlinePaymentForm, cardNumber: e.target.value})} className="w-full p-3 theme-surface border theme-border rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none" />
+                <div className="flex gap-3">
+                  <input placeholder="MM/YY" value={inlinePaymentForm.expiry} onChange={(e) => setInlinePaymentForm({...inlinePaymentForm, expiry: e.target.value})} className="w-1/2 p-3 theme-surface border theme-border rounded-xl text-sm font-bold text-center" />
+                  <input placeholder="CVC" value={inlinePaymentForm.cvc} onChange={(e) => setInlinePaymentForm({...inlinePaymentForm, cvc: e.target.value})} className="w-1/2 p-3 theme-surface border theme-border rounded-xl text-sm font-bold text-center" />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 animate-in fade-in">
+                <input type="text" placeholder="712 345 678" value={inlinePaymentForm.phone} onChange={(e) => setInlinePaymentForm({...inlinePaymentForm, phone: e.target.value})} className="w-full p-3 theme-surface border border-emerald-200 focus:border-emerald-500 rounded-xl text-sm font-bold outline-none" />
+                <p className="text-[10px] font-bold text-slate-500 leading-relaxed px-1">An STK push will be sent to your phone.</p>
+              </div>
+            )}
+
+            {defaultMethod && (
+              <button onClick={() => setUseNewPayment(false)} className="text-xs font-bold text-slate-500 hover:text-slate-900 flex items-center justify-center w-full mt-2">
+                Cancel and use saved method
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Footer Action */}
+      <div className="p-6 border-t theme-border theme-panel">
+        <button 
+          onClick={handleConfirmUpgradeCheckout}
+          disabled={isProcessing}
+          className={`w-full py-4 text-white rounded-xl font-black uppercase tracking-wider text-xs shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 ${
+            inlinePaymentType === 'STRIPE' ? 'bg-slate-900' : 
+            inlinePaymentType === 'PAYSTACK' ? 'bg-indigo-600' : 'bg-emerald-600'
+          }`}
+        >
+          {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Lock className="w-4 h-4" /> Pay {upgradeModal.plan.price} & Upgrade</>}
+        </button>
+        <div className="mt-4 flex items-center justify-center gap-2 text-[10px] font-bold text-slate-400">
+          <Shield className="w-3.5 h-3.5" /> Payments are secured by AES-256 encryption.
+        </div>
+      </div>
+    </div>
+  </div>
+)}
+
+
       {/* --- HEADER & KPIs --- */}
       <div className="shrink-0 theme-surface border-b theme-border z-10 relative">
         <div className="absolute inset-0 bg-linear-to-r from-blue-50/50 to-indigo-50/50 pointer-events-none"></div>
@@ -149,7 +448,7 @@ export default function RecruiterBilling() {
               <p className="text-sm font-bold text-slate-500 mt-1">Manage your company's hiring plan, payment methods, and tax compliance.</p>
             </div>
             <div className="flex gap-2">
-              <button className="px-5 py-2.5 theme-surface border theme-border text-slate-700 text-sm font-bold rounded-xl shadow-sm hover:theme-panel transition-all flex items-center gap-2">
+              <button onClick={handleExportStatement} className="px-5 py-2.5 theme-surface border theme-border text-slate-700 text-sm font-bold rounded-xl shadow-sm hover:theme-panel transition-all flex items-center gap-2">
                 <DownloadCloud className="w-4 h-4" /> Export Statement
               </button>
             </div>
@@ -159,8 +458,8 @@ export default function RecruiterBilling() {
             {[
               { label: 'Current Plan', val: overview.plan, icon: ShieldCheck, color: 'text-indigo-600 bg-indigo-50' },
               { label: `Next Invoice (${overview.nextInvoiceDate})`, val: 'Auto', icon: Clock, color: 'text-blue-600 bg-blue-50' },
-              { label: 'Job Credits Used', val: `${overview.jobUsage.used} / ${overview.jobUsage.limit}`, icon: Building, color: 'text-emerald-600 bg-emerald-50' },
-              { label: 'AI Parse Tokens', val: `${overview.aiUsage.used} / ${overview.aiUsage.limit}`, icon: Zap, color: 'text-amber-600 bg-amber-50' },
+              { label: 'Job Credits Used', val: `${overview.jobUsage.used} / ${overview.jobUsage.limit === -1 ? '∞' : overview.jobUsage.limit}`, icon: Building, color: 'text-emerald-600 bg-emerald-50' },
+              { label: 'AI Parse Tokens', val: `${overview.aiUsage.used} / ${overview.aiUsage.limit === -1 ? '∞' : overview.aiUsage.limit}`, icon: Zap, color: 'text-amber-600 bg-amber-50' },
             ].map((m, i) => (
               <div key={i} className="theme-surface p-4 rounded-2xl border theme-border shadow-sm hover:shadow-md transition-all flex items-center gap-4 group cursor-default">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-inner shrink-0 ${m.color} group-hover:scale-110 transition-transform`}>
@@ -281,14 +580,22 @@ export default function RecruiterBilling() {
               </div>
 
               {/* Danger Zone */}
-              <div className="flex items-start gap-4 p-6 bg-rose-50 border border-rose-100 rounded-3xl text-sm font-semibold text-rose-800 shadow-sm">
-                <AlertCircle className="w-6 h-6 text-rose-500 shrink-0 mt-0.5" />
-                <div className="leading-relaxed">
-                  <span className="font-black text-rose-900 block mb-1">Looking to pause or cancel?</span> 
-                  If you cancel your subscription, you will immediately lose access to premium AI screening and global sourcing. Any active job postings exceeding the free tier limit (0 jobs) will be automatically paused. 
-                  <button className="font-black text-rose-600 underline block mt-2 hover:text-rose-900 transition-colors">Proceed to Cancellation Options</button>
+              {overview.plan !== 'Free Tier' && (
+                <div className="flex items-start gap-4 p-6 bg-rose-50 border border-rose-100 rounded-3xl text-sm font-semibold text-rose-800 shadow-sm">
+                  <AlertCircle className="w-6 h-6 text-rose-500 shrink-0 mt-0.5" />
+                  <div className="leading-relaxed w-full">
+                    <span className="font-black text-rose-900 block mb-1">Looking to pause or cancel?</span> 
+                    If you cancel your subscription, you will immediately lose access to premium AI screening and global sourcing. Any active job postings exceeding the free tier limit will be automatically paused. 
+                    <button 
+                      onClick={handleCancel}
+                      disabled={isProcessing}
+                      className="font-black text-rose-600 underline block mt-2 hover:text-rose-900 transition-colors disabled:opacity-50"
+                    >
+                      {isProcessing ? 'Processing...' : 'Proceed to Cancellation Options'}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -327,8 +634,12 @@ export default function RecruiterBilling() {
                         ))}
                       </ul>
 
-                      <button disabled={isCurrent} className={`w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${isCurrent ? 'theme-input text-slate-400 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-slate-800 active:scale-95 shadow-md'}`}>
-                        {isCurrent ? 'Current Selection' : 'Upgrade to ' + plan.name.split(' ')[0]}
+                      <button 
+                        onClick={() => setUpgradeModal({ isOpen: true, plan })}
+                        disabled={isCurrent || isProcessing} 
+                        className={`w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${isCurrent ? 'theme-input text-slate-400 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-slate-800 active:scale-95 shadow-md disabled:opacity-50'}`}
+                      >
+                        {isCurrent ? 'Current Selection' : isProcessing ? 'Processing...' : 'Upgrade to ' + plan.name.split(' ')[0]}
                       </button>
                     </div>
                   );
@@ -359,33 +670,62 @@ export default function RecruiterBilling() {
 
                 {/* ADD NEW PAYMENT FORM */}
                 {isAddingPayment && (
-                  <div className="p-6 md:p-8 bg-blue-50/30 border-b theme-border animate-in slide-in-from-top-2 fade-in">
+                  <form onSubmit={handleAddPayment} className="p-6 md:p-8 bg-blue-50/30 border-b theme-border animate-in slide-in-from-top-2 fade-in">
                     <div className="flex justify-between items-center mb-6">
                       <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider">New Payment Configuration</h4>
-                      <button onClick={() => setIsAddingPayment(false)} className="text-slate-400 hover:text-slate-900 theme-surface p-2 rounded-full border theme-border shadow-sm"><X className="w-4 h-4" /></button>
+                      <button type="button" onClick={() => setIsAddingPayment(false)} className="text-slate-400 hover:text-slate-900 theme-surface p-2 rounded-full border theme-border shadow-sm"><X className="w-4 h-4" /></button>
                     </div>
                     
-                    <div className="flex gap-3 mb-6 theme-surface p-1.5 rounded-xl border theme-border shadow-sm w-max">
-                      <button onClick={() => setPaymentType('card')} className={`px-6 py-2 text-xs font-black rounded-lg transition-all ${paymentType === 'card' ? 'bg-slate-900 text-white shadow-sm' : 'bg-transparent text-slate-500 hover:text-slate-900'}`}>Credit / Debit Card</button>
-                      <button onClick={() => setPaymentType('mpesa')} className={`px-6 py-2 text-xs font-black rounded-lg transition-all ${paymentType === 'mpesa' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-transparent text-slate-500 hover:text-emerald-700'}`}>M-Pesa Express</button>
+                    <div className="flex flex-wrap gap-3 mb-6 theme-surface p-1.5 rounded-xl border theme-border shadow-sm w-max">
+                      <button type="button" onClick={() => setPaymentType('stripe')} className={`px-5 py-2 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${paymentType === 'stripe' ? 'bg-slate-900 text-white shadow-sm' : 'bg-transparent text-slate-500 hover:text-slate-900'}`}>Stripe</button>
+                      <button type="button" onClick={() => setPaymentType('paystack')} className={`px-5 py-2 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${paymentType === 'paystack' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-transparent text-slate-500 hover:text-indigo-700'}`}>Paystack</button>
+                      <button type="button" onClick={() => setPaymentType('mpesa')} className={`px-5 py-2 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${paymentType === 'mpesa' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-transparent text-slate-500 hover:text-emerald-700'}`}>M-Pesa Express</button>
                     </div>
 
-                    {paymentType === 'card' ? (
+                    {paymentType === 'stripe' || paymentType === 'paystack' ? (
                       <div className="space-y-4 max-w-md">
                         <div className="relative">
                           <CreditCard className="absolute left-4 top-3.5 w-5 h-5 text-slate-400" />
-                          <input type="text" placeholder="Card Number" className="w-full pl-12 pr-4 p-3 theme-surface border theme-border rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none shadow-sm" />
+                          <input 
+                            type="text" 
+                            required 
+                            placeholder="Card Number" 
+                            value={paymentForm.cardNumber}
+                            onChange={(e) => setPaymentForm({...paymentForm, cardNumber: e.target.value})}
+                            className="w-full pl-12 pr-4 p-3 theme-surface border theme-border rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm" 
+                          />
                         </div>
                         <div className="flex gap-4">
-                          <input type="text" placeholder="MM / YY" className="w-1/2 p-3 theme-surface border theme-border rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none shadow-sm text-center" />
-                          <input type="text" placeholder="CVC" className="w-1/2 p-3 theme-surface border theme-border rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none shadow-sm text-center" />
+                          <input 
+                            type="text" 
+                            required 
+                            placeholder="MM / YY" 
+                            value={paymentForm.expiry}
+                            onChange={(e) => setPaymentForm({...paymentForm, expiry: e.target.value})}
+                            className="w-1/2 p-3 theme-surface border theme-border rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm text-center" 
+                          />
+                          <input 
+                            type="text" 
+                            required 
+                            placeholder="CVC" 
+                            value={paymentForm.cvc}
+                            onChange={(e) => setPaymentForm({...paymentForm, cvc: e.target.value})}
+                            className="w-1/2 p-3 theme-surface border theme-border rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm text-center" 
+                          />
                         </div>
                       </div>
                     ) : (
                       <div className="space-y-4 max-w-md">
                         <div className="relative">
                           <span className="absolute left-4 top-3.5 text-sm font-black text-slate-400">+254</span>
-                          <input type="text" placeholder="712 345 678" className="w-full pl-16 pr-4 py-3 theme-surface border border-emerald-200 focus:border-emerald-500 rounded-xl text-sm font-bold focus:ring-2 focus:ring-emerald-500/20 outline-none shadow-sm tracking-wide" />
+                          <input 
+                            type="text" 
+                            required 
+                            placeholder="712 345 678" 
+                            value={paymentForm.phone}
+                            onChange={(e) => setPaymentForm({...paymentForm, phone: e.target.value})}
+                            className="w-full pl-16 pr-4 py-3 theme-surface border border-emerald-200 focus:border-emerald-500 rounded-xl text-sm font-bold focus:ring-2 focus:ring-emerald-500/20 outline-none shadow-sm tracking-wide" 
+                          />
                         </div>
                         <div className="bg-emerald-50 border border-emerald-100 p-3 rounded-xl flex items-start gap-2">
                           <Lock className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -394,10 +734,18 @@ export default function RecruiterBilling() {
                       </div>
                     )}
 
-                    <button className={`w-full max-w-md mt-6 py-3.5 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md transition-transform active:scale-95 ${paymentType === 'card' ? 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/20' : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'}`}>
-                      Save Secure Payment Method
+                    <button 
+                      type="submit" 
+                      disabled={isProcessing}
+                      className={`w-full max-w-md mt-6 py-3.5 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md transition-transform active:scale-95 disabled:opacity-50 ${
+                        paymentType === 'stripe' ? 'bg-slate-900 hover:bg-slate-800 shadow-slate-900/20' : 
+                        paymentType === 'paystack' ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/20' : 
+                        'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
+                      }`}
+                    >
+                      {isProcessing ? 'Processing...' : `Save ${paymentType === 'mpesa' ? 'M-Pesa' : 'Card'} Method`}
                     </button>
-                  </div>
+                  </form>
                 )}
 
                 {/* SAVED METHODS LIST */}
@@ -406,14 +754,15 @@ export default function RecruiterBilling() {
                     <div className="col-span-2 text-center py-10 text-slate-400 font-bold">No payment methods found. Add one to keep your subscription active.</div>
                   )}
                   {methods.map((method) => {
-                    if (method.type === 'card') {
+                    if (['card', 'stripe', 'paystack'].includes(method.type.toLowerCase())) {
+                      const isPaystack = method.type.toLowerCase() === 'paystack';
                       return (
-                        <div key={method.id} className="flex flex-col justify-between p-6 bg-linear-to-br from-slate-800 to-slate-900 rounded-2xl relative group overflow-hidden shadow-lg h-48">
-                          {method.isDefault && <div className="absolute top-0 right-0 bg-blue-500 text-white text-[9px] font-black uppercase tracking-wider px-3 py-1 rounded-bl-xl shadow-sm z-10">Default Billed</div>}
+                        <div key={method.id} className={`flex flex-col justify-between p-6 rounded-2xl relative group overflow-hidden shadow-lg h-48 ${isPaystack ? 'bg-linear-to-br from-indigo-800 to-indigo-950' : 'bg-linear-to-br from-slate-800 to-slate-900'}`}>
+                          {method.isDefault && <div className={`${isPaystack ? 'bg-indigo-500' : 'bg-blue-500'} text-white text-[9px] font-black uppercase tracking-wider px-3 py-1 rounded-bl-xl shadow-sm absolute top-0 right-0 z-10`}>Default Billed</div>}
                           <Shield className="absolute -right-6 -bottom-6 w-32 h-32 text-white/5 pointer-events-none" />
                           
                           <div className="flex justify-between items-center relative z-10">
-                            <div className="text-white text-lg font-black italic tracking-widest opacity-80">VISA</div>
+                            <div className="text-white text-sm font-black tracking-widest opacity-80 uppercase">{method.type === 'card' ? 'STRIPE' : method.type}</div>
                             <CreditCard className="w-6 h-6 text-slate-400" />
                           </div>
                           
@@ -424,7 +773,9 @@ export default function RecruiterBilling() {
                                 <p className="text-[8px] font-black text-slate-500 uppercase tracking-wider">Valid Thru</p>
                                 <p className="text-xs font-bold text-slate-300">12/28</p>
                               </div>
-                              <button className="text-[10px] font-black uppercase theme-surface/10 hover:theme-surface/20 text-white px-3 py-1.5 rounded transition-colors backdrop-blur-sm">Edit</button>
+                              {!method.isDefault && (
+                                <button onClick={() => handleSetDefaultPayment(method.id)} className="text-[10px] font-black uppercase theme-surface/10 hover:theme-surface/20 text-white px-3 py-1.5 rounded transition-colors backdrop-blur-sm">Make Default</button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -436,7 +787,9 @@ export default function RecruiterBilling() {
                             <div className="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center text-emerald-600 shadow-inner">
                               <Smartphone className="w-6 h-6" />
                             </div>
-                            {!method.isDefault && <button className="text-[10px] font-black uppercase text-slate-400 hover:text-emerald-600 theme-panel hover:bg-emerald-50 border theme-border hover:border-emerald-200 px-3 py-1.5 rounded transition-colors">Set Default</button>}
+                            {!method.isDefault && (
+                              <button onClick={() => handleSetDefaultPayment(method.id)} className="text-[10px] font-black uppercase text-slate-400 hover:text-emerald-600 theme-panel hover:bg-emerald-50 border theme-border hover:border-emerald-200 px-3 py-1.5 rounded transition-colors">Set Default</button>
+                            )}
                             {method.isDefault && <span className="bg-emerald-500 text-white text-[9px] font-black uppercase tracking-wider px-3 py-1 rounded-xl shadow-sm z-10">Default Billed</span>}
                           </div>
                           
@@ -459,7 +812,7 @@ export default function RecruiterBilling() {
               <div className="theme-surface rounded-3xl shadow-sm border theme-border overflow-hidden">
                 <div className="p-6 border-b theme-border theme-panel/50 flex justify-between items-center">
                   <h3 className="text-sm font-black text-slate-900 flex items-center gap-2"><History className="w-4 h-4 text-emerald-600" /> Complete Invoice Ledger</h3>
-                  <button className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">Download All (ZIP) <DownloadCloud className="w-3 h-3" /></button>
+                  <button onClick={handleExportStatement} className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">Download All (CSV) <DownloadCloud className="w-3 h-3" /></button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse min-w-[800px]">
@@ -514,39 +867,77 @@ export default function RecruiterBilling() {
                     <h3 className="text-base font-black text-slate-900 flex items-center gap-2"><Building2 className="w-5 h-5 text-indigo-600" /> Corporate Entity Profile</h3>
                     <p className="text-xs font-bold text-slate-500 mt-1">This information is legally required and appears on all generated tax invoices.</p>
                   </div>
-                  <button className="px-5 py-2 bg-slate-900 text-white text-xs font-black rounded-lg shadow-md hover:bg-slate-800 transition-all">Edit Info</button>
+                  {!isEditingCompliance ? (
+                    <button onClick={() => setIsEditingCompliance(true)} className="px-5 py-2 bg-slate-900 text-white text-xs font-black rounded-lg shadow-md hover:bg-slate-800 transition-all">Edit Info</button>
+                  ) : (
+                    <div className="flex gap-2">
+                      <button onClick={() => { setIsEditingCompliance(false); setComplianceForm(compliance); }} className="px-5 py-2 theme-surface border theme-border text-slate-600 text-xs font-black rounded-lg shadow-sm hover:theme-panel transition-all">Cancel</button>
+                      <button onClick={handleUpdateCompliance} disabled={isProcessing} className="px-5 py-2 bg-blue-600 text-white text-xs font-black rounded-lg shadow-md hover:bg-blue-700 disabled:opacity-50 transition-all">{isProcessing ? 'Saving...' : 'Save Changes'}</button>
+                    </div>
+                  )}
                 </div>
                 
                 <div className="p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Registered Company Name</label>
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-900 theme-panel p-4 rounded-xl border theme-border">
-                      <Building className="w-4 h-4 text-slate-400" /> {compliance.companyName}
+                      <Building className="w-4 h-4 text-slate-400" /> {complianceForm.companyName}
                     </div>
                   </div>
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Tax ID / KRA PIN</label>
-                    <div className="text-sm font-bold text-slate-900 theme-panel p-4 rounded-xl border theme-border font-mono tracking-wider">
-                      {compliance.taxId || 'Not set'}
-                    </div>
+                    {isEditingCompliance ? (
+                      <input 
+                        type="text" 
+                        value={complianceForm.taxId} 
+                        onChange={(e) => setComplianceForm({...complianceForm, taxId: e.target.value})} 
+                        className="w-full text-sm font-bold text-slate-900 theme-surface p-4 rounded-xl border theme-border font-mono tracking-wider focus:ring-2 focus:ring-blue-500 outline-none" 
+                      />
+                    ) : (
+                      <div className="text-sm font-bold text-slate-900 theme-panel p-4 rounded-xl border theme-border font-mono tracking-wider">
+                        {complianceForm.taxId || 'Not set'}
+                      </div>
+                    )}
                   </div>
                   <div className="md:col-span-2">
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Official Billing Address</label>
-                    <div className="text-sm font-bold text-slate-700 theme-panel p-5 rounded-xl border theme-border leading-relaxed whitespace-pre-wrap">
-                      {compliance.billingAddress || 'No billing address provided.'}
-                    </div>
+                    {isEditingCompliance ? (
+                      <textarea 
+                        rows={3} 
+                        value={complianceForm.billingAddress} 
+                        onChange={(e) => setComplianceForm({...complianceForm, billingAddress: e.target.value})} 
+                        className="w-full text-sm font-bold text-slate-700 theme-surface p-5 rounded-xl border theme-border leading-relaxed focus:ring-2 focus:ring-blue-500 outline-none custom-scrollbar" 
+                      />
+                    ) : (
+                      <div className="text-sm font-bold text-slate-700 theme-panel p-5 rounded-xl border theme-border leading-relaxed whitespace-pre-wrap">
+                        {complianceForm.billingAddress || 'No billing address provided.'}
+                      </div>
+                    )}
                   </div>
                   <div className="md:col-span-2 border-t theme-border pt-6">
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Billing Contacts (CC Invoices)</label>
-                    <div className="flex flex-wrap gap-2">
-                      {compliance.billingEmails.map((email, i) => (
+                    <div className="flex flex-wrap gap-2 items-center">
+                      {complianceForm.billingEmails.map((email, i) => (
                         <span key={i} className="bg-blue-50 text-blue-700 border border-blue-100 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
-                          {email} <X className="w-3 h-3 cursor-pointer hover:text-blue-900" />
+                          {email} 
+                          {isEditingCompliance && <X onClick={() => handleRemoveEmail(email)} className="w-3 h-3 cursor-pointer hover:text-blue-900" />}
                         </span>
                       ))}
-                      <button className="px-3 py-1.5 border border-dashed border-slate-300 text-slate-500 rounded-lg text-xs font-bold hover:theme-panel hover:border-slate-400 transition-colors flex items-center gap-1">
-                        <Plus className="w-3 h-3" /> Add Email
-                      </button>
+                      {isEditingCompliance && (
+                        <div className="flex items-center gap-2">
+                          <input 
+                            type="email" 
+                            placeholder="accounting@company.com" 
+                            value={newEmailInput}
+                            onChange={(e) => setNewEmailInput(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleAddEmail()}
+                            className="text-xs font-bold text-slate-700 theme-surface p-1.5 px-3 rounded-lg border theme-border outline-none w-48"
+                          />
+                          <button onClick={handleAddEmail} className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold hover:bg-slate-800 transition-colors flex items-center gap-1">
+                            <Plus className="w-3 h-3" /> Add
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

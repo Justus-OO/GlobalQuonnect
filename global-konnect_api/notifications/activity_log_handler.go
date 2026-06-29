@@ -30,33 +30,31 @@ func LogActivity(ctx context.Context, input LogActivityInput) error {
 
 	logID := uuid.New()
 
-	var oldValues, newValues, metadata, errorMsg sql.NullString
-	if input.OldValues != nil {
-		oldValues = sql.NullString{String: *input.OldValues, Valid: true}
-	}
-	if input.NewValues != nil {
-		newValues = sql.NullString{String: *input.NewValues, Valid: true}
-	}
-	if input.Metadata != nil {
-		metadata = sql.NullString{String: *input.Metadata, Valid: true}
-	}
-	if input.ErrorMessage != nil {
-		errorMsg = sql.NullString{String: *input.ErrorMessage, Valid: true}
-	}
-
+	// PostgreSQL JSONB columns accept nil or []byte directly.
+	// No need for sql.NullString for JSON fields.
 	query := `
-		INSERT INTO activity_logs (
-			id, user_id, type, status, description, ip_address, user_agent,
-			resource_type, resource_id, old_values, new_values, metadata,
-			error_message, duration_ms, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
-	`
+       INSERT INTO activity_logs (
+          id, user_id, type, status, description, ip_address, user_agent,
+          resource_type, resource_id, old_values, new_values, metadata,
+          error_message, duration_ms, created_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
+    `
 
 	_, err := config.DB.Exec(ctx, query,
-		logID, input.UserID, string(input.Type), string(input.Status),
-		input.Description, input.IPAddress, input.UserAgent,
-		input.ResourceType, input.ResourceID, oldValues, newValues, metadata,
-		errorMsg, input.DurationMs,
+		logID,
+		input.UserID,
+		string(input.Type),
+		string(input.Status),
+		input.Description,
+		input.IPAddress,
+		input.UserAgent,
+		input.ResourceType,
+		input.ResourceID,
+		input.OldValues, // Directly pass json.RawMessage ([]byte)
+		input.NewValues, // Directly pass json.RawMessage ([]byte)
+		input.Metadata,  // Directly pass json.RawMessage ([]byte)
+		input.ErrorMessage,
+		input.DurationMs,
 	)
 
 	if err != nil {
