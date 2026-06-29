@@ -44,6 +44,7 @@ type PaymentRequest struct {
 type PaymentResponse struct {
 	GatewayReference string `json:"gatewayReference"`
 	CheckoutURL      string `json:"checkoutUrl,omitempty"`
+	ActionURL        string `json:"actionUrl,omitempty"`
 	IsImmediate      bool   `json:"isImmediate"` // True for STK Push (M-Pesa), False for Redirects (Stripe/Paystack)
 	Message          string `json:"message,omitempty"`
 }

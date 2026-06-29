@@ -205,13 +205,8 @@ export const recruiterSourcingService = {
   }
 };
 
-
-// ============================================================================
-// 4. BILLING SERVICE
-// ============================================================================
-
 export interface UpgradePayload {
-  planId: string;
+  planName: string;
   gateway: 'STRIPE' | 'PAYSTACK' | 'MPESA';
   amount: number;
   currency: string;
@@ -223,6 +218,7 @@ export interface UpgradeResponse {
   isImmediate: boolean;
   message?: string;
   checkoutUrl?: string;
+  reference?: string;
 }
 
 export const recruiterBillingService = {
@@ -263,15 +259,34 @@ export const recruiterBillingService = {
     const response = await apiClient.put('/recruiter/billing/compliance', data);
     return response.data;
   },
-
+initializeStripeUpgrade: async (data: { planName: string, amount: number }) => {
+  // This hits the NEW endpoint we just created
+  const response = await apiClient.post('/recruiter/billing/verify-upgrade', data);
+  return response.data;
+},
   /**
-   * Initializes secure checkout with the backend engine.
-   * Handles Stripe/Paystack routing or triggers direct M-Pesa STK Push.
+   * Initializes secure checkout with the backend Go engine.
+   * Required for M-Pesa STK Pushes to generate the prompt.
    */
   initializeUpgrade: async (data: UpgradePayload): Promise<UpgradeResponse> => {
-    // Note: Ensure your backend Gin route for this is POST /api/recruiter/billing/checkout
-    // Adjust the endpoint string here if your Go router uses a different path.
-    const response = await apiClient.post<UpgradeResponse>('/recruiter/billing/UpgradeToPremium', data);
+    const response = await apiClient.post<UpgradeResponse>('/recruiter/billing/upgrade', data);
+    return response.data;
+  },
+
+  // Inside your recruiterBillingService object
+verifyAndUpgradePlan: async (data: { planName: string, gateway: string, gatewayReference: string }) => {
+  const response = await apiClient.post('/recruiter/billing/verify-upgrade', data);
+  return response.data;
+},
+  /**
+   * Acts as the post-payment verification callback for Stripe and Paystack modals.
+   * Informs the backend that the client-side gateway reports success.
+   */
+  upgradePlan: async (planName: string, gatewayReference?: string) => {
+    const response = await apiClient.post('/recruiter/billing/upgrade', { 
+      planName,
+      reference: gatewayReference 
+    });
     return response.data;
   },
 

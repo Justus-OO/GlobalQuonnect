@@ -440,3 +440,86 @@ func ExportInvoicesCSV(c *gin.Context) {
 		}
 	}
 }
+
+// Add this to your recruiter package (e.g., recruiter/billing.go)
+
+func VerifyAndUpgradePlan(c *gin.Context) {
+	companyID, _ := c.Get("companyID")
+
+	var payload struct {
+		PlanID           string `json:"planId" binding:"required"`
+		Gateway          string `json:"gateway" binding:"required"`
+		GatewayReference string `json:"gatewayReference" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid verification payload"})
+		return
+	}
+
+	ctx := c.Request.Context()
+
+	// 1. Initialize your payment providers
+	paymentService := payment.NewPaymentService(
+		&payment.StripeProvider{},
+		&payment.PaystackProvider{},
+		payment.GetMpesaProvider(),
+	)
+
+	// Cast the gateway string safely
+	selectedGateway := payment.PaymentGateway(payload.Gateway)
+	provider, exists := paymentService.Gateways[selectedGateway]
+	if !exists {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid or unsupported gateway"})
+		return
+	}
+
+	// 2. Ask the Gateway (Stripe/Paystack) for the absolute truth
+	isPaid, err := provider.VerifyPayment(ctx, payload.GatewayReference)
+	if err != nil || !isPaid {
+		c.JSON(http.StatusPaymentRequired, gin.H{"error": "Payment verification failed or was declined by the gateway"})
+		return
+	}
+
+	// 3. ATOMIC FULFILLMENT: Payment is real, upgrade the company instantly
+	tx, err := config.DB.Begin(ctx)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error during upgrade"})
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	// Apply the premium plan
+	_, err = tx.Exec(ctx, `
+        UPDATE companies 
+        SET subscription_plan = $1, next_billing_date = NOW() + INTERVAL '1 month'
+        WHERE id = $2
+    `, payload.PlanID, companyID)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to apply upgrade benefits"})
+		return
+	}
+
+	// Retroactively log the successful transaction so it shows up in their Billing History tab
+	companyIDStr := fmt.Sprintf("%v", companyID)
+	_, err = tx.Exec(ctx, `
+        INSERT INTO billing_transactions 
+        (user_id, purpose, amount, currency, gateway, gateway_reference, status)
+        VALUES ($1, 'COMPANY_SUBSCRIPTION', 0, 'USD', $2, $3, 'SUCCESS')
+    `, companyIDStr, selectedGateway, payload.GatewayReference)
+
+	if err != nil {
+		// We don't fail the whole request if logging fails, but we rollback just in case
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate receipt"})
+		return
+	}
+
+	// Lock it in!
+	tx.Commit(ctx)
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Plan successfully verified and upgraded",
+	})
+}

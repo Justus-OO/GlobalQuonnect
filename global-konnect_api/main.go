@@ -273,6 +273,7 @@ func main() {
 		recruiterRoutes.POST("/billing/cancel", recruiter.CancelSubscription)
 		recruiterRoutes.GET("/billing/export", recruiter.ExportInvoicesCSV)
 		recruiterRoutes.POST("/billing/upgrade", recruiter.UpgradeSubscription)
+		recruiterRoutes.POST("/billing/verify-upgrade", recruiter.VerifyAndUpgradePlan)
 
 		// 2. ATS & Pipeline
 		recruiterRoutes.GET("/ats/dropdown", recruiter.GetATSJobDropdown)
