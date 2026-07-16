@@ -237,7 +237,7 @@ func SendMessage(c *gin.Context) {
 			}
 		}
 	} else {
-		// --- HANDLE STANDARD JSON OR POLLS ---
+
 		var input struct {
 			Text       string          `json:"text"`
 			Attachment *AttachmentData `json:"attachment"`
@@ -252,7 +252,6 @@ func SendMessage(c *gin.Context) {
 		attachment = input.Attachment
 	}
 
-	// Format attachment for Database (JSONB)
 	var attachmentJSON interface{} = nil
 	if attachment != nil {
 		jsonBytes, _ := json.Marshal(attachment)
@@ -283,7 +282,6 @@ func SendMessage(c *gin.Context) {
 		return
 	}
 
-	// 4. Broadcast to WebSockets
 	msgPayload := Message{
 		ID:         newMessageID,
 		Sender:     "them",
@@ -312,10 +310,8 @@ func SendMessage(c *gin.Context) {
 		go triggerAIBotResponse(conversationID, userIDStr, textContent)
 	}
 
-	// Return successful dispatch
 	msgPayload.Sender = "me"
 
-	// Log successful message send
 	duration := time.Since(startTime).Milliseconds()
 	go func() {
 		logInput := notifications.LogActivityInput{
@@ -334,7 +330,6 @@ func SendMessage(c *gin.Context) {
 
 	c.JSON(http.StatusOK, msgPayload)
 }
-
 func triggerAIBotResponse(conversationID string, userID string, userMessage string) {
 	ctx := context.Background()
 

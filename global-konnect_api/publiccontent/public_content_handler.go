@@ -2,7 +2,12 @@ package publiccontent
 
 import (
 	"context"
+	"encoding/json"
+	"global-konnect-api/config"
+	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,15 +21,6 @@ type ValueItem struct {
 type StatItem struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
-}
-
-type PricingPlan struct {
-	Name        string   `json:"name"`
-	Price       string   `json:"price"`
-	Description string   `json:"description"`
-	Features    []string `json:"features"`
-	Popular     bool     `json:"popular"`
-	ButtonText  string   `json:"buttonText"`
 }
 
 type ContactMethod struct {
@@ -56,6 +52,17 @@ type ContactContent struct {
 	FormSubtitle   string          `json:"formSubtitle"`
 }
 
+type PricingPlan struct {
+	ID          int      `json:"id"`
+	Name        string   `json:"name"`
+	Price       string   `json:"price"`
+	PriceUSD    float64  `json:"priceUSD"` // Used for the backend billing logic
+	Description string   `json:"description"`
+	Features    []string `json:"features"`
+	Popular     bool     `json:"popular"`
+	ButtonText  string   `json:"buttonText"`
+}
+
 type PricingContent struct {
 	Name        string        `json:"name"`
 	Tagline     string        `json:"tagline"`
@@ -63,7 +70,6 @@ type PricingContent struct {
 	Plans       []PricingPlan `json:"plans"`
 }
 
-// GetAboutContent retrieves about page content from database
 func GetAboutContent(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -101,21 +107,57 @@ func GetContactContent(c *gin.Context) {
 	c.JSON(http.StatusOK, contact)
 }
 
-// GetPricingContent retrieves pricing page content from database
 func GetPricingContent(c *gin.Context) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	ctx := c.Request.Context()
 
-	pricing, err := GetPricingPageFromDB(ctx)
+	// 1. Fetch Page Metadata (Tagline, Title etc.)
+	var pageName, tagline, description string
+	err := config.DB.QueryRow(ctx, "SELECT name, tagline, description FROM public_pricing_pages LIMIT 1").Scan(&pageName, &tagline, &description)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve pricing content"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Pricing page not configured"})
 		return
 	}
 
-	if pricing == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Pricing content not found"})
+	// 2. Fetch Plans from the table you described
+	query := `
+		SELECT id, name, price, description, features, popular, button_text 
+		FROM public_pricing_plans 
+		ORDER BY "order" ASC
+	`
+	rows, err := config.DB.Query(ctx, query)
+	if err != nil {
+		slog.Error("Failed to fetch dynamic pricing plans", "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
 		return
 	}
+	defer rows.Close()
 
-	c.JSON(http.StatusOK, pricing)
+	var plans []PricingPlan
+	for rows.Next() {
+		var p PricingPlan
+		var featuresJSON string
+
+		err := rows.Scan(&p.ID, &p.Name, &p.Price, &p.Description, &featuresJSON, &p.Popular, &p.ButtonText)
+		if err != nil {
+			continue
+		}
+
+		// Parse the JSON array string from DB into []string
+		if err := json.Unmarshal([]byte(featuresJSON), &p.Features); err != nil {
+			p.Features = []string{}
+		}
+
+		// Calculate PriceUSD for the frontend (stripping currency symbols)
+		cleanPrice := strings.TrimFunc(p.Price, func(r rune) bool { return (r < '0' || r > '9') && r != '.' })
+		p.PriceUSD, _ = strconv.ParseFloat(cleanPrice, 64)
+
+		plans = append(plans, p)
+	}
+
+	c.JSON(http.StatusOK, PricingContent{
+		Name:        pageName,
+		Tagline:     tagline,
+		Description: description,
+		Plans:       plans,
+	})
 }

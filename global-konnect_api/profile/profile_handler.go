@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"global-konnect-api/storage"
 	"time"
 
 	"global-konnect-api/config"
@@ -18,7 +19,6 @@ import (
 	"google.golang.org/genai"
 )
 
-// 1. Load the User's Profile
 func GetMyProfile(c *gin.Context) {
 	userID, exists := c.Get("userID")
 	if !exists {
@@ -27,30 +27,119 @@ func GetMyProfile(c *gin.Context) {
 	}
 	userIDStr := fmt.Sprintf("%v", userID)
 
-	var p Profile
+	// DEBUG LOG
+	fmt.Printf("[DEBUG] Attempting to fetch profile for User ID: %s\n", userIDStr)
+
+	// Variables to hold raw DB returns
+	// ADDED: resumeUrl string
+	var fullName, role, headline, location, about, resumeUrl string
+	var skills, experience, education, links []byte
+	var views, atsMatches, credits int
+	var isSubscriber bool
+
+	// Recruiter specific fields
+	var companyName, companyTagline, companyLocation, companyAbout, companySize, companyIndustry, companyWebsite, supportEmail, supportPhone string
+	var companyOffices, socialLinks []byte
+
+	// Master query
+	// Note: We use $1::uuid to ensure type matching if the DB column is UUID
 	query := `
-       SELECT u.full_name, 
-              COALESCE(p.headline, ''), COALESCE(p.location, ''), COALESCE(p.about, ''), 
-              COALESCE(p.skills, '[]'::jsonb), COALESCE(p.experience, '[]'::jsonb), 
-              COALESCE(p.education, '[]'::jsonb), COALESCE(p.links, '{"linkedin": "", "github": "", "portfolio": ""}'::jsonb), 
-              COALESCE(p.views, 0), COALESCE(p.ats_matches, 98)
+       SELECT 
+          u.full_name, 
+          u.role,
+          COALESCE(u.credits, 3),
+          COALESCE(u.is_subscriber, false),
+
+          -- Seeker Profile Fields (ADDED: COALESCE(p.resume_url, ''))
+          COALESCE(p.headline, ''), COALESCE(p.location, ''), COALESCE(p.about, ''), 
+          COALESCE(p.skills, '[]'::jsonb), COALESCE(p.experience, '[]'::jsonb), 
+          COALESCE(p.education, '[]'::jsonb), COALESCE(p.links, '{"linkedin": "", "github": "", "portfolio": ""}'::jsonb), 
+          COALESCE(p.views, 0), COALESCE(p.ats_matches, 98), COALESCE(p.resume_url, ''),
+
+          -- Recruiter Profile Fields
+          COALESCE(p.company_name, u.full_name), COALESCE(p.company_tagline, ''),
+          COALESCE(p.company_location, ''), COALESCE(p.company_about, ''),
+          COALESCE(p.company_size, ''), COALESCE(p.company_industry, ''),
+          COALESCE(p.company_website, ''), COALESCE(p.support_email, u.email),
+          COALESCE(p.support_phone, ''), COALESCE(p.company_offices, '[]'::jsonb),
+          COALESCE(p.social_links, '{}'::jsonb)
+
        FROM users u
        LEFT JOIN user_profiles p ON u.id = p.user_id
-       WHERE u.id = $1
+       WHERE u.id = $1::uuid
     `
 
+	// ADDED: &resumeUrl added to the Scan parameters in the exact correct order
 	err := config.DB.QueryRow(context.Background(), query, userIDStr).Scan(
-		&p.Name, &p.Headline, &p.Location, &p.About,
-		&p.Skills, &p.Experience, &p.Education, &p.Links, &p.Views, &p.ATSMatches,
+		&fullName, &role, &credits, &isSubscriber,
+		&headline, &location, &about, &skills, &experience, &education, &links, &views, &atsMatches, &resumeUrl,
+		&companyName, &companyTagline, &companyLocation, &companyAbout, &companySize, &companyIndustry,
+		&companyWebsite, &supportEmail, &supportPhone, &companyOffices, &socialLinks,
 	)
 
 	if err != nil {
-		fmt.Printf("Get Profile Error: %v\n", err)
-		c.AbortWithError(http.StatusNotFound, errors.New("Profile not found"))
+		// DETAILED ERROR LOGGING
+		fmt.Printf("[CRITICAL ERROR] Failed to scan profile for user %s. Error: %v\n", userIDStr, err)
+		c.JSON(http.StatusNotFound, gin.H{
+			"success": false,
+			"error":   "Profile not found",
+			"details": err.Error(),
+		})
 		return
 	}
 
-	c.JSON(http.StatusOK, p)
+	// Determine user type
+	userType := "seeker"
+	if strings.ToLower(role) == "recruiter" || strings.ToLower(role) == "employer" {
+		userType = "recruiter"
+	}
+
+	// Build response
+	response := gin.H{
+		"userType":      userType,
+		"credits":       credits,
+		"is_subscriber": isSubscriber,
+	}
+
+	if userType == "seeker" {
+		response["name"] = fullName
+		response["headline"] = headline
+		response["location"] = location
+		response["about"] = about
+		response["views"] = views
+		response["ats_matches"] = atsMatches
+		response["resumeUrl"] = resumeUrl // ADDED: Passing to frontend payload
+
+		var skillsJSON, expJSON, eduJSON, linksJSON interface{}
+		json.Unmarshal(skills, &skillsJSON)
+		json.Unmarshal(experience, &expJSON)
+		json.Unmarshal(education, &eduJSON)
+		json.Unmarshal(links, &linksJSON)
+
+		response["skills"] = skillsJSON
+		response["experience"] = expJSON
+		response["education"] = eduJSON
+		response["links"] = linksJSON
+	} else {
+		response["companyName"] = companyName
+		response["companyTagline"] = companyTagline
+		response["companyLocation"] = companyLocation
+		response["companyAbout"] = companyAbout
+		response["companySize"] = companySize
+		response["companyIndustry"] = companyIndustry
+		response["companyWebsite"] = companyWebsite
+		response["supportEmail"] = supportEmail
+		response["supportPhone"] = supportPhone
+
+		var officesJSON, socialJSON interface{}
+		json.Unmarshal(companyOffices, &officesJSON)
+		json.Unmarshal(socialLinks, &socialJSON)
+
+		response["companyOffices"] = officesJSON
+		response["socialLinks"] = socialJSON
+	}
+
+	c.JSON(http.StatusOK, response)
 }
 
 // 2. Save/Update the Profile
@@ -90,24 +179,11 @@ func UpdateMyProfile(c *gin.Context) {
 	if input.Name != "" {
 		if _, err := config.DB.Exec(ctx, "UPDATE users SET full_name = $1 WHERE id = $2", input.Name, userIDStr); err != nil {
 			errMsg := "Failed to update profile name"
-			go func() {
-				logInput := notifications.LogActivityInput{
-					UserID:       uuid.MustParse(userIDStr),
-					Type:         notifications.ActivityTypeProfileUpdate,
-					Status:       notifications.ActivityStatusFailure,
-					Description:  errMsg,
-					IPAddress:    c.ClientIP(),
-					UserAgent:    c.Request.UserAgent(),
-					ErrorMessage: &errMsg,
-				}
-				_ = notifications.LogActivity(context.Background(), logInput)
-			}()
 			c.AbortWithError(http.StatusInternalServerError, errors.New(errMsg))
 			return
 		}
 	}
 
-	// UPSERT: If the profile doesn't exist, INSERT it. If it does, UPDATE it.
 	query := `
        INSERT INTO user_profiles (user_id, headline, location, about, skills, experience, education, links)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb)
@@ -129,19 +205,6 @@ func UpdateMyProfile(c *gin.Context) {
 
 	if err != nil {
 		fmt.Printf("Update Profile Error: %v\n", err)
-		errMsg := fmt.Sprintf("Failed to save profile: %v", err)
-		go func() {
-			logInput := notifications.LogActivityInput{
-				UserID:       uuid.MustParse(userIDStr),
-				Type:         notifications.ActivityTypeProfileUpdate,
-				Status:       notifications.ActivityStatusFailure,
-				Description:  "Profile update failed",
-				IPAddress:    c.ClientIP(),
-				UserAgent:    c.Request.UserAgent(),
-				ErrorMessage: &errMsg,
-			}
-			_ = notifications.LogActivity(context.Background(), logInput)
-		}()
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to save profile"))
 		return
 	}
@@ -169,30 +232,71 @@ func UpdateMyProfile(c *gin.Context) {
 	})
 }
 
-// 3. ParseCV (The AI Resume Engine)
+// 3. ParseCV (The AI Resume Engine + Storage Uploader)
 func ParseCV(c *gin.Context) {
-	file, header, err := c.Request.FormFile("cv")
-	if err != nil {
-		c.AbortWithError(http.StatusBadRequest, errors.New("No CV file provided"))
+	// 1. Authenticate the User
+	userIDContext, exists := c.Get("userID")
+	if !exists || userIDContext == nil {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
-	defer file.Close()
+	userIDStr := fmt.Sprintf("%v", userIDContext)
 
-	if !strings.HasSuffix(header.Filename, ".pdf") {
-		c.AbortWithError(http.StatusBadRequest, errors.New("Only PDF files are supported"))
+	// 2. Extract the File
+	fileHeader, err := c.FormFile("cv") // Using gin's built-in FormFile (matches ApplyForJob)
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "No CV file provided"})
 		return
 	}
 
-	fileBytes, err := io.ReadAll(file)
-	if err != nil {
-		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to read file"))
+	if !strings.HasSuffix(strings.ToLower(fileHeader.Filename), ".pdf") {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Only PDF files are supported"})
 		return
 	}
 
 	ctx := context.Background()
+
+	// 3. Upload to Storage First
+	// Assuming you have 'global-konnect-api/storage' imported
+	resumeURL, err := storage.UploadFile(fileHeader, "resumes")
+	if err != nil {
+		fmt.Printf("[STORAGE ERROR] Failed to upload CV: %v\n", err)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to upload CV to storage"})
+		return
+	}
+
+	// 4. Save to Database (Upsert Logic)
+	query := `
+       INSERT INTO user_profiles (user_id, resume_url, updated_at) 
+       VALUES ($1, $2, CURRENT_TIMESTAMP)
+       ON CONFLICT (user_id) DO UPDATE SET 
+          resume_url = EXCLUDED.resume_url,
+          updated_at = CURRENT_TIMESTAMP
+    `
+	_, err = config.DB.Exec(ctx, query, userIDStr, resumeURL)
+	if err != nil {
+		fmt.Printf("[DB ERROR] Failed to attach CV to profile: %v\n", err)
+		// We log the error but don't abort, so the user still gets their AI parsing results
+	}
+
+	// 5. Read the file bytes for Gemini Parsing
+	file, err := fileHeader.Open()
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to open uploaded file"})
+		return
+	}
+	defer file.Close()
+
+	fileBytes, err := io.ReadAll(file)
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to read file bytes"})
+		return
+	}
+
+	// 6. Run AI Parsing
 	client, err := genai.NewClient(ctx, nil)
 	if err != nil {
-		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine offline"))
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "AI Engine offline"})
 		return
 	}
 
@@ -225,12 +329,16 @@ Return ONLY raw JSON matching this exact schema. Do not include markdown blocks.
 
 	if err != nil || len(result.Candidates) == 0 {
 		fmt.Printf("[AI PARSE ERROR]: %v\n", err)
-		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to parse resume"))
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Failed to parse resume"})
 		return
 	}
 
+	// 7. Inject the saved URL into the return payload
 	var parsedData map[string]interface{}
 	json.Unmarshal([]byte(result.Candidates[0].Content.Parts[0].Text), &parsedData)
+
+	// Send the real URL back to the frontend so the UI can update immediately
+	parsedData["resumeUrl"] = resumeURL
 
 	c.JSON(http.StatusOK, parsedData)
 }

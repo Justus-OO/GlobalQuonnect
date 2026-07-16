@@ -220,101 +220,61 @@ export interface UpgradeResponse {
   checkoutUrl?: string;
   reference?: string;
 }
+export interface BillingPlan {
+  id: number;
+  name: string;
+  price: string;
+  priceUSD: number;
+  description: string;
+  limit: string;
+  features: string[];
+  popular: boolean;
+  buttonText: string;
+}
 
 export const recruiterBillingService = {
-  // --------------------------------------------------------------------------
-  // READ OPERATIONS
-  // --------------------------------------------------------------------------
+  // --- READ OPERATIONS ---
+  getOverview: async () => (await apiClient.get('/recruiter/billing/overview')).data,
+  getInvoices: async () => (await apiClient.get('/recruiter/billing/invoices')).data,
+  getComplianceInfo: async () => (await apiClient.get('/recruiter/billing/compliance')).data,
+  getPaymentMethods: async () => (await apiClient.get('/recruiter/billing/methods')).data,
 
-  // Get Plan quotas and limits
-  getOverview: async () => {
-    const response = await apiClient.get('/recruiter/billing/overview');
+
+  getPricingPlans: async (): Promise<BillingPlan[]> => {
+    const response = await apiClient.get('/public/pricing');
     return response.data;
   },
+  // --- WRITE OPERATIONS ---
+  updateComplianceInfo: async (data: { taxId: string; billingAddress: string; billingEmails: string[] }) => 
+    (await apiClient.put('/recruiter/billing/compliance', data)).data,
 
-  // Get invoice ledger
-  getInvoices: async () => {
-    const response = await apiClient.get('/recruiter/billing/invoices');
-    return response.data;
-  },
-
-  // Get company tax/billing details
-  getComplianceInfo: async () => {
-    const response = await apiClient.get('/recruiter/billing/compliance');
-    return response.data;
-  },
-
-  // Get saved cards and M-Pesa numbers
-  getPaymentMethods: async () => {
-    const response = await apiClient.get('/recruiter/billing/methods');
-    return response.data;
-  },
-
-  // --------------------------------------------------------------------------
-  // WRITE OPERATIONS
-  // --------------------------------------------------------------------------
-
-  // Update company tax/billing details
-  updateComplianceInfo: async (data: { taxId: string; billingAddress: string; billingEmails: string[] }) => {
-    const response = await apiClient.put('/recruiter/billing/compliance', data);
-    return response.data;
-  },
-initializeStripeUpgrade: async (data: { planName: string, amount: number }) => {
-  // This hits the NEW endpoint we just created
-  const response = await apiClient.post('/recruiter/billing/verify-upgrade', data);
-  return response.data;
-},
   /**
-   * Initializes secure checkout with the backend Go engine.
-   * Required for M-Pesa STK Pushes to generate the prompt.
+   * INITIALIZE: Calls the backend to start the checkout (Stripe Intent / M-Pesa STK)
    */
   initializeUpgrade: async (data: UpgradePayload): Promise<UpgradeResponse> => {
     const response = await apiClient.post<UpgradeResponse>('/recruiter/billing/upgrade', data);
     return response.data;
   },
 
-  // Inside your recruiterBillingService object
-verifyAndUpgradePlan: async (data: { planName: string, gateway: string, gatewayReference: string }) => {
-  const response = await apiClient.post('/recruiter/billing/verify-upgrade', data);
-  return response.data;
-},
   /**
-   * Acts as the post-payment verification callback for Stripe and Paystack modals.
-   * Informs the backend that the client-side gateway reports success.
+   * VERIFY & FULFILL: The "10/10" Method.
+   * After Stripe/Paystack modal closes with a reference, call this.
+   * Backend verifies the payment and grants the plan instantly.
    */
-  upgradePlan: async (planName: string, gatewayReference?: string) => {
-    const response = await apiClient.post('/recruiter/billing/upgrade', { 
-      planName,
-      reference: gatewayReference 
-    });
+  verifyAndUpgradePlan: async (data: { planName: string, gateway: string, gatewayReference: string }) => {
+    const response = await apiClient.post('/recruiter/billing/verify-upgrade', data);
     return response.data;
   },
 
-  // Cancel subscription (downgrade to free tier)
-  cancelPlan: async () => {
-    const response = await apiClient.post('/recruiter/billing/cancel');
-    return response.data;
-  },
+  cancelPlan: async () => (await apiClient.post('/recruiter/billing/cancel')).data,
+  addPaymentMethod: async (data: { type: 'card' | 'mpesa'; details: string }) => 
+    (await apiClient.post('/recruiter/billing/methods', data)).data,
+  
+  setDefaultPaymentMethod: async (id: string) => 
+    (await apiClient.put(`/recruiter/billing/methods/${id}/default`)).data,
 
-  // Add a new payment method (Card or M-Pesa)
-  addPaymentMethod: async (data: { type: 'card' | 'mpesa'; details: string }) => {
-    const response = await apiClient.post('/recruiter/billing/methods', data);
-    return response.data;
-  },
-
-  // Set a specific payment method as the default billed
-  setDefaultPaymentMethod: async (id: string) => {
-    const response = await apiClient.put(`/recruiter/billing/methods/${id}/default`);
-    return response.data;
-  },
-
-  // Export invoices as a downloadable binary file blob
-  exportStatement: async () => {
-    const response = await apiClient.get('/recruiter/billing/export', {
-      responseType: 'blob' 
-    });
-    return response.data;
-  }
+  exportStatement: async () => 
+    (await apiClient.get('/recruiter/billing/export', { responseType: 'blob' })).data
 };
 
 

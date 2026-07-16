@@ -1,7 +1,9 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jung-kurt/gofpdf"
 	"google.golang.org/genai"
 )
 
@@ -219,7 +222,7 @@ func GetPublicJobs(c *gin.Context) {
 		SELECT 
 			id::text, 
 			COALESCE(title, 'Untitled Role') AS title, 
-			COALESCE(NULLIF(TRIM(company), ''), 'Confidential Company') AS company 
+			COALESCE(NULLIF(TRIM(company), ''), 'Confidential Company') AS company,
 			COALESCE(location, 'Location N/A') AS location, 
 			COALESCE(salary, 'Competitive') AS salary, 
 			COALESCE(type, 'Full-time') AS type, 
@@ -255,8 +258,6 @@ func GetPublicJobs(c *gin.Context) {
 	for rows.Next() {
 		var job Job
 		var cultureBytes, reqBytes, benBytes []byte
-
-		// Be sure to add job.RoleLevel and job.CompanyStage to your Go Job struct
 		err := rows.Scan(
 			&job.ID, &job.Title, &job.Company, &job.Location, &job.Salary,
 			&job.Type, &job.WorkModel, &job.RoleLevel, &job.CompanyStage,
@@ -273,7 +274,6 @@ func GetPublicJobs(c *gin.Context) {
 		json.Unmarshal(reqBytes, &job.Requirements)
 		json.Unmarshal(benBytes, &job.Benefits)
 
-		// Dynamic AI Analysis based on source
 		if job.Source == "REMOTIVE" {
 			job.MatchScore = 85
 			job.AIAnalysis = AIAnalysis{
@@ -318,43 +318,77 @@ func DraftCoverLetter(c *gin.Context) {
 		tone = input.Tone
 	}
 
-	var name, about, skills string
+	// 1. SUBSCRIPTION & CREDIT GATE
+	var userCredits int
+	var isSubscriber bool
+	var subExpires *time.Time
+
 	err := config.DB.QueryRow(ctx, `
+       SELECT COALESCE(credits, 0), COALESCE(is_subscriber, false), subscription_expires_at 
+       FROM users WHERE id = $1`, userIDStr).Scan(&userCredits, &isSubscriber, &subExpires)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to verify account limits"})
+		return
+	}
+
+	activeSubscriber := isSubscriber && (subExpires == nil || subExpires.After(time.Now()))
+	creditsRemaining := -1 // -1 signifies unlimited (subscriber)
+
+	if !activeSubscriber {
+		if userCredits <= 0 {
+			c.JSON(http.StatusPaymentRequired, gin.H{
+				"error":            "Insufficient credits for AI generation.",
+				"requiresPayment":  true,
+				"creditsRemaining": 0,
+			})
+			return
+		}
+
+		// Atomically deduct 1 credit
+		err = config.DB.QueryRow(ctx, "UPDATE users SET credits = credits - 1 WHERE id = $1 AND credits > 0 RETURNING credits", userIDStr).Scan(&creditsRemaining)
+		if err != nil {
+			c.JSON(http.StatusPaymentRequired, gin.H{"error": "Failed to process AI credit."})
+			return
+		}
+	}
+
+	// 2. FETCH USER AND JOB DATA
+	var name, about, skills string
+	err = config.DB.QueryRow(ctx, `
        SELECT u.full_name, COALESCE(p.about, 'Dedicated professional'), COALESCE(p.skills::text, '[]')
        FROM users u LEFT JOIN user_profiles p ON u.id = p.user_id WHERE u.id = $1
     `, userIDStr).Scan(&name, &about, &skills)
 
 	if err != nil {
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load user profile"))
 		return
 	}
 
 	var title, company, requirements string
-
-	// FIX: Added COALESCE to safely handle NULL values in the jobs table.
 	err = config.DB.QueryRow(ctx, `
-       SELECT 
-          COALESCE(title, 'Target Role'), 
-          COALESCE(company, 'Hiring Company'), 
-          COALESCE(requirements::text, '[]') 
+       SELECT COALESCE(title, 'Target Role'), COALESCE(company, 'Hiring Company'), COALESCE(requirements::text, '[]') 
        FROM jobs WHERE id = $1
     `, jobID).Scan(&title, &company, &requirements)
 
 	if err != nil {
-		fmt.Printf("[DB ERROR] DraftCoverLetter Job Fetch Failed: %v\n", err)
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithError(http.StatusNotFound, errors.New("Job not found"))
 		return
 	}
 
+	// 3. AI GENERATION
 	apiKey := config.Get("GEMINI_API_KEY", "")
 	if len(apiKey) < 10 {
-		fmt.Println("[AI ERROR] Gemini API Key is missing or invalid in system_configs")
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "AI Engine configuration error"})
 		return
 	}
 
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
 	if err != nil {
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine offline"))
 		return
 	}
@@ -373,54 +407,62 @@ CRITICAL INSTRUCTIONS:
 4. Output ONLY the final cover letter text. Do not include introductory conversational text.`,
 		name, title, company, about, skills, requirements, tone)
 
-	// ==========================================
-	// ENTERPRISE RETRY LOGIC (Protects against Overloads)
-	// ==========================================
 	var result *genai.GenerateContentResponse
 	var apiErr error
 	maxRetries := 3
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		contents := []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}
-		// USING THE LIGHTEST CURRENT MODEL: gemini-2.5-flash-lite
-		result, apiErr = client.Models.GenerateContent(ctx, "gemini-2.5-flash-lite", contents, nil)
+		result, apiErr = client.Models.GenerateContent(ctx, "gemini-2.5-flash", contents, nil)
 
 		if apiErr == nil {
-			break // Success! Exit the retry loop.
+			break
 		}
-
-		fmt.Printf("[AI WARNING] Cover Letter attempt %d failed: %v\n", attempt, apiErr)
-
 		if attempt < maxRetries {
-			// Wait before retrying (2 seconds, then 4 seconds)
 			time.Sleep(time.Duration(attempt*2) * time.Second)
 		}
 	}
 
-	// Handle ultimate failure after all retries are exhausted
 	if apiErr != nil {
-		fmt.Printf("[AI CRITICAL] Cover Letter generation failed after %d attempts: %v\n", maxRetries, apiErr)
-
-		// Send a clean, specific error to the frontend if it's a 503
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		if strings.Contains(apiErr.Error(), "503") || strings.Contains(apiErr.Error(), "high demand") {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Google's AI servers are currently overloaded. Please try again in a few moments."})
 			return
 		}
-
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to generate cover letter"))
 		return
 	}
 
-	// Strict Safety Filters Check
 	if result == nil || len(result.Candidates) == 0 || result.Candidates[0].Content == nil || len(result.Candidates[0].Content.Parts) == 0 {
-		fmt.Println("[AI ERROR] Cover Letter returned an empty response or was blocked by safety filters.")
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine returned an empty response"))
 		return
 	}
 
+	// 4. LOG ACTIVITY
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:      uuid.MustParse(userIDStr),
+			Type:        "AI_COVER_LETTER",
+			Status:      notifications.ActivityStatusSuccess,
+			Description: fmt.Sprintf("Generated %s cover letter for %s", tone, company),
+			IPAddress:   c.ClientIP(),
+			UserAgent:   c.Request.UserAgent(),
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
+
 	c.JSON(http.StatusOK, gin.H{
-		"coverLetter": result.Candidates[0].Content.Parts[0].Text,
+		"success":          true,
+		"coverLetter":      result.Candidates[0].Content.Parts[0].Text,
+		"creditsRemaining": creditsRemaining,
 	})
+}
+
+func refundCredit(ctx context.Context, userID string, isSubscriber bool) {
+	if !isSubscriber {
+		_, _ = config.DB.Exec(ctx, "UPDATE users SET credits = credits + 1 WHERE id = $1", userID)
+	}
 }
 func GenerateCV(c *gin.Context) {
 	ctx := context.Background()
@@ -431,6 +473,41 @@ func GenerateCV(c *gin.Context) {
 	}
 	userIDStr := fmt.Sprintf("%v", userIDContext)
 
+	// 1. SUBSCRIPTION & CREDIT GATE
+	var userCredits int
+	var isSubscriber bool
+	var subExpires *time.Time
+
+	err := config.DB.QueryRow(ctx, `
+       SELECT COALESCE(credits, 0), COALESCE(is_subscriber, false), subscription_expires_at 
+       FROM users WHERE id = $1`, userIDStr).Scan(&userCredits, &isSubscriber, &subExpires)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to verify account limits"})
+		return
+	}
+
+	activeSubscriber := isSubscriber && (subExpires == nil || subExpires.After(time.Now()))
+	creditsRemaining := -1
+
+	if !activeSubscriber {
+		if userCredits <= 0 {
+			c.JSON(http.StatusPaymentRequired, gin.H{
+				"error":            "Insufficient credits for AI generation.",
+				"requiresPayment":  true,
+				"creditsRemaining": 0,
+			})
+			return
+		}
+
+		err = config.DB.QueryRow(ctx, "UPDATE users SET credits = credits - 1 WHERE id = $1 AND credits > 0 RETURNING credits", userIDStr).Scan(&creditsRemaining)
+		if err != nil {
+			c.JSON(http.StatusPaymentRequired, gin.H{"error": "Failed to process AI credit."})
+			return
+		}
+	}
+
+	// 2. FETCH USER PROFILE DATA
 	var name, headline, location, about, skills, experience, education, links string
 	query := `
        SELECT u.full_name, 
@@ -442,31 +519,33 @@ func GenerateCV(c *gin.Context) {
        WHERE u.id = $1
     `
 
-	err := config.DB.QueryRow(ctx, query, userIDStr).Scan(
+	err = config.DB.QueryRow(ctx, query, userIDStr).Scan(
 		&name, &headline, &location, &about,
 		&skills, &experience, &education, &links,
 	)
 
 	if err != nil {
-		fmt.Printf("[DB ERROR] Failed to load profile for CV: %v\n", err)
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to load user profile for CV generation"))
 		return
 	}
 
+	// 3. AI GENERATION
 	apiKey := config.Get("GEMINI_API_KEY", "")
 	if len(apiKey) < 10 {
-		fmt.Println("[AI ERROR] Gemini API Key is missing or invalid in system_configs")
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "AI Engine configuration error"})
 		return
 	}
 
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
 	if err != nil {
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine offline"))
 		return
 	}
 
-	prompt := fmt.Sprintf(`You are an expert executive resume writer. Format this data into a highly readable Markdown CV.
+	prompt := fmt.Sprintf(`You are an expert executive resume writer. Format this data into a clean, professional text resume.
 
 Candidate Name: %s
 Headline: %s
@@ -477,67 +556,77 @@ Experience: %s
 Education: %s
 
 CRITICAL INSTRUCTIONS:
-1. Format using elegant Markdown.
+1. Format as clean, readable text. Use standard spacing.
 2. If the Experience or Education arrays are empty '[]', DO NOT mention those sections.
 3. Fix grammar to make it action-oriented and professional.
-4. Output ONLY the raw Markdown content. Do not include markdown code block wrappers (like `+"```markdown"+` or `+"```"+`).`,
+4. Output ONLY the raw resume text. NO markdown code blocks, NO HTML.`,
 		name, headline, location, about, skills, experience, education)
 
-	// ==========================================
-	// ENTERPRISE RETRY LOGIC (Protects against Overloads)
-	// ==========================================
 	var result *genai.GenerateContentResponse
 	var apiErr error
 	maxRetries := 3
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		contents := []*genai.Content{{Parts: []*genai.Part{{Text: prompt}}}}
-		// USING THE LIGHTEST CURRENT MODEL: gemini-2.5-flash-lite
-		result, apiErr = client.Models.GenerateContent(ctx, "gemini-2.5-flash-lite", contents, nil)
+		result, apiErr = client.Models.GenerateContent(ctx, "gemini-2.5-flash", contents, nil)
 
 		if apiErr == nil {
-			break // Success! Exit the retry loop.
+			break
 		}
-
-		fmt.Printf("[AI WARNING] CV attempt %d failed: %v\n", attempt, apiErr)
-
 		if attempt < maxRetries {
-			// Wait before retrying (2 seconds, then 4 seconds)
 			time.Sleep(time.Duration(attempt*2) * time.Second)
 		}
 	}
 
-	// Handle ultimate failure after all retries are exhausted
-	if apiErr != nil {
-		fmt.Printf("[AI CRITICAL] CV generation failed after %d attempts: %v\n", maxRetries, apiErr)
-
-		if strings.Contains(apiErr.Error(), "503") || strings.Contains(apiErr.Error(), "high demand") {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Google's AI servers are currently overloaded. Please try again in a few moments."})
-			return
-		}
-
+	if apiErr != nil || result == nil || len(result.Candidates) == 0 {
+		refundCredit(ctx, userIDStr, activeSubscriber)
 		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to generate CV"))
 		return
 	}
 
-	// Strict Safety Filters Check
-	if result == nil || len(result.Candidates) == 0 || result.Candidates[0].Content == nil || len(result.Candidates[0].Content.Parts) == 0 {
-		fmt.Println("[AI ERROR] CV Generation returned an empty response or was blocked by safety filters.")
-		c.AbortWithError(http.StatusInternalServerError, errors.New("AI Engine returned an empty response"))
-		return
-	}
-
-	// Safely extract the generated text directly
 	cvText := result.Candidates[0].Content.Parts[0].Text
 
-	// Clean up any rogue backticks the AI might have still forced in
+	// Clean any accidental markdown artifacts
 	cvText = strings.TrimPrefix(cvText, "```markdown\n")
+	cvText = strings.TrimPrefix(cvText, "```text\n")
 	cvText = strings.TrimPrefix(cvText, "```\n")
 	cvText = strings.TrimSuffix(cvText, "\n```")
 
+	// 4. CONVERT TO PDF ON THE FLY
+	pdf := gofpdf.New("P", "mm", "A4", "")
+	pdf.AddPage()
+	pdf.SetFont("Arial", "", 11)
+
+	// Convert unicode to Windows-1252 to prevent rendering issues in standard Arial
+	tr := pdf.UnicodeTranslatorFromDescriptor("")
+	pdf.MultiCell(0, 6, tr(cvText), "", "", false)
+
+	var buf bytes.Buffer
+	err = pdf.Output(&buf)
+	if err != nil {
+		refundCredit(ctx, userIDStr, activeSubscriber)
+		c.AbortWithError(http.StatusInternalServerError, errors.New("Failed to compile PDF document"))
+		return
+	}
+
+	// Encode PDF to Base64 to send via JSON safely
+	pdfBase64 := base64.StdEncoding.EncodeToString(buf.Bytes())
+
+	go func() {
+		logInput := notifications.LogActivityInput{
+			UserID:      uuid.MustParse(userIDStr),
+			Type:        "AI_CV_GENERATION",
+			Status:      notifications.ActivityStatusSuccess,
+			Description: "Auto-generated PDF Resume",
+		}
+		_ = notifications.LogActivity(context.Background(), logInput)
+	}()
+
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"cvText":  cvText,
+		"success":          true,
+		"cvText":           cvText,
+		"pdfBase64":        pdfBase64,
+		"creditsRemaining": creditsRemaining,
 	})
 }
 

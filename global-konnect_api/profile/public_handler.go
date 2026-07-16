@@ -9,14 +9,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Fetch a public profile and increment the view count
 func GetPublicProfile(c *gin.Context) {
 	targetUserID := c.Param("id")
 
 	var p Profile
 
-	// We use an UPDATE ... RETURNING query.
-	// This increments the view count and fetches the data in ONE single database trip.
 	query := `
 		UPDATE user_profiles p
 		SET views = views + 1

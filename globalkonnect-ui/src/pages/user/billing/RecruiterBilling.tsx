@@ -4,7 +4,7 @@ import {
   DownloadCloud, CheckCircle2, Clock, Smartphone, 
   Plus, Building, AlertCircle, Sparkles, ArrowLeft,
   X, Lock, Check, LayoutDashboard, History, Building2,
-  FileText, ArrowRight, Shield, Briefcase, Loader2, Wallet
+  FileText, ArrowRight, Shield, Briefcase, Loader2
 } from 'lucide-react';
 import { recruiterBillingService } from '../../../api/recruiter.service';
 import PaystackPaymentModal from '../../../components/modals/PaystackModal';
@@ -92,6 +92,7 @@ export default function RecruiterBilling() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [compliance, setCompliance] = useState<ComplianceData | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [availablePlans, setAvailablePlans] = useState<BillingPlan[]>([]);
 
   // UI States
   const [isUpgrading, setIsUpgrading] = useState(false);
@@ -105,7 +106,6 @@ export default function RecruiterBilling() {
     isOpen: false,
     plan: null
   });
-  const [useNewPayment, setUseNewPayment] = useState(false);
   
   // Inline Checkout Form States
   const [inlinePaymentType, setInlinePaymentType] = useState<'STRIPE' | 'PAYSTACK' | 'MPESA'>('PAYSTACK');
@@ -133,28 +133,40 @@ export default function RecruiterBilling() {
   // FETCH DATA
   // ============================================================================
 
-  const fetchBillingData = async () => {
+const fetchBillingData = async () => {
     setIsLoading(true);
     try {
-      const [overviewData, invoicesData, compData, methodsData] = await Promise.all([
+      // Use Promise.all to fetch all billing dependencies concurrently
+      const [overviewData, invoicesData, compData, methodsData, plansData] = await Promise.all([
         recruiterBillingService.getOverview(),
         recruiterBillingService.getInvoices(),
         recruiterBillingService.getComplianceInfo(),
-        recruiterBillingService.getPaymentMethods()
+        recruiterBillingService.getPaymentMethods(),
+        recruiterBillingService.getPricingPlans() 
       ]);
+
+      // Debugging: View the exact shape of your DB data in the console
+      console.log("DEBUG: All billing data loaded successfully.");
+      console.log("DEBUG: plansData (from DB):", plansData);
 
       setOverview(overviewData);
       setInvoices(invoicesData);
       setCompliance(compData);
       setComplianceForm(compData);
       setMethods(methodsData);
+      
+      // CRITICAL FIX: Ensure state is explicitly an array before setting
+      // If the backend returns a single object instead of an array, this prevents a crash
+      setAvailablePlans(Array.isArray(plansData) ? plansData : []); 
+      
     } catch (error) {
       console.error('Failed to load billing data:', error);
+      // Optional: set empty states on error to prevent undefined errors
+      setAvailablePlans([]);
     } finally {
       setIsLoading(false);
     }
   };
-
   useEffect(() => {
     fetchBillingData();
   }, []);
@@ -167,40 +179,41 @@ export default function RecruiterBilling() {
     }
   }, [activeTab, isLoading]);
 
-  useEffect(() => {
-    if (upgradeModal.isOpen) {
-      const hasDefault = methods.some(m => m.isDefault);
-      setUseNewPayment(!hasDefault);
-    }
-  }, [upgradeModal.isOpen, methods]);
-// ✅ Fully Updated: Handles M-Pesa, Stripe Elements, and Paystack properly
+  // ============================================================================
+  // ACTION HANDLERS
+  // ============================================================================
+
   const handleConfirmUpgradeCheckout = async (paymentType: string, phoneNumber: string) => {
-    if (!upgradeModal.plan) return;
+    if (!upgradeModal.plan) {
+      alert("No plan selected for upgrade.");
+      return;
+    }
+    
     setIsProcessing(true);
 
     try {
-      if (paymentType === 'MPESA') {
-        // ==========================================
-        // M-PESA PATH: Backend-Driven STK Push
-        // ==========================================
-        const idempotencyKey = uuidv4();
-        const resp = await recruiterBillingService.initializeUpgrade({
-          planName: upgradeModal.plan.name,
-          gateway: 'MPESA',
-          amount: upgradeModal.plan.priceUSD,
-          currency: 'KES', 
-          idempotencyKey: idempotencyKey,
-          phone: phoneNumber // Use the passed-in phone number safely
-        });
+      const idempotencyKey = uuidv4();
+      
+      const payload = {
+        planName: upgradeModal.plan.name,
+        gateway: paymentType as 'STRIPE' | 'PAYSTACK' | 'MPESA',
+        amount: upgradeModal.plan.priceUSD,
+        currency: 'USD',
+        idempotencyKey: idempotencyKey,
+        phone: phoneNumber 
+      };
 
-        setUpgradeModal(prev => ({ ...prev, isOpen: false }));
+      const resp = await recruiterBillingService.initializeUpgrade(payload);
+
+      if (paymentType === 'MPESA') {
+        setUpgradeModal({ isOpen: false, plan: null });
         setProcessingModal({ 
           isOpen: true, 
           type: 'MPESA', 
           message: resp.message || "Please check your phone for the M-Pesa PIN prompt." 
         });
         
-        // Polling: We verify status after 15 seconds
+        // Polling logic for M-Pesa
         setTimeout(async () => {
           await fetchBillingData();
           setProcessingModal({ isOpen: false, type: null, message: '' });
@@ -208,59 +221,40 @@ export default function RecruiterBilling() {
         }, 15000); 
 
       } else if (paymentType === 'STRIPE') {
-        // ==========================================
-        // STRIPE PATH: Backend-Driven Intent + Elements Modal
-        // ==========================================
-        const idempotencyKey = uuidv4();
-        // 1. Ask the Go backend to create a PaymentIntent and return the client_secret
-        const resp = await recruiterBillingService.initializeStripeUpgrade({
-          planName: upgradeModal.plan.name,
-          gateway: 'STRIPE',
-          amount: upgradeModal.plan.priceUSD,
-          currency: 'USD', 
-          idempotencyKey: idempotencyKey,
-          phone: '' // Not needed for Stripe
-        });
-
-        // 2. Store the client_secret (assuming your Go backend sends it as actionUrl)
-        setStripeClientSecret(resp.actionUrl); 
-        
-        // 3. Open the Stripe Elements Modal
+        setStripeClientSecret(resp.actionUrl || ''); 
         setPaymentGateway('stripe');
         setShowPaymentModal(true);
         setUpgradeModal(prev => ({ ...prev, isOpen: false }));
         setIsProcessing(false);
 
       } else {
-        // ==========================================
-        // PAYSTACK PATH: Pure Frontend-Driven Modal
-        // ==========================================
         setPaymentGateway('paystack');
         setShowPaymentModal(true);
         setUpgradeModal(prev => ({ ...prev, isOpen: false }));
         setIsProcessing(false);
       }
     } catch (error: any) {
-      console.dir(error);
-      const errorMessage = error.response?.data?.error || error.message || "Failed to initialize payment.";
+      console.error("Initialization Error:", error);
+      const errorMessage = error.response?.data?.error || "Payment initialization failed.";
       alert(errorMessage);
       setIsProcessing(false);
     }
   };
 
-// Called successfully by either PaystackPaymentModal or StripePaymentModal
   const handlePaymentSuccess = async (paymentReference: string) => {
     setIsProcessing(true);
     try {
-      // ✅ FIX: Pass the exact gateway and the transaction reference to the backend.
-      // This tells your Go backend "The payment is already done, just verify it!"
+      if (!upgradeModal.plan) {
+        throw new Error("Missing active plan state during verification.");
+      }
+
       const response = await recruiterBillingService.verifyAndUpgradePlan({
-        planName: upgradeModal.plan?.name || '',
-        gateway: paymentGateway.toUpperCase(), // 'STRIPE' or 'PAYSTACK'
+        planName: upgradeModal.plan.name,
+        gateway: paymentGateway.toUpperCase(),
         gatewayReference: paymentReference
       });
       
-      if (response.success || response.isImmediate) {
+      if (response.success) {
         alert(`✅ Payment successful! Your plan has been upgraded.`);
         setShowPaymentModal(false);
         setUpgradeModal({ isOpen: false, plan: null });
@@ -268,7 +262,9 @@ export default function RecruiterBilling() {
         await fetchBillingData();
       }
     } catch (error: any) {
-      alert('Payment verification failed: ' + (error.response?.data?.error || error.message));
+      const errorMsg = error.response?.data?.error || error.message || "Unknown error";
+      alert('Payment verification failed: ' + errorMsg);
+      console.error("Verification Error:", error);
     } finally {
       setIsProcessing(false);
     }
@@ -398,7 +394,7 @@ export default function RecruiterBilling() {
 
   if (isLoading || !overview) {
     return (
-      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-(--body-bg)">
+      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[var(--body-bg)]">
         <div className="flex flex-col items-center gap-4 animate-pulse">
           <Loader2 className="w-12 h-12 animate-spin text-indigo-600" />
           <p className="text-sm font-black text-slate-500 tracking-widest uppercase">Loading Billing Portal...</p>
@@ -421,7 +417,7 @@ export default function RecruiterBilling() {
           isOpen={showPaymentModal}
           onClose={() => setShowPaymentModal(false)}
           plan={upgradeModal.plan}
-          email={complianceForm.billingEmails[0] || 'billing@company.com'}
+          email={complianceForm?.billingEmails[0] || 'billing@company.com'}
           onSuccess={handlePaymentSuccess}
         />
       )}
@@ -432,7 +428,7 @@ export default function RecruiterBilling() {
           onClose={() => setShowPaymentModal(false)}
           plan={upgradeModal.plan}
           clientSecret={stripeClientSecret}
-          email={complianceForm.billingEmails[0] || 'billing@company.com'}
+          email={complianceForm?.billingEmails[0] || 'billing@company.com'}
           onSuccess={handlePaymentSuccess}
         />
       )}
@@ -513,7 +509,6 @@ export default function RecruiterBilling() {
             {/* Modal Footer */}
             <div className="p-6 border-t theme-border theme-panel">
               <button 
-                // ✅ BUG SQUASHED HERE: Safely wrapped in an arrow function so the React event is ignored!
                 onClick={() => handleConfirmUpgradeCheckout(inlinePaymentType, inlinePaymentForm.phone)}
                 disabled={isProcessing || (inlinePaymentType === 'MPESA' && !inlinePaymentForm.phone)}
                 className={`w-full py-4 text-white rounded-xl font-black uppercase tracking-wider text-xs shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 ${
@@ -707,54 +702,82 @@ export default function RecruiterBilling() {
             </div>
           )}
 
-          {/* UPGRADE PLAN VIEW */}
-          {activeTab === 'overview' && isUpgrading && (
-            <div className="space-y-6 max-w-6xl animate-in slide-in-from-right-8 fade-in duration-300">
-              <button 
-                onClick={() => setIsUpgrading(false)}
-                className="text-xs font-black text-slate-500 hover:text-slate-900 flex items-center gap-1.5 transition-colors mb-4 theme-surface px-4 py-2 rounded-lg border theme-border shadow-sm w-max"
-              >
-                <ArrowLeft className="w-4 h-4" /> Back to Current Plan
-              </button>
-              
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {AVAILABLE_PLANS.map((plan) => {
-                  const isCurrent = overview.plan === plan.name;
-                  return (
-                    <div key={plan.name} className={`relative theme-surface rounded-[2rem] p-8 border-2 transition-all duration-300 flex flex-col ${isCurrent ? 'theme-border shadow-sm opacity-60' : 'border-transparent shadow-xl hover:shadow-2xl hover:-translate-y-1 z-10'}`}>
-                      {plan.name === 'Enterprise Hub' && (
-                        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-md">
-                          Best For Scaling Teams
-                        </div>
-                      )}
-                      
-                      <h3 className="text-xl font-black text-slate-900">{plan.name}</h3>
-                      <div className="my-6 pb-6 border-b theme-border">
-                        <div className="text-4xl font-black text-slate-900">{plan.price}<span className="text-base font-bold text-slate-400">/mo</span></div>
-                        <p className="text-xs font-black text-slate-400 uppercase tracking-wider mt-2 theme-panel inline-block px-2 py-1 rounded">Quota: {plan.limit}</p>
-                      </div>
-                      
-                      <ul className="space-y-4 flex-1 mb-8">
-                        {plan.features.map((feat, i) => (
-                          <li key={i} className="flex items-start gap-3 text-sm font-bold text-slate-600">
-                            <Check className="w-5 h-5 text-emerald-500 shrink-0" /> {feat}
-                          </li>
-                        ))}
-                      </ul>
-
-                      <button 
-                        onClick={() => setUpgradeModal({ isOpen: true, plan })}
-                        disabled={isCurrent || isProcessing} 
-                        className={`w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${isCurrent ? 'theme-input text-slate-400 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-slate-800 active:scale-95 shadow-md disabled:opacity-50'}`}
-                      >
-                        {isCurrent ? 'Current Selection' : isProcessing ? 'Processing...' : 'Upgrade to ' + plan.name.split(' ')[0]}
-                      </button>
-                    </div>
-                  );
-                })}
+{/* UPGRADE PLAN VIEW */}
+{activeTab === 'overview' && isUpgrading && (
+  <div className="space-y-6 max-w-6xl animate-in slide-in-from-right-8 fade-in duration-300">
+    <button 
+      onClick={() => setIsUpgrading(false)}
+      className="text-xs font-black text-slate-500 hover:text-slate-900 flex items-center gap-1.5 transition-colors mb-4 theme-surface px-4 py-2 rounded-lg border theme-border shadow-sm w-max"
+    >
+      <ArrowLeft className="w-4 h-4" /> Back to Current Plan
+    </button>
+    
+    {/* FIXED: Use (availablePlans ?? []) to ensure we ALWAYS map over an array, 
+      even if the data hasn't loaded or is undefined.
+    */}
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {(availablePlans ?? []).map((plan) => {
+        // Safe check for current plan (overview exists after load)
+        const isCurrent = overview?.plan === plan.name;
+        
+        return (
+          <div 
+            key={plan.name} 
+            className={`relative theme-surface rounded-[2rem] p-8 border-2 transition-all duration-300 flex flex-col ${
+              isCurrent 
+                ? 'theme-border shadow-sm opacity-60' 
+                : 'border-transparent shadow-xl hover:shadow-2xl hover:-translate-y-1 z-10'
+            }`}
+          >
+            {/* Highlight popular plan from DB flag */}
+            {plan.popular && (
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-md">
+                Most Popular
               </div>
+            )}
+            
+            <h3 className="text-xl font-black text-slate-900">{plan.name}</h3>
+            <div className="my-6 pb-6 border-b theme-border">
+              <div className="text-4xl font-black text-slate-900">
+                {plan.price}
+                <span className="text-base font-bold text-slate-400">/mo</span>
+              </div>
+              <p className="text-xs font-black text-slate-400 uppercase tracking-wider mt-2 theme-panel inline-block px-2 py-1 rounded">
+                {plan.limit || plan.description}
+              </p>
             </div>
-          )}
+            
+            <ul className="space-y-4 flex-1 mb-8">
+              {/* FIXED: (plan.features || []) ensures we don't crash on empty/null features */}
+              {(plan.features || []).map((feat, i) => (
+                <li key={i} className="flex items-start gap-3 text-sm font-bold text-slate-600">
+                  <Check className="w-5 h-5 text-emerald-500 shrink-0" /> {feat}
+                </li>
+              ))}
+            </ul>
+
+            <button 
+              onClick={() => setUpgradeModal({ isOpen: true, plan })}
+              disabled={isCurrent || isProcessing} 
+              className={`w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                isCurrent 
+                  ? 'theme-input text-slate-400 cursor-not-allowed' 
+                  : 'bg-slate-900 text-white hover:bg-slate-800 active:scale-95 shadow-md disabled:opacity-50'
+              }`}
+            >
+              {isCurrent 
+                ? 'Current Selection' 
+                : isProcessing 
+                  ? 'Processing...' 
+                  : (plan.buttonText || 'Upgrade to ' + plan.name.split(' ')[0])
+              }
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  </div>
+)}
 
           {/* TAB 2: PAYMENT METHODS */}
           {activeTab === 'methods' && (

@@ -1,132 +1,154 @@
 package billing
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
-	"time"
+	"strings"
 
-	"global-konnect-api/notifications"
-	"global-konnect-api/payment" // Import your new payment package
+	"global-konnect-api/config"
+	"global-konnect-api/payment"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
-// UpgradeRequest maps the JSON payload from the React frontend
-type UpgradeRequest struct {
-	PlanID    string `json:"planId" binding:"required"`
-	Gateway   string `json:"gateway" binding:"required"` // e.g., "STRIPE", "MPESA", "PAYSTACK"
-	Phone     string `json:"phone"`                      // Required if gateway is MPESA
-	ReturnURL string `json:"returnUrl"`                  // Required for Stripe/Paystack redirects
+// ============================================================================
+// 1. DATA STRUCTURES
+// ============================================================================
+
+// UpgradePayload securely defines the initialization request.
+// Amount and Currency are intentionally omitted so the client cannot dictate the price.
+type UpgradePayload struct {
+	PlanName       string `json:"planName" binding:"required"`
+	Gateway        string `json:"gateway" binding:"required"`
+	IdempotencyKey string `json:"idempotencyKey" binding:"required"`
+	Phone          string `json:"phone"` // Optional, required for M-PESA
 }
 
-// PlanConfig defines your pricing table
-type PlanConfig struct {
-	Name     string
-	Amount   float64
-	Currency string
+// VerifyPayload defines the verification request after modal closure.
+type VerifyPayload struct {
+	PlanName         string `json:"planName" binding:"required"`
+	Gateway          string `json:"gateway" binding:"required"`
+	GatewayReference string `json:"gatewayReference" binding:"required"`
 }
 
-var pricingTable = map[string]PlanConfig{
-	"premium_passport": {Name: "Premium Passport", Amount: 15.00, Currency: "USD"},
-	"enterprise_hub":   {Name: "Enterprise Hub", Amount: 49.00, Currency: "USD"},
-	"pro_networker":    {Name: "Pro Networker", Amount: 9.00, Currency: "USD"},
-}
+// ============================================================================
+// 2. CHECKOUT INITIALIZATION
+// ============================================================================
 
-func UpgradeToPremium(c *gin.Context) {
-	// 1. Securely extract the user ID
-	userID, exists := c.Get("userID")
-	if !exists {
-		c.AbortWithError(http.StatusUnauthorized, errors.New("Unauthorized"))
+func UpgradeToPremium(c *gin.Context, paymentService *payment.Service) {
+	userIDStr := c.GetString("userID")
+	if userIDStr == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
-	userIDStr := fmt.Sprintf("%v", userID)
 
-	// 2. Bind the requested plan and gateway details
-	var req UpgradeRequest
+	var req UpgradePayload
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Missing required fields: planId and gateway."})
+		slog.Error("Invalid upgrade payload", "error", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid payload. Missing required fields."})
 		return
 	}
 
-	// 3. Look up the pricing details
-	plan, valid := pricingTable[req.PlanID]
-	if !valid {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid subscription plan selected."})
-		return
-	}
+	ctx := c.Request.Context()
 
-	// 4. Log subscription upgrade attempt (Asynchronous)
-	go func() {
-		logInput := notifications.LogActivityInput{
-			UserID:      uuid.MustParse(userIDStr),
-			Type:        notifications.ActivityTypeSubscriptionChange,
-			Status:      notifications.ActivityStatusPending,
-			Description: fmt.Sprintf("Attempting to upgrade to %s plan", plan.Name),
-			IPAddress:   c.ClientIP(),
-			UserAgent:   c.Request.UserAgent(),
-		}
-		_ = notifications.LogActivity(context.Background(), logInput)
-	}()
+	// 1. Dynamic Pricing: Security Check
+	// Fetch the absolute source-of-truth price from the database using the requested Plan Name.
+	var dbAmount float64
+	var dbCurrency string
+	var planID string
 
-	// 5. Prepare Metadata for the Webhook Fulfiller
-	metadataMap := map[string]string{
-		"plan_id":   req.PlanID,
-		"plan_name": plan.Name,
-	}
+	err := config.DB.QueryRow(ctx,
+		"SELECT id, amount, currency FROM pricing_plans WHERE name = $1 AND is_active = true",
+		req.PlanName).Scan(&planID, &dbAmount, &dbCurrency)
 
-	metadataBytes, err := json.Marshal(metadataMap)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to encode metadata"})
+		slog.Warn("Attempted upgrade with invalid plan name", "planName", req.PlanName, "userID", userIDStr)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid or inactive subscription plan."})
 		return
 	}
 
-	// 6. Construct Payment Request
+	// 2. Metadata for Webhook & Verification
+	metadataMap := map[string]string{
+		"plan_id":   planID,
+		"plan_name": req.PlanName,
+	}
+	metadataBytes, _ := json.Marshal(metadataMap)
+
+	// 3. Construct Secure Payment Request
 	paymentReq := payment.PaymentRequest{
 		UserID:         userIDStr,
-		Phone:          req.Phone,
-		Amount:         plan.Amount,
-		Currency:       plan.Currency,
-		Reference:      "",
+		Amount:         dbAmount,   // SECURE: Pulled directly from DB
+		Currency:       dbCurrency, // SECURE: Pulled directly from DB
 		Purpose:        payment.PurposeSubscription,
 		Gateway:        req.Gateway,
-		IdempotencyKey: fmt.Sprintf("upgrade_%s_%s_%d", userIDStr, req.PlanID, time.Now().Unix()),
-		ReturnURL:      req.ReturnURL,
+		Phone:          req.Phone,
+		IdempotencyKey: req.IdempotencyKey,
 		Metadata:       json.RawMessage(metadataBytes),
 	}
 
-	// 7. Process the Checkout
-	paymentService := payment.NewPaymentService(
-		&payment.StripeProvider{},
-		&payment.PaystackProvider{},
-		payment.GetMpesaProvider(),
-	)
-
-	resp, err := paymentService.ProcessCheckout(c.Request.Context(), paymentReq)
+	// 4. Trigger Injected Payment Service
+	resp, err := paymentService.ProcessCheckout(ctx, paymentReq)
 	if err != nil {
-		fmt.Printf("[BILLING INIT ERROR] Failed for user %s: %v\n", userIDStr, err)
-		c.JSON(http.StatusBadGateway, gin.H{"error": "Payment initialization failed."})
+		slog.Error("Billing initialization failed", "error", err, "userID", userIDStr)
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
 
-	// 8. Return Response
+	// 5. Return Success to Frontend
 	c.JSON(http.StatusOK, gin.H{
 		"success":     true,
-		"type":        map[bool]string{true: "immediate", false: "redirect"}[resp.IsImmediate],
-		"checkoutUrl": resp.CheckoutURL,
 		"message":     resp.Message,
+		"checkoutUrl": resp.CheckoutURL,
+		"actionUrl":   resp.GatewayReference,
 		"reference":   resp.GatewayReference,
 	})
 }
 
-// Helper functions for logging
-func strPtr(s string) *string {
-	return &s
-}
+// ============================================================================
+// 3. PAYMENT VERIFICATION & FULFILLMENT
+// ============================================================================
 
-func uuidPtr(id uuid.UUID) *uuid.UUID {
-	return &id
+func VerifyAndUpgradePlan(c *gin.Context, paymentService *payment.Service) {
+	var payload VerifyPayload
+
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		fmt.Printf("[BILLING VERIFY] Payload parse error: %v\n", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid verification payload format"})
+		return
+	}
+
+	ctx := c.Request.Context()
+	gateway := payment.PaymentGateway(strings.ToUpper(payload.Gateway))
+
+	// 1. Unified Fulfillment
+	// This delegates the DB transaction, receipt generation, and row locking
+	// directly to the isolated payment service.
+	err := paymentService.VerifyAndFulfill(ctx, gateway, payload.GatewayReference)
+
+	if err != nil {
+		slog.Error("Verification and fulfillment failed",
+			"error", err,
+			"gateway", gateway,
+			"ref", payload.GatewayReference,
+			"plan", payload.PlanName)
+
+		c.JSON(http.StatusPaymentRequired, gin.H{
+			"success": false,
+			"error":   "Payment verification failed: " + err.Error(),
+		})
+		return
+	}
+
+	// 2. Success Response
+	slog.Info("Plan successfully upgraded via payment verification",
+		"gateway", gateway,
+		"ref", payload.GatewayReference,
+		"plan", payload.PlanName)
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Subscription verified and upgraded successfully",
+	})
 }

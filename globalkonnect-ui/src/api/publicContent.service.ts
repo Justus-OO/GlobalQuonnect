@@ -51,4 +51,5 @@ export const publicContentService = {
     const response = await apiClient.get<PricingContent>('/public/pricing');
     return response.data;
   },
+  
 };

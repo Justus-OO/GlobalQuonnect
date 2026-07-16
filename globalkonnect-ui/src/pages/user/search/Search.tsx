@@ -1,11 +1,11 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { 
   Search as SearchIcon, MapPin, Filter, Bookmark, Share2, Briefcase, 
   DollarSign, Globe, Clock, CheckCircle2, Building2, Zap, Sparkles, 
   TrendingUp, MoreHorizontal, ChevronRight, Info, Loader2, ShieldCheck, 
   HelpCircle, Heart, Flame, Landmark, Scale, AlertCircle, ExternalLink, 
-  CalendarX, Send, Coffee, Plane, Laptop, Target, Users
+  CalendarX, Send, Coffee, Plane, Laptop, Target, Users, Settings, X, Sliders, CreditCard
 } from 'lucide-react';
 
 import ApplyModal from '../../../components/modals/ApplyModal';
@@ -15,6 +15,7 @@ import { notify, setLoading } from '../../../utils/ui';
 
 export default function AdvancedSearch() {
   const location = useLocation();
+  const navigate = useNavigate();
 
   // --- Core State ---
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -23,7 +24,7 @@ export default function AdvancedSearch() {
   // --- Filter Frameworks ---
   const [searchQuery, setSearchQuery] = useState('');
   const [locationQuery, setLocationQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState('Highly Matched'); // Changed default focus to Matching
+  const [activeFilter, setActiveFilter] = useState('Highly Matched');
   
   // --- New Feature States ---
   const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
@@ -31,6 +32,12 @@ export default function AdvancedSearch() {
   const [salaryCalculatorOpen, setSalaryCalculatorOpen] = useState(false);
   const [userTaxBracket, setUserTaxBracket] = useState(30);
   const [isApplying, setIsApplying] = useState(false);
+
+  // --- Settings & Preferences Modal ---
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [minMatchThreshold, setMinMatchThreshold] = useState(70);
+  const [preferredCurrency, setPreferredCurrency] = useState('USD ($)');
+  const [aiDraftTone, setAiDraftTone] = useState('Professional');
 
   // --- UI Layout Navigation ---
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
@@ -41,7 +48,7 @@ export default function AdvancedSearch() {
   const [isAiModalOpen, setAiModalOpen] = useState(false);
 
   // --- Fetch Core Data Engine ---
-  const fetchJobs = async () => {
+  const fetchJobs = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await jobsService.getJobs({
@@ -56,6 +63,9 @@ export default function AdvancedSearch() {
       } else if (activeFilter === 'Highly Matched') {
         finalData = finalData.sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
       }
+
+      // Apply settings threshold filter if active
+      finalData = finalData.filter(j => (j.matchScore || 0) >= minMatchThreshold || activeFilter !== 'Highly Matched');
 
       setJobs(finalData);
       
@@ -77,11 +87,11 @@ export default function AdvancedSearch() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [searchQuery, locationQuery, activeFilter, minMatchThreshold, savedJobIds, location.search]);
 
   useEffect(() => {
     fetchJobs();
-  }, [activeFilter, location.search]);
+  }, [fetchJobs]);
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -106,6 +116,7 @@ export default function AdvancedSearch() {
     setApplyModalOpen(false);
   };
 
+  // --- APPLICATION LOGIC WITH CREDIT GATE (HTTP 402) ---
   const handleApplyClick = async () => {
     if (!selectedJob || !selectedJob.isActive) return;
 
@@ -123,19 +134,37 @@ export default function AdvancedSearch() {
         } else {
           notify({ type: 'warning', title: 'Redirect unavailable', message: 'No external link is available for this listing.' });
         }
-      } catch (error) {
-        notify({ type: 'error', title: 'Redirect failed', message: 'We could not open the external application link.' });
+      } catch (error: any) {
+        // INTERCEPT 402 PAYMENT REQUIRED FOR INSUFFICIENT CREDITS
+        if (error.response?.status === 402) {
+          notify({ 
+            type: 'error', 
+            title: 'Credits Required', 
+            message: error.response?.data?.error || 'You have run out of application credits. Upgrade to continue applying.' 
+          });
+          // Redirect the user to the billing portal so they can buy more credits/subscribe
+          navigate('/billing/upgrade'); 
+        } else {
+          notify({ type: 'error', title: 'Redirect failed', message: 'We could not open the external application link.' });
+        }
       } finally {
         setIsApplying(false);
         setLoading(false);
       }
     } else {
+      // For Internal roles, open the Modal (the 402 check also exists inside ApplyModal)
       setApplyModalOpen(true);
     }
   };
 
+  const handleSaveSettings = () => {
+    setIsSettingsOpen(false);
+    notify({ type: 'success', title: 'Preferences Saved', message: 'Discovery settings and AI thresholds updated.' });
+    fetchJobs();
+  };
+
   const simulatedTakeHomePay = useMemo(() => {
-    if (!selectedJob) return "0.00";
+    if (!selectedJob) return "0";
     const digits = selectedJob.salary.replace(/[^0-9]/g, '');
     if (!digits) return "Competitive";
     const numericSalary = parseInt(digits.substring(0, 6)) || 120000;
@@ -175,8 +204,11 @@ export default function AdvancedSearch() {
 
       {/* --- Filter Strip Matrices --- */}
       <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-2 shrink-0 w-full px-1 no-scrollbar relative z-10">
-        <button className="flex items-center gap-2 px-5 py-2.5 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl text-xs font-black text-[var(--color-muted)] hover:text-[var(--color-text)] hover:shadow-sm shrink-0 transition-all">
-          <Filter className="w-3.5 h-3.5" /> Discovery Filters
+        <button 
+          onClick={() => setIsSettingsOpen(true)}
+          className="flex items-center gap-2 px-4 py-2.5 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl text-xs font-black text-[var(--color-text)] hover:border-[var(--color-primary)] hover:shadow-sm shrink-0 transition-all group"
+        >
+          <Sliders className="w-3.5 h-3.5 text-[var(--color-primary)] transition-transform group-hover:rotate-45" /> Discovery Settings
         </button>
         <div className="h-6 w-px bg-[var(--color-border)]/50 mx-2 shrink-0"></div>
         {['Highly Matched', 'Visa Sponsored', 'Remote', 'All', 'Bookmarks'].map((filter) => {
@@ -208,7 +240,7 @@ export default function AdvancedSearch() {
       {/* --- Core Dual Pane Window Segment split --- */}
       <div className="flex-1 min-h-0 flex gap-6 lg:gap-8 w-full px-1 overflow-hidden pb-4">
         
-        {/* LEFT COMPONENT: CURATED MATCH CARDS (Tinder Vibe) */}
+        {/* LEFT COMPONENT: CURATED MATCH CARDS */}
         <div className="w-full lg:w-[380px] xl:w-[420px] flex flex-col gap-4 overflow-y-auto pr-2 shrink-0 h-full pb-8 custom-scrollbar">
           {isLoading ? (
             <div className="bg-[var(--color-surface)] rounded-3xl border border-[var(--color-border)] p-12 text-center shadow-sm shrink-0 flex flex-col items-center justify-center h-48 animate-pulse">
@@ -305,47 +337,47 @@ export default function AdvancedSearch() {
           )}
         </div>
 
-        {/* RIGHT COLUMN: MASSIVE DEEP DIVE PANEL */}
+        {/* RIGHT COLUMN: ~80% SCALED DEEP DIVE PANEL */}
         {!isLoading && selectedJob && (
           <div className="hidden lg:flex flex-col flex-1 bg-[var(--color-surface)] rounded-3xl border border-[var(--color-border)] shadow-xl shadow-slate-200/20 overflow-hidden h-full relative animate-in slide-in-from-right-8 duration-500">
             
-            {/* Elegant Header Area */}
-            <div className="p-8 pb-0 border-b border-[var(--color-border)] shrink-0 bg-gradient-to-b from-[var(--color-surface-alt)]/50 to-[var(--color-surface)] z-10 relative">
+            {/* Header Area (~80% Scaled Text) */}
+            <div className="p-6 pb-0 border-b border-[var(--color-border)] shrink-0 bg-gradient-to-b from-[var(--color-surface-alt)]/50 to-[var(--color-surface)] z-10 relative">
               <div className="flex items-start justify-between relative z-10">
-                <div className="flex gap-5 items-center">
-                  <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${selectedJob.logoGradient || 'from-slate-700 to-slate-900'} flex items-center justify-center text-white font-black text-3xl shadow-lg ring-4 ring-white`}>
+                <div className="flex gap-4 items-center">
+                  <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${selectedJob.logoGradient || 'from-slate-700 to-slate-900'} flex items-center justify-center text-white font-black text-xl shadow-md ring-2 ring-white`}>
                     {selectedJob.company.charAt(0)}
                   </div>
                   <div>
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <p className="text-[var(--color-primary)] font-black text-xs uppercase tracking-widest">{selectedJob.company}</p>
-                      {appliedJobIds[selectedJob.id] && <span className="text-[9px] font-black bg-[var(--color-success)] text-white px-2.5 py-0.5 rounded-full uppercase shadow-sm">Submitted</span>}
+                    <div className="flex items-center gap-2 mb-1">
+                      <p className="text-[var(--color-primary)] font-black text-[10px] uppercase tracking-widest">{selectedJob.company}</p>
+                      {appliedJobIds[selectedJob.id] && <span className="text-[8px] font-black bg-[var(--color-success)] text-white px-2 py-0.5 rounded-full uppercase shadow-sm">Submitted</span>}
                     </div>
-                    <h1 className="text-2xl lg:text-3xl font-black text-[var(--color-text)] tracking-tight leading-none mb-2">{selectedJob.title}</h1>
-                    <p className="text-sm font-bold text-[var(--color-muted)] flex items-center gap-2">
-                      <MapPin className="w-4 h-4" /> {selectedJob.location} <span className="text-[var(--color-border)]">|</span> <Clock className="w-4 h-4" /> Posted {selectedJob.postedAt || 'Recently'}
+                    <h1 className="text-lg lg:text-xl font-black text-[var(--color-text)] tracking-tight leading-none mb-1.5">{selectedJob.title}</h1>
+                    <p className="text-xs font-bold text-[var(--color-muted)] flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5" /> {selectedJob.location} <span className="text-[var(--color-border)]">|</span> <Clock className="w-3.5 h-3.5" /> Posted {selectedJob.postedAt || 'Recently'}
                     </p>
                   </div>
                 </div>
                 
                 <div className="flex gap-2">
-                  <button className="p-3 border border-[var(--color-border)] rounded-2xl shadow-sm bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)]/30 transition-all">
-                    <Share2 className="w-4 h-4" />
+                  <button className="p-2.5 border border-[var(--color-border)] rounded-xl shadow-sm bg-[var(--color-surface)] text-[var(--color-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)]/30 transition-all">
+                    <Share2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
 
-              {/* Tabs */}
-              <div className="flex gap-8 mt-8 relative z-10">
+              {/* Tabs (~80% Scaled Text) */}
+              <div className="flex gap-6 mt-6 relative z-10">
                 {[
-                  { id: 'deep-dive', label: 'Match Deep Dive', icon: <Target className="w-4 h-4 mr-1.5" /> },
-                  { id: 'culture', label: 'Culture & Perks', icon: <Coffee className="w-4 h-4 mr-1.5" /> },
-                  { id: 'relocation', label: 'Visa & Relocation', icon: <Plane className="w-4 h-4 mr-1.5" /> }
+                  { id: 'deep-dive', label: 'Match Deep Dive', icon: <Target className="w-3.5 h-3.5 mr-1" /> },
+                  { id: 'culture', label: 'Culture & Perks', icon: <Coffee className="w-3.5 h-3.5 mr-1" /> },
+                  { id: 'relocation', label: 'Visa & Relocation', icon: <Plane className="w-3.5 h-3.5 mr-1" /> }
                 ].map(tab => (
                   <button 
                     key={tab.id}
                     onClick={() => setDetailTab(tab.id as any)} 
-                    className={`pb-4 px-1 font-black text-xs uppercase tracking-wider border-b-2 transition-all flex items-center relative ${
+                    className={`pb-3 px-1 font-black text-[10px] uppercase tracking-wider border-b-2 transition-all flex items-center relative ${
                       detailTab === tab.id 
                         ? 'border-[var(--color-primary)] text-[var(--color-primary)]' 
                         : 'border-transparent text-[var(--color-muted)] hover:text-[var(--color-text)]'
@@ -360,49 +392,47 @@ export default function AdvancedSearch() {
               </div>
             </div>
 
-            {/* Content Area */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-8 bg-[var(--body-bg)] relative">
+            {/* Content Area (~80% Scaled Text) */}
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-[var(--body-bg)] relative">
               
-              {/* TAB 1: DEEP DIVE (AI Fit + Job Description) */}
+              {/* TAB 1: DEEP DIVE */}
               {detailTab === 'deep-dive' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
+                <div className="space-y-5 animate-in fade-in duration-300">
                   {/* AI Match Overview Banner */}
-                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-3xl p-6 shadow-sm flex flex-col md:flex-row items-center gap-8">
-                    {/* Circle Score */}
+                  <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-center gap-6">
                     <div className="flex flex-col items-center shrink-0">
-                      <div className="w-24 h-24 rounded-full border-[6px] border-[var(--color-surface-alt)] flex items-center justify-center bg-[var(--color-surface)] text-[var(--color-primary)] text-2xl font-black relative shadow-sm">
+                      <div className="w-20 h-20 rounded-full border-[5px] border-[var(--color-surface-alt)] flex items-center justify-center bg-[var(--color-surface)] text-[var(--color-primary)] text-xl font-black relative shadow-sm">
                         {selectedJob.matchScore}%
                         <svg className="absolute inset-0 w-full h-full transform -rotate-90 pointer-events-none">
-                          <circle cx="42" cy="42" r="39" stroke="currentColor" strokeWidth="6" fill="transparent" className="text-[var(--color-primary)]" strokeDasharray={`${(selectedJob.matchScore / 100) * 245} 245`} />
+                          <circle cx="35" cy="35" r="32" stroke="currentColor" strokeWidth="5" fill="transparent" className="text-[var(--color-primary)]" strokeDasharray={`${(selectedJob.matchScore / 100) * 201} 201`} />
                         </svg>
                       </div>
-                      <span className="text-[10px] font-black uppercase text-[var(--color-muted)] mt-3 tracking-widest">AI Fit Index</span>
+                      <span className="text-[9px] font-black uppercase text-[var(--color-muted)] mt-2 tracking-widest">AI Fit Index</span>
                     </div>
 
-                    {/* AI Assessment */}
-                    <div className="flex-1 space-y-4">
-                      <p className="text-[var(--color-text)] font-semibold leading-relaxed text-sm">
+                    <div className="flex-1 space-y-3">
+                      <p className="text-[var(--color-text)] font-semibold leading-relaxed text-xs">
                         {selectedJob.aiAnalysis?.summary || "Your profile is a strong mathematical fit for this role. Your experience aligns closely with the core technical requirements."}
                       </p>
                       
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                         <div>
-                          <h4 className="text-[10px] font-black text-[var(--color-muted)] uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                          <h4 className="text-[9px] font-black text-[var(--color-muted)] uppercase tracking-widest mb-1.5 flex items-center gap-1">
                             <CheckCircle2 className="w-3 h-3 text-[var(--color-success)]" /> Top Strengths
                           </h4>
-                          <ul className="space-y-1.5">
+                          <ul className="space-y-1">
                             {(selectedJob.aiAnalysis?.strengths || ["React/TypeScript", "System Architecture", "Remote Collaboration"]).map((s, i) => (
-                              <li key={i} className="text-xs font-bold text-[var(--color-text)] bg-[var(--color-surface-alt)] px-3 py-1.5 rounded-lg border border-[var(--color-border)]">{s}</li>
+                              <li key={i} className="text-[10px] font-bold text-[var(--color-text)] bg-[var(--color-surface-alt)] px-2.5 py-1 rounded-md border border-[var(--color-border)]">{s}</li>
                             ))}
                           </ul>
                         </div>
                         <div>
-                          <h4 className="text-[10px] font-black text-[var(--color-muted)] uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                          <h4 className="text-[9px] font-black text-[var(--color-muted)] uppercase tracking-widest mb-1.5 flex items-center gap-1">
                             <HelpCircle className="w-3 h-3 text-amber-500" /> Potential Gaps
                           </h4>
-                          <ul className="space-y-1.5">
+                          <ul className="space-y-1">
                             {(selectedJob.aiAnalysis?.gaps || ["CI/CD Pipelines", "Direct Team Management"]).map((g, i) => (
-                              <li key={i} className="text-xs font-bold text-[var(--color-text)] bg-[var(--color-surface-alt)] px-3 py-1.5 rounded-lg border border-[var(--color-border)]">{g}</li>
+                              <li key={i} className="text-[10px] font-bold text-[var(--color-text)] bg-[var(--color-surface-alt)] px-2.5 py-1 rounded-md border border-[var(--color-border)]">{g}</li>
                             ))}
                           </ul>
                         </div>
@@ -410,13 +440,13 @@ export default function AdvancedSearch() {
                     </div>
                   </div>
 
-                  {/* Standard Job Description */}
-                  <div className="bg-[var(--color-surface)] p-8 rounded-3xl border border-[var(--color-border)] shadow-sm">
-                    <h2 className="text-sm font-black text-[var(--color-text)] uppercase tracking-widest mb-6 border-b border-[var(--color-border)] pb-4 flex items-center gap-2">
-                      <Briefcase className="w-4 h-4 text-[var(--color-primary)]" /> The Role
+                  {/* Standard Job Description (~80% Scaled Text) */}
+                  <div className="bg-[var(--color-surface)] p-6 rounded-2xl border border-[var(--color-border)] shadow-sm">
+                    <h2 className="text-xs font-black text-[var(--color-text)] uppercase tracking-widest mb-4 border-b border-[var(--color-border)] pb-3 flex items-center gap-1.5">
+                      <Briefcase className="w-3.5 h-3.5 text-[var(--color-primary)]" /> The Role
                     </h2>
                     <div 
-                      className="text-[var(--color-text)] opacity-90 leading-relaxed text-sm font-medium [&>p]:mb-5 [&>ul]:list-disc [&>ul]:pl-5 [&>ul>li]:mb-2 [&>h1]:text-lg [&>h1]:font-black [&>h1]:mb-3 [&>h2]:text-base [&>h2]:font-bold [&>h2]:mb-2 [&>strong]:text-[var(--color-primary-strong)]"
+                      className="text-[var(--color-text)] opacity-90 leading-relaxed text-xs font-medium [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-4 [&>ul>li]:mb-1 [&>h1]:text-sm [&>h1]:font-black [&>h1]:mb-2 [&>h2]:text-xs [&>h2]:font-bold [&>h2]:mb-1.5 [&>strong]:text-[var(--color-primary-strong)]"
                       dangerouslySetInnerHTML={{ __html: selectedJob.about }}
                     />
                   </div>
@@ -425,38 +455,38 @@ export default function AdvancedSearch() {
 
               {/* TAB 2: COMPANY CULTURE & PERKS */}
               {detailTab === 'culture' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="bg-[var(--color-surface)] p-8 rounded-3xl border border-[var(--color-border)] shadow-sm">
-                    <h3 className="text-lg font-black text-[var(--color-text)] mb-2">Life at {selectedJob.company}</h3>
-                    <p className="text-sm font-medium text-[var(--color-muted)] mb-8">This data is aggregated from platform insights and company profiles.</p>
+                <div className="space-y-5 animate-in fade-in duration-300">
+                  <div className="bg-[var(--color-surface)] p-6 rounded-2xl border border-[var(--color-border)] shadow-sm">
+                    <h3 className="text-sm font-black text-[var(--color-text)] mb-1">Life at {selectedJob.company}</h3>
+                    <p className="text-xs font-medium text-[var(--color-muted)] mb-6">This data is aggregated from platform insights and company profiles.</p>
                     
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="p-5 border border-[var(--color-border)] rounded-2xl bg-[var(--color-surface-alt)] flex items-start gap-4">
-                        <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl shrink-0"><Laptop className="w-5 h-5" /></div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="p-4 border border-[var(--color-border)] rounded-xl bg-[var(--color-surface-alt)] flex items-start gap-3">
+                        <div className="p-2 bg-blue-50 text-blue-600 rounded-lg shrink-0"><Laptop className="w-4 h-4" /></div>
                         <div>
-                          <h4 className="font-bold text-[var(--color-text)] text-sm mb-1">Modern Equipment</h4>
-                          <p className="text-xs text-[var(--color-muted)] font-medium">Top-tier MacBook Pros and WFH stipends provided on day one.</p>
+                          <h4 className="font-bold text-[var(--color-text)] text-xs mb-0.5">Modern Equipment</h4>
+                          <p className="text-[10px] text-[var(--color-muted)] font-medium">Top-tier MacBook Pros and WFH stipends provided on day one.</p>
                         </div>
                       </div>
-                      <div className="p-5 border border-[var(--color-border)] rounded-2xl bg-[var(--color-surface-alt)] flex items-start gap-4">
-                        <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl shrink-0"><TrendingUp className="w-5 h-5" /></div>
+                      <div className="p-4 border border-[var(--color-border)] rounded-xl bg-[var(--color-surface-alt)] flex items-start gap-3">
+                        <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg shrink-0"><TrendingUp className="w-4 h-4" /></div>
                         <div>
-                          <h4 className="font-bold text-[var(--color-text)] text-sm mb-1">Growth Budget</h4>
-                          <p className="text-xs text-[var(--color-muted)] font-medium">Annual learning & development budgets for courses and conferences.</p>
+                          <h4 className="font-bold text-[var(--color-text)] text-xs mb-0.5">Growth Budget</h4>
+                          <p className="text-[10px] text-[var(--color-muted)] font-medium">Annual learning & development budgets for courses and conferences.</p>
                         </div>
                       </div>
-                      <div className="p-5 border border-[var(--color-border)] rounded-2xl bg-[var(--color-surface-alt)] flex items-start gap-4">
-                        <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl shrink-0"><Users className="w-5 h-5" /></div>
+                      <div className="p-4 border border-[var(--color-border)] rounded-xl bg-[var(--color-surface-alt)] flex items-start gap-3">
+                        <div className="p-2 bg-purple-50 text-purple-600 rounded-lg shrink-0"><Users className="w-4 h-4" /></div>
                         <div>
-                          <h4 className="font-bold text-[var(--color-text)] text-sm mb-1">Global Retreats</h4>
-                          <p className="text-xs text-[var(--color-muted)] font-medium">The entire team meets globally once a year for strategic planning.</p>
+                          <h4 className="font-bold text-[var(--color-text)] text-xs mb-0.5">Global Retreats</h4>
+                          <p className="text-[10px] text-[var(--color-muted)] font-medium">The entire team meets globally once a year for strategic planning.</p>
                         </div>
                       </div>
-                      <div className="p-5 border border-[var(--color-border)] rounded-2xl bg-[var(--color-surface-alt)] flex items-start gap-4">
-                        <div className="p-2.5 bg-rose-50 text-rose-600 rounded-xl shrink-0"><Heart className="w-5 h-5" /></div>
+                      <div className="p-4 border border-[var(--color-border)] rounded-xl bg-[var(--color-surface-alt)] flex items-start gap-3">
+                        <div className="p-2 bg-rose-50 text-rose-600 rounded-lg shrink-0"><Heart className="w-4 h-4" /></div>
                         <div>
-                          <h4 className="font-bold text-[var(--color-text)] text-sm mb-1">Comprehensive Health</h4>
-                          <p className="text-xs text-[var(--color-muted)] font-medium">Premium health, dental, and vision coverage for you and dependents.</p>
+                          <h4 className="font-bold text-[var(--color-text)] text-xs mb-0.5">Comprehensive Health</h4>
+                          <p className="text-[10px] text-[var(--color-muted)] font-medium">Premium health, dental, and vision coverage for you and dependents.</p>
                         </div>
                       </div>
                     </div>
@@ -466,18 +496,16 @@ export default function AdvancedSearch() {
 
               {/* TAB 3: RELOCATION & VISA */}
               {detailTab === 'relocation' && (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                  
-                  {/* Visa Status Block */}
-                  <div className={`p-8 rounded-3xl border shadow-sm flex flex-col md:flex-row items-center gap-6 ${selectedJob.sponsorship ? 'bg-blue-50/50 border-blue-200' : 'bg-[var(--color-surface)] border-[var(--color-border)]'}`}>
-                    <div className={`w-16 h-16 rounded-full flex items-center justify-center shrink-0 ${selectedJob.sponsorship ? 'bg-blue-100 text-blue-600' : 'bg-[var(--color-surface-alt)] text-[var(--color-muted)]'}`}>
-                      <Globe className="w-8 h-8" />
+                <div className="space-y-5 animate-in fade-in duration-300">
+                  <div className={`p-6 rounded-2xl border shadow-sm flex flex-col md:flex-row items-center gap-5 ${selectedJob.sponsorship ? 'bg-blue-50/50 border-blue-200' : 'bg-[var(--color-surface)] border-[var(--color-border)]'}`}>
+                    <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${selectedJob.sponsorship ? 'bg-blue-100 text-blue-600' : 'bg-[var(--color-surface-alt)] text-[var(--color-muted)]'}`}>
+                      <Globe className="w-6 h-6" />
                     </div>
                     <div>
-                      <h3 className={`text-lg font-black mb-1 ${selectedJob.sponsorship ? 'text-blue-900' : 'text-[var(--color-text)]'}`}>
+                      <h3 className={`text-sm font-black mb-1 ${selectedJob.sponsorship ? 'text-blue-900' : 'text-[var(--color-text)]'}`}>
                         {selectedJob.sponsorship ? 'Global Visa Sponsorship Supported' : 'Local Candidates / No Sponsorship'}
                       </h3>
-                      <p className={`text-sm font-medium ${selectedJob.sponsorship ? 'text-blue-700' : 'text-[var(--color-muted)]'}`}>
+                      <p className={`text-xs font-medium ${selectedJob.sponsorship ? 'text-blue-700' : 'text-[var(--color-muted)]'}`}>
                         {selectedJob.sponsorship 
                           ? `${selectedJob.company} has a dedicated relocation team and will sponsor employment visas for successful international candidates.` 
                           : 'This company currently requires candidates to have independent work authorization in the target country.'}
@@ -485,76 +513,75 @@ export default function AdvancedSearch() {
                     </div>
                   </div>
 
-                  {/* Salary & Net Calculator */}
-                  <div className="bg-[var(--color-surface)] p-8 rounded-3xl border border-[var(--color-border)] shadow-sm space-y-6 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-[var(--color-primary)]/5 rounded-bl-full pointer-events-none"></div>
+                  <div className="bg-[var(--color-surface)] p-6 rounded-2xl border border-[var(--color-border)] shadow-sm space-y-5 relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-24 h-24 bg-[var(--color-primary)]/5 rounded-bl-full pointer-events-none"></div>
                     
                     <div className="flex justify-between items-start relative z-10">
                       <div>
-                        <h3 className="text-base font-black text-[var(--color-text)] flex items-center gap-2">
-                          <Landmark className="w-5 h-5 text-emerald-500" /> Take-Home Simulator
+                        <h3 className="text-sm font-black text-[var(--color-text)] flex items-center gap-1.5">
+                          <Landmark className="w-4 h-4 text-emerald-500" /> Take-Home Simulator
                         </h3>
-                        <p className="text-xs font-medium text-[var(--color-muted)] mt-1.5">Estimate your monthly net income based on target country tax rates.</p>
+                        <p className="text-[10px] font-medium text-[var(--color-muted)] mt-1">Estimate your monthly net income based on target country tax rates.</p>
                       </div>
                       <button 
                         onClick={() => setSalaryCalculatorOpen(!salaryCalculatorOpen)}
-                        className="text-xs font-black bg-[var(--color-surface-alt)] hover:bg-[var(--color-border)] text-[var(--color-text)] px-4 py-2 rounded-xl transition-colors border border-[var(--color-border)]"
+                        className="text-[10px] font-black bg-[var(--color-surface-alt)] hover:bg-[var(--color-border)] text-[var(--color-text)] px-3 py-1.5 rounded-lg transition-colors border border-[var(--color-border)]"
                       >
-                        {salaryCalculatorOpen ? 'Close Settings' : 'Adjust Tax %'}
+                        {salaryCalculatorOpen ? 'Close' : 'Adjust Tax %'}
                       </button>
                     </div>
 
                     {salaryCalculatorOpen && (
-                      <div className="p-5 bg-[var(--color-surface-alt)] border border-[var(--color-border)] rounded-2xl space-y-3 animate-in zoom-in-95">
+                      <div className="p-4 bg-[var(--color-surface-alt)] border border-[var(--color-border)] rounded-xl space-y-2 animate-in zoom-in-95">
                         <div className="flex justify-between items-center mb-1">
-                          <label className="block text-[11px] font-black text-[var(--color-muted)] uppercase tracking-widest">Assumed Regional Tax Bracket</label>
-                          <span className="text-sm font-black text-[var(--color-primary-strong)]">{userTaxBracket}%</span>
+                          <label className="block text-[10px] font-black text-[var(--color-muted)] uppercase tracking-widest">Assumed Regional Tax Bracket</label>
+                          <span className="text-xs font-black text-[var(--color-primary-strong)]">{userTaxBracket}%</span>
                         </div>
                         <input 
                           type="range" min={10} max={50} value={userTaxBracket} 
                           onChange={(e) => setUserTaxBracket(parseInt(e.target.value))}
-                          className="w-full accent-[var(--color-primary)] cursor-pointer h-2 bg-[var(--color-border)] rounded-lg appearance-none"
+                          className="w-full accent-[var(--color-primary)] cursor-pointer h-1.5 bg-[var(--color-border)] rounded-lg appearance-none"
                         />
                       </div>
                     )}
 
-                    <div className="p-6 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-2xl flex justify-between items-center shadow-lg shadow-emerald-600/20 relative z-10">
+                    <div className="p-5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-xl flex justify-between items-center shadow-md shadow-emerald-600/20 relative z-10">
                       <div>
-                        <span className="text-[11px] font-black uppercase text-emerald-100 tracking-widest">Estimated Monthly Net</span>
-                        <h4 className="text-4xl font-black tracking-tight mt-1">${simulatedTakeHomePay} <span className="text-lg font-bold text-emerald-200">/ mo</span></h4>
+                        <span className="text-[10px] font-black uppercase text-emerald-100 tracking-widest">Estimated Monthly Net</span>
+                        <h4 className="text-2xl font-black tracking-tight mt-0.5">${simulatedTakeHomePay} <span className="text-xs font-bold text-emerald-200">/ mo</span></h4>
                       </div>
-                      <Scale className="w-12 h-12 text-white/20 shrink-0 transform -rotate-12" />
+                      <Scale className="w-8 h-8 text-white/20 shrink-0 transform -rotate-12" />
                     </div>
                   </div>
                 </div>
               )}
             </div>
             
-            {/* Elegant Floating Action Footer */}
-            <div className="p-6 bg-[var(--color-surface)] border-t border-[var(--color-border)] shrink-0 flex items-center justify-between z-20 shadow-[0_-10px_30px_rgba(0,0,0,0.03)]">
-              <div className="flex flex-col gap-1">
-                <div className={`text-sm font-black tracking-wide flex items-center gap-1.5 ${selectedJob.isActive ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}>
-                  {selectedJob.isActive ? <CheckCircle2 className="w-4 h-4" /> : <CalendarX className="w-4 h-4" />} 
+            {/* Elegant Floating Action Footer (~80% Scaled Text) */}
+            <div className="p-4 bg-[var(--color-surface)] border-t border-[var(--color-border)] shrink-0 flex items-center justify-between z-20 shadow-[0_-10px_30px_rgba(0,0,0,0.03)]">
+              <div className="flex flex-col">
+                <div className={`text-xs font-black tracking-wide flex items-center gap-1 ${selectedJob.isActive ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}>
+                  {selectedJob.isActive ? <CheckCircle2 className="w-3.5 h-3.5" /> : <CalendarX className="w-3.5 h-3.5" />} 
                   {selectedJob.isActive ? 'Actively Hiring' : 'Deadline Passed'}
                 </div>
-                <div className="text-[11px] font-bold text-[var(--color-muted)] flex items-center gap-1">
-                   <Clock className="w-3.5 h-3.5" /> Application takes ~2 mins
+                <div className="text-[10px] font-bold text-[var(--color-muted)] flex items-center gap-1">
+                   <Clock className="w-3 h-3" /> Application takes ~2 mins
                 </div>
               </div>
               
-              <div className="flex gap-3">
+              <div className="flex gap-2.5">
                 <button 
                   onClick={() => setAiModalOpen(true)}
                   disabled={!selectedJob.isActive}
-                  className="px-6 py-3.5 bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-text)] text-sm font-black rounded-2xl hover:bg-[var(--color-border)] transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                  className="px-4 py-2.5 bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-text)] text-xs font-black rounded-xl hover:bg-[var(--color-border)] transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                 >
-                  <Sparkles className="w-4 h-4 text-[var(--color-primary)]" /> Auto-Draft CV
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--color-primary)]" /> Auto-Draft CV
                 </button>
                 
                 <button 
                   onClick={handleApplyClick}
                   disabled={!selectedJob.isActive || isApplying || appliedJobIds[selectedJob.id] !== undefined}
-                  className={`px-8 py-3.5 text-white text-sm font-black rounded-2xl shadow-lg transition-all flex items-center gap-2 transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none ${
+                  className={`px-6 py-2.5 text-white text-xs font-black rounded-xl shadow-md transition-all flex items-center gap-1.5 transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none ${
                     !selectedJob.isActive 
                       ? 'bg-[var(--color-muted)] shadow-none' 
                       : appliedJobIds[selectedJob.id]
@@ -565,15 +592,15 @@ export default function AdvancedSearch() {
                   }`}
                 >
                   {isApplying ? (
-                    <><Loader2 className="w-5 h-5 animate-spin" /> Redirecting...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> Redirecting...</>
                   ) : appliedJobIds[selectedJob.id] ? (
-                    <><CheckCircle2 className="w-5 h-5" /> Applied</>
+                    <><CheckCircle2 className="w-4 h-4" /> Applied</>
                   ) : !selectedJob.isActive ? (
-                    <><CalendarX className="w-5 h-5" /> Closed</>
+                    <><CalendarX className="w-4 h-4" /> Closed</>
                   ) : selectedJob.applicationMethod === 'EXTERNAL' ? (
-                    <><ExternalLink className="w-5 h-5" /> Apply on Site</>
+                    <><ExternalLink className="w-4 h-4" /> Apply on Site</>
                   ) : (
-                    <><Zap className="w-5 h-5 fill-current" /> 1-Click Apply</>
+                    <><Zap className="w-4 h-4 fill-current" /> 1-Click Apply</>
                   )}
                 </button>
               </div>
@@ -581,6 +608,124 @@ export default function AdvancedSearch() {
           </div>
         )}
       </div>
+
+      {/* --- DISCOVERY SETTINGS POPUP MODAL --- */}
+      {isSettingsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col gap-6">
+            
+            <div className="flex justify-between items-center border-b border-[var(--color-border)] pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-[var(--color-primary)]/10 text-[var(--color-primary)] rounded-xl">
+                  <Sliders className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-sm text-[var(--color-text)] leading-none">Discovery Settings</h3>
+                  <p className="text-[10px] font-bold text-[var(--color-muted)] mt-1">Configure your AI matching & regional preferences</p>
+                </div>
+              </div>
+              <button onClick={() => setIsSettingsOpen(false)} className="p-1.5 rounded-full text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-alt)] transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-5">
+              {/* Minimum Match Score Threshold */}
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <label className="text-xs font-black text-[var(--color-text)]">Min AI Match Threshold</label>
+                  <span className="text-xs font-black text-[var(--color-primary)]">{minMatchThreshold}%+</span>
+                </div>
+                <p className="text-[10px] font-medium text-[var(--color-muted)]">Hide job recommendations that fall below this compatibility index.</p>
+                <div className="flex gap-2 pt-1">
+                  {[60, 70, 80, 90].map((score) => (
+                    <button
+                      key={score}
+                      onClick={() => setMinMatchThreshold(score)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-black border transition-all ${
+                        minMatchThreshold === score 
+                          ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)] shadow-sm shadow-[var(--color-primary)]/20' 
+                          : 'bg-[var(--color-surface-alt)] border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-primary)]/50'
+                      }`}
+                    >
+                      {score}%+
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Assumed Tax Bracket */}
+              <div className="space-y-2 pt-2 border-t border-[var(--color-border)]">
+                <div className="flex justify-between items-center">
+                  <label className="text-xs font-black text-[var(--color-text)]">Default Regional Tax Bracket</label>
+                  <span className="text-xs font-black text-emerald-600">{userTaxBracket}%</span>
+                </div>
+                <p className="text-[10px] font-medium text-[var(--color-muted)]">Used automatically across all take-home salary estimations.</p>
+                <input 
+                  type="range" min={10} max={50} value={userTaxBracket} 
+                  onChange={(e) => setUserTaxBracket(parseInt(e.target.value))}
+                  className="w-full accent-emerald-500 cursor-pointer h-2 bg-[var(--color-border)] rounded-lg appearance-none mt-1"
+                />
+              </div>
+
+              {/* Default Currency Display */}
+              <div className="space-y-2 pt-2 border-t border-[var(--color-border)]">
+                <label className="text-xs font-black text-[var(--color-text)] block">Preferred Display Currency</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {['USD ($)', 'EUR (€)', 'GBP (£)'].map((curr) => (
+                    <button
+                      key={curr}
+                      onClick={() => setPreferredCurrency(curr)}
+                      className={`py-2 rounded-xl text-xs font-black border transition-all ${
+                        preferredCurrency === curr 
+                          ? 'bg-[var(--color-surface)] border-[var(--color-primary)] text-[var(--color-primary)] ring-1 ring-[var(--color-primary)]' 
+                          : 'bg-[var(--color-surface-alt)] border-[var(--color-border)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                      }`}
+                    >
+                      {curr}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Auto-Draft Tone */}
+              <div className="space-y-2 pt-2 border-t border-[var(--color-border)]">
+                <label className="text-xs font-black text-[var(--color-text)] block">AI Cover Letter Default Tone</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {['Professional', 'Concise', 'Enthusiastic'].map((tone) => (
+                    <button
+                      key={tone}
+                      onClick={() => setAiDraftTone(tone)}
+                      className={`py-2 rounded-xl text-[11px] font-black border transition-all ${
+                        aiDraftTone === tone 
+                          ? 'bg-purple-500/10 border-purple-500 text-purple-600 dark:text-purple-400 ring-1 ring-purple-500' 
+                          : 'bg-[var(--color-surface-alt)] border-[var(--color-border)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                      }`}
+                    >
+                      {tone}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-2 border-t border-[var(--color-border)]">
+              <button 
+                onClick={() => setIsSettingsOpen(false)} 
+                className="flex-1 py-3 bg-[var(--color-surface-alt)] hover:bg-[var(--color-border)] text-[var(--color-text)] text-xs font-black rounded-xl transition-colors"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handleSaveSettings} 
+                className="flex-1 py-3 bg-[var(--color-primary)] hover:bg-[var(--color-primary-strong)] text-white text-xs font-black rounded-xl shadow-lg shadow-[var(--color-primary)]/20 transition-all"
+              >
+                Save Preferences
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {selectedJob && (
         <>

@@ -34,7 +34,7 @@ const candidateNavItems = [
 
 const candidateBottomNavItems = [
   { name: 'Profile', path: '/app/profile', icon: UserCircle },
-  { name: 'Edit Profile', path: '/app/edit', icon: Settings },
+  { name: 'Edit Profile', path: '/app/settings', icon: Settings },
 ];
 
 // --- 2. RECRUITER NAVIGATION (/app/...) ---

@@ -59,14 +59,20 @@ export default function Header() {
     loadUnreadCount();
   }, []);
 
-  const getInitials = (name: string) => {
-    if (!name) return '??';
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .substring(0, 2)
-      .toUpperCase();
+  // Bulletproof initials function
+  const getInitials = (user: AuthUser | null) => {
+    if (!user) return <User className="w-4 h-4" />;
+    
+    // Check full_name first, fallback to name (if your API uses it), fallback to email
+    const displayName = user.full_name || (user as any).name || user.email;
+    
+    if (!displayName) return <User className="w-4 h-4" />; // Final fallback icon
+
+    const parts = displayName.split(/[ @.]+/); // Split by space, @, or dot
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return displayName.substring(0, 2).toUpperCase();
   };
 
   const loadNotifications = async () => {
@@ -180,7 +186,7 @@ export default function Header() {
                 />
               ) : (
                 <div className="h-8 w-8 bg-[var(--color-primary)] rounded-full flex items-center justify-center text-[var(--color-surface)] font-bold text-xs shadow-sm ring-2 ring-transparent group-hover:ring-[var(--color-primary)] transition-all">
-                  {currentUser ? getInitials(currentUser.full_name) : <User className="w-4 h-4" />}
+                  {getInitials(currentUser)}
                 </div>
               )}
               <ChevronDown className={`w-4 h-4 text-[var(--color-muted)] group-hover:text-[var(--color-text)] transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} />
@@ -192,7 +198,7 @@ export default function Header() {
                 {/* User Info Header */}
                 <div className="p-4 border-b border-[var(--color-border)] bg-[var(--color-surface-alt)]">
                   <p className="font-bold text-[var(--color-text)] truncate">
-                    {currentUser?.full_name || 'Loading...'}
+                    {currentUser?.full_name || (currentUser as any)?.name || 'Welcome!'}
                   </p>
                   <p className="text-xs font-medium text-[var(--color-muted)] truncate mt-0.5">
                     {currentUser?.email || '...'}

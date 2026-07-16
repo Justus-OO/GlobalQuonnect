@@ -8,7 +8,6 @@ import (
 )
 
 type User struct {
-	// Identity
 	ID              uuid.UUID  `json:"id"`
 	Email           string     `json:"email"`
 	PasswordHash    *string    `json:"-"`

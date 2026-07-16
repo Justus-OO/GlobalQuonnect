@@ -112,7 +112,7 @@ export default function Login() {
             <div className="w-12 h-12 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl flex items-center justify-center text-white shadow-xl">
               <Globe className="w-7 h-7 stroke-[2]" />
             </div>
-            <span className="font-extrabold text-2xl tracking-tight">GlobalKonnect</span>
+            <span className="font-extrabold text-2xl tracking-tight">GlobalQuonnect</span>
           </div>
           
           <div className="flex-1 flex flex-col justify-center mt-12">
@@ -143,7 +143,7 @@ export default function Login() {
           </div>
           
           <div className="mt-8 pt-8 border-t border-white/10 flex justify-between items-center text-xs font-black uppercase tracking-widest text-slate-500">
-            <span>© 2026 GlobalKonnect Inc.</span>
+            <span>© 2026 GlobalQuonnect Inc.</span>
             <div className="flex gap-4">
               <span className="hover:text-slate-300 transition-colors cursor-pointer">Privacy</span>
               <span className="hover:text-slate-300 transition-colors cursor-pointer">Terms</span>

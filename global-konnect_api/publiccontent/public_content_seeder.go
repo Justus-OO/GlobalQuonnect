@@ -28,7 +28,7 @@ func SeedPublicContent() error {
 			VALUES ($1, $2, $3, $4, $5, $6)
 			RETURNING id
 		`,
-			"GlobalKonnect",
+			"GlobalQuonnect",
 			"Connecting global talent to borderless opportunities",
 			"GlobalKonnect was founded on a simple premise: your location should not limit your potential. We combine AI-driven matching, vetted company discovery, and a human-centric application experience to help exceptional professionals reach international roles with confidence.",
 			"To make global hiring frictionless for ambitious professionals and the teams that need them.",

@@ -37,6 +37,7 @@ import RecruiterBilling from './pages/user/billing/RecruiterBilling';
 import RecruiterDashboard from './pages/user/dashboard/RecruiterDashboard';
 import ApplicantsATS from './pages/user/applicants/ApplicantsATS';
 import UIOverlay from './components/UIOverlay';
+import SettingsPage from './pages/user/settings/Settings';
 
 export default function App() {
   return (
@@ -73,6 +74,9 @@ export default function App() {
               <Route path="edit" element={<EditProfile />} />
               <Route path="search" element={<Search />} />
               <Route path="chat" element={<Chat />} />
+              <Route path="settings" element={<SettingsPage />} />
+
+
               <Route path="saved" element={<ApplicationsPipeline />} />
               <Route path="applications" element={<ApplicationsSearch />} />
             </Route>

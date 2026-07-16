@@ -116,5 +116,15 @@ export const jobsService = {
       { timeout: 45000 } // Wait up to 45 seconds to account for backend retry loops
     );
     return response.data;
-  }
+  },
+
+  async extractDocumentText(file: File): Promise<{ text: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  // Send this to a new backend route (like your ParseCV one) that returns { "text": "extracted content..." }
+  const response = await apiClient.post('/api/tools/extract-text', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  });
+  return response.data;
+}
 };

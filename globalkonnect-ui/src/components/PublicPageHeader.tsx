@@ -27,7 +27,7 @@ export default function PublicPageHeader({
           <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-lg shadow-blue-600/20">
             G
           </div>
-          <span className="font-black text-2xl tracking-tight text-slate-900">GlobalKonnect</span>
+          <span className="font-black text-2xl tracking-tight text-slate-900">GlobalQuonnect</span>
         </Link>
 
         <nav className="hidden md:flex items-center gap-6">
