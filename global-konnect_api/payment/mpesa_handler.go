@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -16,6 +17,14 @@ import (
 	"time"
 
 	"global-konnect-api/config"
+)
+
+// Terminal Errors - Used by the worker to know when to mark a transaction as definitively FAILED
+var (
+	ErrMpesaCancelled         = errors.New("user cancelled the stk push prompt")
+	ErrMpesaTimeout           = errors.New("stk push prompt timed out")
+	ErrMpesaInsufficientFunds = errors.New("insufficient funds in m-pesa account")
+	ErrMpesaPending           = errors.New("transaction is still being processed by safaricom")
 )
 
 type MpesaProvider struct {
@@ -28,7 +37,7 @@ type MpesaProvider struct {
 func NewMpesaProvider() *MpesaProvider {
 	return &MpesaProvider{
 		httpClient: &http.Client{
-			Timeout: 20 * time.Second, // Increased to account for STK processing
+			Timeout: 30 * time.Second, // Safaricom handshakes can be extremely slow
 		},
 	}
 }
@@ -49,9 +58,18 @@ func (m *MpesaProvider) InitializePayment(ctx context.Context, req PaymentReques
 		return nil, err
 	}
 
+	targetAmount := req.Amount
+	if strings.ToUpper(req.Currency) == "USD" {
+		targetAmount = req.Amount * 130.00 // Exchange rate
+	}
+
+	finalKesAmount := int(math.Round(targetAmount))
+	if finalKesAmount <= 0 {
+		return nil, errors.New("invalid transaction amount for M-Pesa")
+	}
+
 	token, err := m.getAccessToken(ctx)
 	if err != nil {
-		slog.Error("M-Pesa auth failure", "error", err)
 		return nil, fmt.Errorf("mpesa auth error: %w", err)
 	}
 
@@ -68,7 +86,7 @@ func (m *MpesaProvider) InitializePayment(ctx context.Context, req PaymentReques
 		"Password":          password,
 		"Timestamp":         timestamp,
 		"TransactionType":   "CustomerPayBillOnline",
-		"Amount":            int(req.Amount),
+		"Amount":            finalKesAmount,
 		"PartyA":            phone,
 		"PartyB":            shortCode,
 		"PhoneNumber":       phone,
@@ -85,21 +103,13 @@ func (m *MpesaProvider) InitializePayment(ctx context.Context, req PaymentReques
 	httpReq.Header.Set("Authorization", "Bearer "+token)
 	httpReq.Header.Set("Content-Type", "application/json")
 
-	var resp *http.Response
-	for i := 0; i < 2; i++ {
-		resp, err = m.httpClient.Do(httpReq)
-		if err == nil {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
+	resp, err := m.httpClient.Do(httpReq)
 	if err != nil {
 		slog.Error("M-Pesa network failure", "error", err)
 		return nil, fmt.Errorf("mpesa network error: %w", err)
 	}
 	defer resp.Body.Close()
 
-	// Read body into a buffer for logging and decoding
 	respBytes, _ := io.ReadAll(resp.Body)
 
 	var result struct {
@@ -108,18 +118,14 @@ func (m *MpesaProvider) InitializePayment(ctx context.Context, req PaymentReques
 		CustomerMessage   string `json:"CustomerMessage"`
 		ErrorMessage      string `json:"errorMessage"`
 	}
-	json.Unmarshal(respBytes, &result)
+	_ = json.Unmarshal(respBytes, &result)
 
 	if resp.StatusCode != http.StatusOK || result.ResponseCode != "0" {
 		errMsg := result.CustomerMessage
 		if errMsg == "" {
 			errMsg = result.ErrorMessage
 		}
-		slog.Error("M-Pesa rejected initialization",
-			"status", resp.StatusCode,
-			"code", result.ResponseCode,
-			"error", errMsg,
-			"raw", string(respBytes))
+		slog.Error("M-Pesa rejected initialization", "status", resp.StatusCode, "error", errMsg, "raw", string(respBytes))
 		return nil, fmt.Errorf("mpesa rejected: %s", errMsg)
 	}
 
@@ -138,7 +144,7 @@ func (m *MpesaProvider) VerifyPayment(ctx context.Context, gatewayRef string) (b
 
 	token, err := m.getAccessToken(ctx)
 	if err != nil {
-		slog.Error("Failed to get token for verification", "error", err)
+		slog.Error("Failed to retrieve access token", "error", err)
 		return false, err
 	}
 
@@ -167,36 +173,131 @@ func (m *MpesaProvider) VerifyPayment(ctx context.Context, gatewayRef string) (b
 
 	resp, err := m.httpClient.Do(httpReq)
 	if err != nil {
-		slog.Error("M-Pesa verification network error", "error", err)
+		slog.Error("M-Pesa network communication error", "ref", gatewayRef, "error", err)
 		return false, err
 	}
 	defer resp.Body.Close()
 
-	var result struct {
-		ResultCode string `json:"ResultCode"`
-		ResultDesc string `json:"ResultDesc"`
+	// Capture response body for debugging
+	respBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return false, fmt.Errorf("failed to read response body: %w", err)
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		slog.Error("Failed to decode verification response", "error", err)
+
+	// Dynamic structure to handle Safaricom's inconsistent field naming
+	var result struct {
+		ResponseCode string `json:"ResponseCode"` // Often used for system errors
+		ResultCode   string `json:"ResultCode"`   // Used for transaction status
+		ResultDesc   string `json:"ResultDesc"`
+		ErrorMessage string `json:"errorMessage"`
+	}
+
+	if err := json.Unmarshal(respBytes, &result); err != nil {
+		slog.Error("Failed to decode Safaricom JSON", "raw", string(respBytes), "error", err)
+		return false, fmt.Errorf("invalid response format from mpesa")
+	}
+
+	// 1. Handle explicit error messages (Usually means the request ID is invalid or not yet found)
+	if result.ErrorMessage != "" {
+		if strings.Contains(strings.ToLower(result.ErrorMessage), "processed") {
+			return false, ErrMpesaPending
+		}
+		// If query registry doesn't know this CheckoutRequestID yet
+		if strings.Contains(strings.ToLower(result.ErrorMessage), "not found") {
+			return false, ErrMpesaPending
+		}
+		return false, fmt.Errorf("mpesa api error: %s", result.ErrorMessage)
+	}
+
+	// 2. Normalize Code (Safaricom sometimes puts status in ResponseCode instead of ResultCode)
+	code := result.ResultCode
+	if code == "" {
+		code = result.ResponseCode
+	}
+
+	// 3. Handle Empty/Missing Codes (Transient Safaricom issues)
+	if code == "" {
+		slog.Warn("M-Pesa returned empty result/response codes. Treating as pending.", "ref", gatewayRef, "raw", string(respBytes))
+		return false, ErrMpesaPending
+	}
+
+	// 4. Robust Switch Statement for Terminal States
+	switch code {
+	case "0":
+		slog.Info("M-Pesa payment verified successfully", "ref", gatewayRef)
+		return true, nil
+
+	case "1032":
+		slog.Info("M-Pesa payment cancelled by user", "ref", gatewayRef)
+		return false, ErrMpesaCancelled
+
+	case "1037":
+		slog.Info("M-Pesa payment timed out", "ref", gatewayRef)
+		return false, ErrMpesaTimeout
+
+	case "1", "2001":
+		slog.Info("M-Pesa transaction failed", "ref", gatewayRef, "code", code, "desc", result.ResultDesc)
+		return false, ErrMpesaInsufficientFunds
+
+	default:
+		slog.Warn("M-Pesa verification returned unexpected code",
+			"code", code,
+			"desc", result.ResultDesc,
+			"ref", gatewayRef)
+		return false, fmt.Errorf("unknown mpesa result: %s - %s", code, result.ResultDesc)
+	}
+}
+
+// RefundPayment utilizes the official Safaricom Reversal API
+func (m *MpesaProvider) RefundPayment(ctx context.Context, gatewayRef string, amount float64) (bool, error) {
+	token, err := m.getAccessToken(ctx)
+	if err != nil {
 		return false, err
 	}
 
-	// 10/10 UPGRADE: Explicit logging of failure reasons
-	if result.ResultCode != "0" {
-		slog.Info("M-Pesa payment verification returned non-success",
-			"code", result.ResultCode,
-			"desc", result.ResultDesc,
-			"ref", gatewayRef)
-		return false, fmt.Errorf("payment verification failed: %s", result.ResultDesc)
+	initiatorName := config.Get("MPESA_INITIATOR_NAME", "")
+	initiatorPassword := config.Get("MPESA_INITIATOR_PASSWORD", "") // Must be encrypted via Safaricom Public Key
+	shortCode := config.Get("MPESA_SHORTCODE", "")
+
+	if initiatorName == "" || initiatorPassword == "" {
+		slog.Warn("M-Pesa reversal credentials missing. Manual refund required.")
+		return false, errors.New("reversal credentials misconfigured")
 	}
 
-	slog.Info("M-Pesa payment verified successfully", "ref", gatewayRef)
+	url := "https://sandbox.safaricom.co.ke/mpesa/reversal/v1/request"
+	if config.Get("MPESA_ENV", "SANDBOX") == "PRODUCTION" {
+		url = "https://api.safaricom.co.ke/mpesa/reversal/v1/request"
+	}
+
+	payload := map[string]interface{}{
+		"Initiator":              initiatorName,
+		"SecurityCredential":     initiatorPassword,
+		"CommandID":              "TransactionReversal",
+		"TransactionID":          gatewayRef,
+		"Amount":                 math.Round(amount),
+		"ReceiverParty":          shortCode,
+		"RecieverIdentifierType": "11",
+		"ResultURL":              fmt.Sprintf("%s/api/webhooks/mpesa/reversal/result", config.Get("SERVER_BASE_URL", "")),
+		"QueueTimeOutURL":        fmt.Sprintf("%s/api/webhooks/mpesa/reversal/timeout", config.Get("SERVER_BASE_URL", "")),
+		"Remarks":                "Refund via GlobalKonnect",
+		"Occasion":               "Customer Refund",
+	}
+
+	body, _ := json.Marshal(payload)
+	httpReq, _ := http.NewRequestWithContext(ctx, "POST", url, bytes.NewBuffer(body))
+	httpReq.Header.Set("Authorization", "Bearer "+token)
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	resp, err := m.httpClient.Do(httpReq)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return false, errors.New("failed to submit m-pesa reversal request")
+	}
+
 	return true, nil
 }
 
 func (m *MpesaProvider) getAccessToken(ctx context.Context) (string, error) {
 	m.tokenMu.RLock()
-	// Token expires in 1 hour; we refresh with 5 mins to spare
 	if m.accessToken != "" && time.Now().Before(m.tokenExpiry.Add(-5*time.Minute)) {
 		token := m.accessToken
 		m.tokenMu.RUnlock()
@@ -207,7 +308,6 @@ func (m *MpesaProvider) getAccessToken(ctx context.Context) (string, error) {
 	m.tokenMu.Lock()
 	defer m.tokenMu.Unlock()
 
-	// Double-check after acquiring lock
 	if m.accessToken != "" && time.Now().Before(m.tokenExpiry.Add(-5*time.Minute)) {
 		return m.accessToken, nil
 	}
@@ -229,6 +329,10 @@ func (m *MpesaProvider) getAccessToken(ctx context.Context) (string, error) {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("failed to retrieve token, status: %d", resp.StatusCode)
+	}
+
 	var result struct {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   string `json:"expires_in"`
@@ -238,18 +342,16 @@ func (m *MpesaProvider) getAccessToken(ctx context.Context) (string, error) {
 	}
 
 	m.accessToken = result.AccessToken
-	// Safaricom usually returns 3600 seconds
 	m.tokenExpiry = time.Now().Add(1 * time.Hour)
 
 	return m.accessToken, nil
 }
 
 func normalizeMpesaPhone(phone string) (string, error) {
-	// 10/10 UPGRADE: Regex based normalization is cleaner and less error-prone
 	re := regexp.MustCompile(`[^0-9]`)
 	clean := re.ReplaceAllString(phone, "")
 
-	if len(clean) == 9 && strings.HasPrefix(clean, "7") {
+	if len(clean) == 9 && (strings.HasPrefix(clean, "7") || strings.HasPrefix(clean, "1")) {
 		return "254" + clean, nil
 	}
 	if len(clean) == 10 && strings.HasPrefix(clean, "0") {

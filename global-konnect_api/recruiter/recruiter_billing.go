@@ -251,7 +251,6 @@ type UpgradePayload struct {
 	Phone          string `json:"phone"` // Optional, required for M-PESA
 }
 
-// 2. UPDATE THIS FUNCTION
 func UpgradeSubscription(c *gin.Context, paymentService *payment.Service) {
 	companyID, exists := c.Get("companyID")
 	userID, _ := c.Get("userID")
@@ -266,23 +265,23 @@ func UpgradeSubscription(c *gin.Context, paymentService *payment.Service) {
 	var payload UpgradePayload
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		slog.Error("Invalid upgrade payload", "error", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid payload format. Ensure planName, gateway, and idempotencyKey are provided."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid payload format."})
 		return
 	}
 
 	ctx := c.Request.Context()
 
-	// 1. Fetch Plan Details from DB (Dynamic Pricing - SECURITY CHECK)
-	// We do not trust the frontend's price. We look it up using the PlanName.
-	var planID string
+	// 1. Fetch Clean Data Directly from DB (Secure!)
+	var planID int
 	var amount float64
 	var currency string
+
 	err := config.DB.QueryRow(ctx,
-		"SELECT id, amount, currency FROM pricing_plans WHERE name = $1 AND is_active = true",
+		"SELECT id, amount, currency FROM public_pricing_plans WHERE name = $1 AND is_active = true",
 		payload.PlanName).Scan(&planID, &amount, &currency)
 
 	if err != nil {
-		slog.Warn("Attempted upgrade with invalid plan", "planName", payload.PlanName, "companyID", companyIDStr)
+		slog.Warn("Attempted upgrade with invalid plan", "planName", payload.PlanName, "sqlError", err.Error())
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid or inactive plan selected."})
 		return
 	}
@@ -290,18 +289,18 @@ func UpgradeSubscription(c *gin.Context, paymentService *payment.Service) {
 	// 2. Metadata for Webhook Fulfiller
 	metadataBytes, _ := json.Marshal(map[string]string{
 		"company_id": companyIDStr,
-		"plan_id":    planID,
+		"plan_id":    fmt.Sprintf("%d", planID),
 		"plan_name":  payload.PlanName,
 	})
 
 	// 3. Construct Secure Payment Request
 	req := payment.PaymentRequest{
 		UserID:         userIDStr,
-		Amount:         amount,   // Secure: Pulled from DB
-		Currency:       currency, // Secure: Pulled from DB
+		Amount:         amount,   // Safely pulled from the new DB column
+		Currency:       currency, // Safely pulled from the new DB column
 		Purpose:        payment.PurposeCompanySubscription,
-		Gateway:        payload.Gateway, // Uses the gateway selected in the UI
-		Phone:          payload.Phone,   // Uses the phone entered in the UI
+		Gateway:        payload.Gateway,
+		Phone:          payload.Phone,
 		IdempotencyKey: payload.IdempotencyKey,
 		ReturnURL:      "http://localhost:5173/recruiter/billing?status=success",
 		Metadata:       json.RawMessage(metadataBytes),
@@ -315,8 +314,6 @@ func UpgradeSubscription(c *gin.Context, paymentService *payment.Service) {
 		return
 	}
 
-	// 5. Return mapped response for frontend
-	// React needs actionUrl to hold the Stripe Client Secret
 	c.JSON(http.StatusOK, gin.H{
 		"success":     true,
 		"message":     resp.Message,

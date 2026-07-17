@@ -4,16 +4,18 @@ import {
   Globe, Briefcase, GraduationCap, CreditCard, Smartphone, Target,
   CheckCircle2, ShieldCheck, AlertCircle, Building2, 
   Users, MapPin, Search, LineChart, Sparkles, Building, ChevronRight,
-  Send
+  Send, X, Shield, Loader2
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService } from '../../../api/auth.service';
+import StripePaymentModal from '../../../components/modals/StripeModal';
+import PaystackPaymentModal from '../../../components/modals/PaystackModal';
+import { recruiterBillingService } from '../../../api/recruiter.service'; // Added to fetch plans
+import { v4 as uuidv4 } from 'uuid';
 
 export default function Register() {
   const navigate = useNavigate();
   const location = useLocation();
-  
-  // CAPTURE ROUTING STATE: Preserve the user's intended destination (e.g., a specific job card)
   const targetState = location.state; 
 
   // Navigation & Role State
@@ -30,7 +32,22 @@ export default function Register() {
   const [industry, setIndustry] = useState('');
   const [companySize, setCompanySize] = useState('1-10');
   const [companyLocation, setCompanyLocation] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'card' | 'mobile'>('card');
+  
+  // 🚀 DYNAMIC PLANS STATE
+  const [availablePlans, setAvailablePlans] = useState<any[]>([]);
+  const [isLoadingPlans, setIsLoadingPlans] = useState(true);
+  const [selectedPlan, setSelectedPlan] = useState<any>(null); // Starts null until loaded
+  
+  // LIVE RECRUITER BILLING INTEGRATION STATES
+  const [showCheckoutDrawer, setShowCheckoutDrawer] = useState(false);
+  const [selectedGateway, setSelectedGateway] = useState<'STRIPE' | 'PAYSTACK' | 'MPESA'>('PAYSTACK');
+  const [mpesaPhone, setMpesaPhone] = useState('');
+  
+  // Modals State
+  const [processingModal, setProcessingModal] = useState<{ isOpen: boolean; type: 'MPESA' | null; message: string }>({ isOpen: false, type: null, message: '' });
+  const [stripeClientSecret, setStripeClientSecret] = useState<string | null>(null);
+  const [showStripeModal, setShowStripeModal] = useState(false);
+  const [showPaystackModal, setShowPaystackModal] = useState(false);
 
   // Step 3: Verification State
   const [verificationCode, setVerificationCode] = useState('');
@@ -40,6 +57,41 @@ export default function Register() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [passwordStrength, setPasswordStrength] = useState({ score: 0, text: 'Weak', color: 'bg-slate-200' });
+
+  // 🚀 FETCH DYNAMIC PLANS ON MOUNT
+  useEffect(() => {
+    const fetchPlans = async () => {
+      try {
+        const plansData = await recruiterBillingService.getPricingPlans();
+        const plansList = Array.isArray(plansData?.plans) ? plansData.plans : (Array.isArray(plansData) ? plansData : []);
+        
+        // Filter out Free/Enterprise tiers if you only want paid self-serve checkout plans here
+        const selfServePlans = plansList.filter(p => parseFloat(String(p.price || p.priceUSD || 0)) > 0);
+        
+        setAvailablePlans(selfServePlans);
+
+        if (selfServePlans.length > 0) {
+          const defaultPlan = selfServePlans.find((p: any) => p.popular) || selfServePlans[0];
+          const rawPrice = defaultPlan.priceUSD || defaultPlan.price || 0;
+          const parsedAmount = typeof rawPrice === 'string' ? parseFloat(rawPrice.replace(/[^0-9.-]+/g,"")) : rawPrice;
+
+          setSelectedPlan({ 
+            name: defaultPlan.name, 
+            price: typeof rawPrice === 'string' && rawPrice.includes('$') ? rawPrice : `$${parsedAmount.toFixed(2)}`, 
+            amount: parsedAmount,
+            priceUSD: parsedAmount 
+          });
+        }
+      } catch (error) {
+        console.error("Failed to fetch dynamic pricing plans", error);
+        // Fallback safety if API fails so they aren't blocked from registering
+        setSelectedPlan({ name: 'Growth Tier', price: '$99.00', amount: 99, priceUSD: 99 });
+      } finally {
+        setIsLoadingPlans(false);
+      }
+    };
+    fetchPlans();
+  }, []);
 
   // Evaluate password strength dynamically
   useEffect(() => {
@@ -65,44 +117,89 @@ export default function Register() {
     setErrorMsg('');
 
     if (role === 'recruiter') {
-      // Move to company onboarding
       setStep(2);
     } else {
-      // Seekers go straight to API execution
       await executeRegistration();
     }
   };
 
+  const handleStep2Submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    if (!selectedPlan) {
+      setErrorMsg("Please wait for pricing plans to load.");
+      return;
+    }
+    setShowCheckoutDrawer(true);
+  };
+
   // --- LOGIC FLOW: API Execution ---
-  const executeRegistration = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const executeRegistration = async () => {
+    if (role === 'recruiter' && selectedGateway === 'MPESA' && !mpesaPhone) {
+      setErrorMsg('Please enter your M-Pesa number for the setup token payment.');
+      return;
+    }
+
     setIsLoading(true);
     setErrorMsg('');
     
     try {
       if (role === 'seeker') {
-        await authService.registerSeeker({
-          full_name: fullName,
-          email,
-          password
-        });
+        await authService.registerSeeker({ full_name: fullName, email, password });
+        setStep(3);
       } else {
-        await authService.registerRecruiter({
+        const idempotencyKey = uuidv4();
+
+        const resp = await authService.registerRecruiter({
           full_name: fullName,
           email,
           password,
           company_name: companyName,
           industry: industry,
           company_size: companySize,
-          location: companyLocation
+          location: companyLocation,
+          gateway: selectedGateway,
+          phone: selectedGateway === 'MPESA' ? mpesaPhone : '',
+          planName: selectedPlan.name,
+          idempotencyKey
         });
+
+        const actionUrl = resp.data?.actionUrl || resp.actionUrl;
+        const checkoutUrl = resp.data?.checkoutUrl || resp.checkoutUrl;
+        const message = resp.data?.message || resp.message;
+
+        setShowCheckoutDrawer(false);
+
+        if (selectedGateway === 'STRIPE') {
+          const secret = actionUrl || checkoutUrl;
+          if (!secret) {
+             setErrorMsg("Payment initialization failed. Missing Stripe token.");
+             setShowCheckoutDrawer(true);
+             return;
+          }
+          setStripeClientSecret(secret);
+          setShowStripeModal(true);
+
+        } else if (selectedGateway === 'PAYSTACK') {
+          setShowPaystackModal(true); 
+
+        } else if (selectedGateway === 'MPESA') {
+          setProcessingModal({ 
+            isOpen: true, 
+            type: 'MPESA', 
+            message: message || "Please check your phone for the M-Pesa PIN prompt." 
+          });
+          
+          setTimeout(() => {
+            setProcessingModal({ isOpen: false, type: null, message: '' });
+            setStep(3); 
+          }, 15000); 
+        }
       }
-      setStep(3);
     } catch (err: any) {
       const message = err.response?.data?.error || err.response?.data?.message || err.message || 'Registration failed.';
       setErrorMsg(message);
-      // Fallback to the appropriate step if API fails
-      if (role === 'recruiter') setStep(2);
+      setShowCheckoutDrawer(false);
     } finally {
       setIsLoading(false);
     }
@@ -116,12 +213,14 @@ export default function Register() {
     try {
       await authService.verifyEmail({ email, code: verificationCode });
       
-      // LOGIC UPGRADE: Instead of going to login, go to the Edit Profile page with onboarding flag
-      // We pass the targetState so that after they finish onboarding, they still go to their original job destination.
-      navigate('/profile/edit?onboarding=true', { 
-        replace: true,
-        state: { from: targetState?.from } 
-      });
+      if (role === 'recruiter') {
+        navigate('/recruiter/dashboard', { replace: true });
+      } else {
+        navigate('/profile/edit?onboarding=true', { 
+          replace: true,
+          state: { from: targetState?.from } 
+        });
+      }
       
     } catch (err: any) {
       setErrorMsg(err.response?.data?.error || 'Invalid or expired verification code.');
@@ -129,14 +228,161 @@ export default function Register() {
       setIsLoading(false);
     }
   };
+
   return (
     <div className="min-h-screen w-full flex bg-slate-50 font-sans selection:bg-blue-100 selection:text-blue-900">
       
-      {/* =========================================
-          LEFT SIDE: PREMIUM BRANDING (Desktop Only)
-          ========================================= */}
+      {/* 🚀 NATIVE STRIPE MODAL */}
+      {showStripeModal && stripeClientSecret && selectedPlan && (
+        <StripePaymentModal 
+          isOpen={showStripeModal}
+          plan={selectedPlan}
+          clientSecret={stripeClientSecret} 
+          email={email}
+          onClose={() => {
+            setShowStripeModal(false);
+            setStripeClientSecret(null);
+          }} 
+          onSuccess={() => {
+            setShowStripeModal(false);
+            setStep(3); 
+          }}
+        />
+      )}
+
+      {/* 🚀 NATIVE PAYSTACK MODAL */}
+      {showPaystackModal && selectedPlan && (
+        <PaystackPaymentModal
+          isOpen={showPaystackModal}
+          plan={selectedPlan}
+          email={email}
+          onClose={() => setShowPaystackModal(false)}
+          onSuccess={() => {
+            setShowPaystackModal(false);
+            setStep(3);
+          }}
+        />
+      )}
+
+      {/* 🚀 SLIDING DRAWER MODAL FOR CHECKOUT */}
+      {showCheckoutDrawer && selectedPlan && (
+        <div className="fixed inset-0 z-[50] flex justify-end bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l theme-border flex flex-col animate-in slide-in-from-right duration-300">
+            
+            <div className="p-6 border-b theme-border flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+              <div>
+                <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-indigo-600" /> Secure Checkout
+                </h3>
+                <p className="text-xs font-bold text-slate-500 mt-1">Workspace & Plan Activation</p>
+              </div>
+              <button 
+                onClick={() => !isLoading && setShowCheckoutDrawer(false)}
+                disabled={isLoading}
+                className="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors"
+              >
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
+            </div>
+
+            <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">
+              
+              {/* Order Summary */}
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-100 dark:border-blue-800 p-5 rounded-2xl mb-6">
+                <div className="text-[10px] font-black text-blue-600 uppercase tracking-wider mb-2">Order Summary</div>
+                <div className="flex justify-between items-center">
+                  <div className="text-lg font-black text-slate-900">{selectedPlan.name}</div>
+                  <div className="text-2xl font-black text-slate-900">${selectedPlan.amount.toFixed(2)}</div>
+                </div>
+              </div>
+
+              {/* Payment Selection */}
+              <div className="mb-4 text-sm font-black text-slate-900">Payment Gateway</div>
+              
+              <div className="space-y-4 mb-6">
+                <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+                  {(['PAYSTACK', 'STRIPE', 'MPESA'] as const).map((type) => (
+                    <button 
+                      key={type}
+                      type="button"
+                      onClick={() => setSelectedGateway(type)} 
+                      className={`flex-1 py-2 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${selectedGateway === type ? 'bg-white dark:bg-slate-700 text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}
+                    >
+                      {type}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedGateway === 'MPESA' && (
+                  <div className="space-y-3 animate-in fade-in">
+                    <input 
+                      type="tel" 
+                      placeholder="e.g. 254712345678" 
+                      value={mpesaPhone} 
+                      onChange={(e) => setMpesaPhone(e.target.value)} 
+                      className="w-full p-3 bg-white dark:bg-slate-800 border border-emerald-200 focus:border-emerald-500 rounded-xl text-sm font-bold outline-none shadow-sm" 
+                    />
+                    <p className="text-[10px] font-bold text-slate-500 px-1">A secure STK push will be sent to your phone to activate the account.</p>
+                  </div>
+                )}
+                
+                {selectedGateway !== 'MPESA' && (
+                  <p className="text-xs font-bold text-slate-500 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border theme-border">
+                    A secure {selectedGateway === 'STRIPE' ? 'Stripe' : 'Paystack'} modal will open to complete this transaction.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="p-6 border-t theme-border theme-panel">
+              <button 
+                onClick={executeRegistration}
+                disabled={isLoading || (selectedGateway === 'MPESA' && !mpesaPhone)}
+                className={`w-full py-4 text-white rounded-xl font-black uppercase tracking-wider text-xs shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 ${
+                  selectedGateway === 'STRIPE' ? 'bg-slate-900' : 
+                  selectedGateway === 'PAYSTACK' ? 'bg-indigo-600' : 'bg-emerald-600'
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
+                {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Lock className="w-4 h-4" /> Pay ${selectedPlan.amount.toFixed(2)} & Register</>}
+              </button>
+              <div className="mt-4 flex items-center justify-center gap-2 text-[10px] font-bold text-slate-400">
+                <Shield className="w-3.5 h-3.5" /> Secured by AES-256 encryption & PCI compliance
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 🚀 M-PESA PROCESSING STATE DRAWER */}
+      {processingModal.isOpen && processingModal.type === 'MPESA' && (
+        <div className="fixed inset-0 z-[70] flex justify-end bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
+          <div className="w-full max-w-sm bg-indigo-50 dark:bg-indigo-950 h-full shadow-2xl border-l border-indigo-200 flex flex-col animate-in slide-in-from-right duration-300">
+            
+            <div className="p-6 border-b border-indigo-200 flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-black text-indigo-900">Transaction Status</h2>
+                <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest">Awaiting Verification</p>
+              </div>
+            </div>
+
+            <div className="flex-1 p-6 flex flex-col items-center justify-center text-center">
+              <div className="w-24 h-24 bg-indigo-100 rounded-full flex items-center justify-center mb-8 shadow-inner">
+                <Smartphone className="w-10 h-10 text-emerald-600 animate-pulse" />
+              </div>
+              <h3 className="text-lg font-black text-indigo-900 mb-3">Check Your Phone</h3>
+              <p className="text-sm font-bold text-indigo-700/80 leading-relaxed mb-10 max-w-[250px]">
+                {processingModal.message}
+              </p>
+              <div className="w-3/4 h-1.5 bg-indigo-200 rounded-full overflow-hidden">
+                <div className="h-full bg-indigo-600 animate-[loading_2s_ease-in-out_infinite]"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LEFT SIDE: PREMIUM BRANDING */}
       <div className="hidden lg:flex flex-col flex-1 max-w-[45%] xl:max-w-[40%] bg-slate-900 text-white relative overflow-hidden p-12">
-        {/* Dynamic Abstract Backgrounds based on Role */}
         <div className={`absolute inset-0 transition-opacity duration-1000 ${role === 'seeker' ? 'opacity-100' : 'opacity-0'}`}>
            <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-blue-600/30 blur-[120px] rounded-full translate-x-1/2 -translate-y-1/2 pointer-events-none"></div>
            <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-cyan-600/20 blur-[120px] rounded-full -translate-x-1/3 translate-y-1/3 pointer-events-none"></div>
@@ -148,7 +394,6 @@ export default function Register() {
         <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 mix-blend-overlay pointer-events-none"></div>
 
         <div className="relative z-10 flex flex-col h-full">
-          {/* Logo */}
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
             <div className="w-12 h-12 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl flex items-center justify-center text-white shadow-xl">
               <Globe className="w-7 h-7 stroke-[2]" />
@@ -179,12 +424,11 @@ export default function Register() {
                     Hire the <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">top 1%</span> of global talent.
                   </h1>
                   <p className="text-slate-300 text-lg md:text-xl font-medium max-w-md leading-relaxed">
-                    Leverage AI to source, screen, and hire candidates perfectly matched to your company culture and tech stack.
+                    Leverage AI to source, screen, and hire candidates perfectly matched to your organization layout.
                   </p>
                 </>
               )}
 
-              {/* Feature Grid */}
               <div className="grid grid-cols-1 gap-6 mt-12">
                 {role === 'seeker' ? [
                   { icon: ShieldCheck, title: 'Verified Global Opportunities', desc: 'Direct access to employers offering relocation and remote work.' },
@@ -223,9 +467,7 @@ export default function Register() {
         </div>
       </div>
 
-      {/* =========================================
-          RIGHT SIDE: FORM AREA
-          ========================================= */}
+      {/* RIGHT SIDE: FORM AREA */}
       <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-12 overflow-y-auto bg-white relative">
         
         {/* Mobile Logo */}
@@ -317,7 +559,6 @@ export default function Register() {
                     </button>
                   </div>
                   
-                  {/* Password Strength Indicator */}
                   {password.length > 0 && (
                     <div className="flex items-center gap-2 mt-2 px-1 animate-in fade-in">
                       <div className="flex gap-1 flex-1 h-1.5">
@@ -369,7 +610,7 @@ export default function Register() {
                 </p>
               </div>
 
-              <form onSubmit={executeRegistration} className="space-y-6">
+              <form onSubmit={handleStep2Submit} className="space-y-6">
                 <div className="space-y-4">
                   <div className="flex items-center gap-3 px-4 py-3.5 bg-white border border-slate-200 rounded-2xl focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all group">
                     <Building className="w-5 h-5 text-slate-400 group-focus-within:text-emerald-500 shrink-0 transition-colors" />
@@ -421,14 +662,44 @@ export default function Register() {
                   </div>
                 </div>
 
+                {/* 🚀 DYNAMIC PLANS RENDER */}
+                <div className="border-t border-slate-100 pt-6 space-y-4">
+                  <div className="flex justify-between items-center mb-2">
+                    <div className="text-sm font-black text-slate-900">Select Your Operating Plan</div>
+                    {isLoadingPlans && <Loader2 className="w-4 h-4 text-emerald-500 animate-spin" />}
+                  </div>
+                  
+                  {availablePlans.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-3 p-1 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 rounded-2xl shadow-inner">
+                      {availablePlans.map((plan) => {
+                         const rawPrice = plan.priceUSD || plan.price || 0;
+                         const parsedAmount = typeof rawPrice === 'string' ? parseFloat(rawPrice.replace(/[^0-9.-]+/g,"")) : rawPrice;
+                         const isSelected = selectedPlan?.name === plan.name;
+
+                         return (
+                           <button 
+                             key={plan.id}
+                             type="button"
+                             onClick={() => setSelectedPlan({ name: plan.name, price: typeof rawPrice === 'string' && rawPrice.includes('$') ? rawPrice : `$${parsedAmount.toFixed(2)}`, amount: parsedAmount, priceUSD: parsedAmount })}
+                             className={`py-3 px-2 text-xs font-black uppercase tracking-wider rounded-xl transition-all flex flex-col items-center justify-center gap-1 ${isSelected ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm border border-slate-200 dark:border-slate-600' : 'text-slate-500 hover:text-slate-700'}`}
+                           >
+                             <span className="truncate w-full text-center">{plan.name}</span>
+                             <span className="text-[10px] font-bold opacity-70">${parsedAmount.toFixed(2)}/mo</span>
+                           </button>
+                         );
+                      })}
+                    </div>
+                  ) : !isLoadingPlans ? (
+                     <div className="text-xs text-red-500 font-bold p-3 bg-red-50 rounded-xl">Could not load pricing plans. Please try again later.</div>
+                  ) : null}
+                </div>
+
                 <div className="pt-6 space-y-4">
                   <button 
-                    type="submit" disabled={isLoading}
+                    type="submit" disabled={isLoading || isLoadingPlans || !selectedPlan}
                     className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-lg rounded-2xl shadow-xl shadow-emerald-600/20 transition-all active:scale-[0.98] disabled:opacity-70 group"
                   >
-                    {isLoading ? <div className="w-6 h-6 border-4 border-white/30 border-t-white rounded-full animate-spin mx-auto"></div> : (
-                      <><span>Register Workspace</span><ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" /></>
-                    )}
+                    <span>Proceed to Secure Checkout</span><ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                   </button>
                 </div>
               </form>

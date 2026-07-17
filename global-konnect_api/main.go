@@ -62,9 +62,9 @@ func main() {
 	paystackProvider := payment.NewPaystackProvider()
 	mpesaProvider := payment.NewMpesaProvider()
 
-	// 2. Initialize the Shared Service
 	paymentService := payment.NewPaymentService(stripeProvider, paystackProvider, mpesaProvider)
 	webhookCtrl := payment.NewWebhookController(paymentService)
+	workers.StartPaymentReconciliationWorker(paymentService)
 
 	r := gin.Default()
 
@@ -160,12 +160,27 @@ func main() {
 
 		protectedRoutes.GET("/network", network.GetMyNetwork)
 		protectedRoutes.POST("/network/follow/:target_id", network.ToggleFollow)
-		protectedRoutes.POST("/payment/upgrade", func(c *gin.Context) {
+		protectedRoutes.POST("/billing/upgrade", func(c *gin.Context) {
 			billing.UpgradeToPremium(c, paymentService)
 		})
-
+		protectedRoutes.POST("/billing/verify-upgrade", func(c *gin.Context) {
+			recruiter.VerifyAndUpgradePlan(c, paymentService)
+		})
 		protectedRoutes.GET("/network/followers", network.GetMyFollowers)
 		protectedRoutes.GET("/network/discover", network.GetRecommendations)
+		protectedRoutes.GET("/billing/invoices", func(c *gin.Context) {
+			userID := c.GetString("use" +
+				"rID")
+			invoices, err := paymentService.GetUserTransactions(c.Request.Context(), userID)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch invoices"})
+				return
+			}
+			if invoices == nil {
+				invoices = []map[string]interface{}{}
+			}
+			c.JSON(http.StatusOK, gin.H{"invoices": invoices})
+		})
 
 		protectedRoutes.GET("/messages/conversations", messages.GetConversations)
 		protectedRoutes.GET("/messages/:id", messages.GetChatHistory)
@@ -236,6 +251,19 @@ func main() {
 				c.JSON(http.StatusOK, gin.H{"status": "success", "message": "Payment verified and fulfilled"})
 			})
 		}
+
+		paymentRoutes.GET("/status/:reference", func(c *gin.Context) {
+			ref := c.Param("reference")
+			var status string
+			err := config.DB.QueryRow(c.Request.Context(),
+				"SELECT status FROM billing_transactions WHERE gateway_reference = $1", ref).Scan(&status)
+
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"error": "Transaction not found"})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"status": status})
+		})
 	}
 
 	adminRoutes := r.Group("/api/admin")

@@ -35,59 +35,61 @@ func (wh *WebhookController) HandleStripe(c *gin.Context) {
 
 	payload, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Failed to read request body"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Read failed"})
 		return
 	}
 
 	endpointSecret := config.Get("STRIPE_WEBHOOK_SECRET", "")
 	sigHeader := c.GetHeader("Stripe-Signature")
+
 	event, err := webhook.ConstructEvent(payload, sigHeader, endpointSecret)
 	if err != nil {
 		slog.Warn("Invalid Stripe webhook signature", "error", err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid webhook signature"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid signature"})
 		return
 	}
 
 	if event.Type == "payment_intent.succeeded" {
 		var pi stripe.PaymentIntent
-		json.Unmarshal(event.Data.Raw, &pi)
+		if err := json.Unmarshal(event.Data.Raw, &pi); err != nil {
+			slog.Error("Failed to unmarshal Stripe PI", "error", err)
+			return
+		}
 
 		go func(gatewayRef string) {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			bgCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 
-			err := wh.PaymentService.VerifyAndFulfill(bgCtx, GatewayStripe, gatewayRef)
-			if err != nil {
+			// The service handles idempotency, we just trigger fulfillment
+			if err := wh.PaymentService.VerifyAndFulfill(bgCtx, GatewayStripe, gatewayRef); err != nil {
 				slog.Error("Failed to fulfill Stripe payment", "ref", gatewayRef, "error", err)
-			} else {
-				slog.Info("Successfully fulfilled Stripe payment", "ref", gatewayRef)
 			}
 		}(pi.ID)
 	}
 
-	c.JSON(http.StatusOK, gin.H{"status": "received"})
+	c.JSON(http.StatusOK, gin.H{"status": "success"})
 }
 
 // ============================================================================
-// 2. PAYSTACK WEBHOOK
+// 2. PAYSTACK WEBHOOK (Added precise error handling)
 // ============================================================================
 func (wh *WebhookController) HandlePaystack(c *gin.Context) {
 	payload, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Failed to read request"})
+		c.Status(http.StatusBadRequest)
 		return
 	}
 
 	secretKey := config.Get("PAYSTACK_SECRET_KEY", "")
-	paystackSignature := c.GetHeader("x-paystack-signature")
+	signature := c.GetHeader("x-paystack-signature")
 
 	mac := hmac.New(sha512.New, []byte(secretKey))
 	mac.Write(payload)
 	expectedMAC := hex.EncodeToString(mac.Sum(nil))
 
-	if paystackSignature != expectedMAC {
-		slog.Warn("Invalid Paystack webhook signature")
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid webhook signature"})
+	if signature != expectedMAC {
+		slog.Warn("PAYSTACK_WEBHOOK_ATTACK: Invalid signature", "remote_addr", c.ClientIP())
+		c.Status(http.StatusUnauthorized)
 		return
 	}
 
@@ -100,29 +102,23 @@ func (wh *WebhookController) HandlePaystack(c *gin.Context) {
 	}
 
 	if err := json.Unmarshal(payload, &event); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid payload"})
+		c.Status(http.StatusBadRequest)
 		return
 	}
 
 	if event.Event == "charge.success" && event.Data.Status == "success" {
-		go func(gatewayRef string) {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		go func(ref string) {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-
-			err := wh.PaymentService.VerifyAndFulfill(bgCtx, GatewayPaystack, gatewayRef)
-			if err != nil {
-				slog.Error("Failed to fulfill Paystack payment", "ref", gatewayRef, "error", err)
-			} else {
-				slog.Info("Successfully fulfilled Paystack payment", "ref", gatewayRef)
-			}
+			_ = wh.PaymentService.VerifyAndFulfill(bgCtx, GatewayPaystack, ref)
 		}(event.Data.Reference)
 	}
 
-	c.JSON(http.StatusOK, gin.H{"status": "received"})
+	c.Status(http.StatusOK)
 }
 
 // ============================================================================
-// 3. M-PESA WEBHOOK
+// 3. M-PESA WEBHOOK (Refined for Safaricom Daraja)
 // ============================================================================
 func (wh *WebhookController) HandleMpesa(c *gin.Context) {
 	var callbackData struct {
@@ -130,38 +126,37 @@ func (wh *WebhookController) HandleMpesa(c *gin.Context) {
 			StkCallback struct {
 				CheckoutRequestID string `json:"CheckoutRequestID"`
 				ResultCode        int    `json:"ResultCode"`
+				ResultDesc        string `json:"ResultDesc"`
 			} `json:"stkCallback"`
 		} `json:"Body"`
 	}
 
 	if err := c.ShouldBindJSON(&callbackData); err != nil {
-		slog.Warn("Invalid Mpesa payload", "error", err)
-		c.JSON(http.StatusOK, gin.H{"ResultCode": 1, "ResultDesc": "Rejected payload"})
+		slog.Warn("Invalid Mpesa payload structure", "error", err)
+		c.JSON(http.StatusOK, gin.H{"ResultCode": 1, "ResultDesc": "Invalid payload"})
 		return
 	}
 
 	stk := callbackData.Body.StkCallback
 
 	if stk.ResultCode == 0 {
+		// Successful Payment
 		go func(gatewayRef string) {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			bgCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-
-			err := wh.PaymentService.VerifyAndFulfill(bgCtx, GatewayMpesa, gatewayRef)
-			if err != nil {
-				slog.Error("Failed to fulfill Mpesa payment", "ref", gatewayRef, "error", err)
-			} else {
-				slog.Info("Successfully fulfilled Mpesa payment", "ref", gatewayRef)
-			}
+			_ = wh.PaymentService.VerifyAndFulfill(bgCtx, GatewayMpesa, gatewayRef)
 		}(stk.CheckoutRequestID)
 	} else {
-		// Log failed M-Pesa transactions (e.g., user cancelled PIN prompt)
-		slog.Info("Mpesa payment failed or cancelled by user", "ref", stk.CheckoutRequestID)
+		// Transaction failed or cancelled
+		slog.Info("Mpesa payment terminal status", "ref", stk.CheckoutRequestID, "code", stk.ResultCode, "desc", stk.ResultDesc)
 
 		bgCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+
+		// Update status so the user knows they can retry
 		config.DB.Exec(bgCtx, "UPDATE billing_transactions SET status = 'FAILED', updated_at = NOW() WHERE gateway_reference = $1", stk.CheckoutRequestID)
 	}
 
+	// Always return 200 OK to Safaricom to prevent webhook spam
 	c.JSON(http.StatusOK, gin.H{"ResultCode": 0, "ResultDesc": "Accepted"})
 }

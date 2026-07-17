@@ -12,9 +12,6 @@ export interface FunnelMetrics {
   offer: number;
 }
 
-
-
-
 export interface CompanyJob {
   id: string;
   title: string;
@@ -205,64 +202,126 @@ export const recruiterSourcingService = {
   }
 };
 
+
+// ============================================================================
+// 4. BILLING & UPGRADES SERVICE
+// ============================================================================
+
 export interface UpgradePayload {
   planName: string;
   gateway: 'STRIPE' | 'PAYSTACK' | 'MPESA';
-  amount: number;
-  currency: string;
   idempotencyKey: string;
+  amount?: number;
+  currency?: string;
   phone?: string;
 }
 
 export interface UpgradeResponse {
-  isImmediate: boolean;
+  isImmediate?: boolean;
+  success?: boolean;
+  status?: string;
   message?: string;
   checkoutUrl?: string;
+  actionUrl?: string;
   reference?: string;
 }
+
 export interface BillingPlan {
-  id: number;
+  id?: number | string;
   name: string;
-  price: string;
-  priceUSD: number;
-  description: string;
-  limit: string;
-  features: string[];
-  popular: boolean;
-  buttonText: string;
+  price?: string;
+  priceUSD?: number | string;
+  amount?: number | string;
+  description?: string;
+  limit?: string;
+  features?: string[];
+  popular?: boolean;
+  buttonText?: string;
 }
 
 export const recruiterBillingService = {
   // --- READ OPERATIONS ---
   getOverview: async () => (await apiClient.get('/recruiter/billing/overview')).data,
-  getInvoices: async () => (await apiClient.get('/recruiter/billing/invoices')).data,
+  getInvoices: async () => (await apiClient.get('/billing/invoices')).data,
+  getSeekerInvoices: async () => (await apiClient.get('/billing/invoices')).data,
   getComplianceInfo: async () => (await apiClient.get('/recruiter/billing/compliance')).data,
   getPaymentMethods: async () => (await apiClient.get('/recruiter/billing/methods')).data,
 
 
-  getPricingPlans: async (): Promise<BillingPlan[]> => {
+
+
+
+// Inside recruiterBillingService
+pollPaymentStatus: async (gatewayRef: string, maxAttempts = 15, intervalMs = 4000) => {
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      const response = await apiClient.get(`/payment/status/${gatewayRef}`);
+      const status = response.data.status;
+
+      // 🚀 CRITICAL FIX: Break loop if terminal state is reached
+      if (status === 'SUCCESS' || status === 'FAILED') {
+        return status;
+      }
+      
+      await new Promise(resolve => setTimeout(resolve, intervalMs));
+    } catch (err) {
+      await new Promise(resolve => setTimeout(resolve, intervalMs));
+    }
+  }
+  return 'PENDING';
+},
+
+
+  getPricingPlans: async (): Promise<{ plans?: BillingPlan[] } | BillingPlan[]> => {
     const response = await apiClient.get('/public/pricing');
     return response.data;
   },
+
   // --- WRITE OPERATIONS ---
   updateComplianceInfo: async (data: { taxId: string; billingAddress: string; billingEmails: string[] }) => 
     (await apiClient.put('/recruiter/billing/compliance', data)).data,
 
   /**
-   * INITIALIZE: Calls the backend to start the checkout (Stripe Intent / M-Pesa STK)
+   * INITIALIZE RECRUITER: Calls the backend to start the checkout (Stripe Intent / M-Pesa STK)
+   * Added 45-second timeout to prevent premature drops while waiting for gateway networks.
    */
   initializeUpgrade: async (data: UpgradePayload): Promise<UpgradeResponse> => {
-    const response = await apiClient.post<UpgradeResponse>('/recruiter/billing/upgrade', data);
+    const response = await apiClient.post<UpgradeResponse>('/recruiter/billing/upgrade', data, {
+      timeout: 45000 
+    });
     return response.data;
   },
 
   /**
-   * VERIFY & FULFILL: The "10/10" Method.
-   * After Stripe/Paystack modal closes with a reference, call this.
-   * Backend verifies the payment and grants the plan instantly.
+   * VERIFY & FULFILL RECRUITER: After Stripe/Paystack modal closes with a reference.
+   * Added 45-second timeout.
    */
-  verifyAndUpgradePlan: async (data: { planName: string, gateway: string, gatewayReference: string }) => {
-    const response = await apiClient.post('/recruiter/billing/verify-upgrade', data);
+  verifyAndUpgradePlan: async (data: { planName: string; gateway: string; gatewayReference: string }) => {
+    const response = await apiClient.post('/recruiter/billing/verify-upgrade', data, {
+      timeout: 45000
+    });
+    return response.data;
+  },
+
+  /**
+   * INITIALIZE SEEKER: Starts checkout for standard seeker accounts (Credits / Premium Passport)
+   * Added 45-second timeout to prevent premature drops while waiting for gateway networks.
+   */
+  initializeSeekerUpgrade: async (data: UpgradePayload): Promise<UpgradeResponse> => {
+    const response = await apiClient.post<UpgradeResponse>('/billing/upgrade', data, {
+      timeout: 45000
+    });
+    return response.data;
+  },
+
+  /**
+   * VERIFY & FULFILL SEEKER: Verifies payment and instantly credits the seeker account.
+   * Added 45-second timeout.
+   */
+  verifySeekerUpgrade: async (data: { planName: string; gateway: string; gatewayReference: string }) => {
+    const response = await apiClient.post('/billing/verify-upgrade', data, {
+      timeout: 45000
+    });
     return response.data;
   },
 

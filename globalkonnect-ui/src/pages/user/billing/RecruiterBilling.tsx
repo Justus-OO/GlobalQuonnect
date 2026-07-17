@@ -47,40 +47,16 @@ interface PaymentMethod {
 }
 
 export interface BillingPlan {
+  id: number;
   name: string;
   price: string;
-  priceUSD: number;
-  limit: string;
-  features: string[];
+  description: string;
+  features: string | string[]; // Can be a JSON string from DB
+  popular: boolean;
+  button_text: string;
+  order: number;
+  priceUSD?: number; // Keep this if your checkout API logic requires it
 }
-
-const AVAILABLE_PLANS: BillingPlan[] = [
-  { 
-    name: 'Pro Networker', 
-    price: '$49', 
-    priceUSD: 49,
-    limit: '10 Active Jobs', 
-    features: ['Standard Support', 'Basic ATS Pipeline', 'Local Sourcing Directory'] 
-  },
-  { 
-    name: 'Premium Passport', 
-    price: '$99', 
-    priceUSD: 99,
-    limit: '50 Active Jobs', 
-    features: ['Priority 24/7 Support', 'AI Resume Parsing & Matching', 'Global Sourcing Filters', 'Custom Company Branding'] 
-  },
-  { 
-    name: 'Enterprise Hub', 
-    price: '$299', 
-    priceUSD: 299,
-    limit: 'Unlimited Jobs', 
-    features: ['Dedicated Account Manager', 'Custom API & Webhooks', 'SSO & Advanced Security', 'Bespoke Analytics Dashboards'] 
-  }
-];
-
-// ============================================================================
-// 2. MAIN COMPONENT
-// ============================================================================
 
 export default function RecruiterBilling() {
   const [activeTab, setActiveTab] = useState<'overview' | 'methods' | 'history' | 'compliance'>('overview');
@@ -136,7 +112,6 @@ export default function RecruiterBilling() {
 const fetchBillingData = async () => {
     setIsLoading(true);
     try {
-      // Use Promise.all to fetch all billing dependencies concurrently
       const [overviewData, invoicesData, compData, methodsData, plansData] = await Promise.all([
         recruiterBillingService.getOverview(),
         recruiterBillingService.getInvoices(),
@@ -145,8 +120,6 @@ const fetchBillingData = async () => {
         recruiterBillingService.getPricingPlans() 
       ]);
 
-      // Debugging: View the exact shape of your DB data in the console
-      console.log("DEBUG: All billing data loaded successfully.");
       console.log("DEBUG: plansData (from DB):", plansData);
 
       setOverview(overviewData);
@@ -155,13 +128,12 @@ const fetchBillingData = async () => {
       setComplianceForm(compData);
       setMethods(methodsData);
       
-      // CRITICAL FIX: Ensure state is explicitly an array before setting
-      // If the backend returns a single object instead of an array, this prevents a crash
-      setAvailablePlans(Array.isArray(plansData) ? plansData : []); 
+      // FIX: Access the 'plans' property within the returned object
+      // If plansData is the whole object {name: ..., plans: [...]}, use plansData.plans
+      setAvailablePlans(Array.isArray(plansData?.plans) ? plansData.plans : []); 
       
     } catch (error) {
       console.error('Failed to load billing data:', error);
-      // Optional: set empty states on error to prevent undefined errors
       setAvailablePlans([]);
     } finally {
       setIsLoading(false);
@@ -183,63 +155,76 @@ const fetchBillingData = async () => {
   // ACTION HANDLERS
   // ============================================================================
 
-  const handleConfirmUpgradeCheckout = async (paymentType: string, phoneNumber: string) => {
-    if (!upgradeModal.plan) {
-      alert("No plan selected for upgrade.");
-      return;
-    }
+const handleConfirmUpgradeCheckout = async (paymentType: string, phoneNumber: string) => {
+  if (!upgradeModal.plan) {
+    alert("No plan selected for upgrade.");
+    return;
+  }
+  
+  setIsProcessing(true);
+
+  try {
+    const idempotencyKey = uuidv4();
     
-    setIsProcessing(true);
+    // IMPROVED PAYLOAD: 'amount' and 'currency' have been removed.
+    // The Go backend securely looks these up using the 'planName'.
+    const payload: UpgradePayload = {
+      planName: upgradeModal.plan.name,
+      gateway: paymentType as 'STRIPE' | 'PAYSTACK' | 'MPESA',
+      idempotencyKey: idempotencyKey,
+      phone: phoneNumber || '' // Ensure this defaults to a string, not undefined
+    };
 
-    try {
-      const idempotencyKey = uuidv4();
+    // DEBUGGING LOGS: Verify exactly what is leaving the frontend
+    console.log("🚀 INITIATING UPGRADE CHECKOUT");
+    console.log("📦 Payload being sent to backend:", payload);
+
+    const resp = await recruiterBillingService.initializeUpgrade(payload);
+
+    // DEBUGGING LOGS: Verify exactly what the backend returns
+    console.log("✅ Backend initialization successful:", resp);
+
+    if (paymentType === 'MPESA') {
+      setUpgradeModal({ isOpen: false, plan: null });
+      setProcessingModal({ 
+        isOpen: true, 
+        type: 'MPESA', 
+        message: resp.message || "Please check your phone for the M-Pesa PIN prompt." 
+      });
       
-      const payload = {
-        planName: upgradeModal.plan.name,
-        gateway: paymentType as 'STRIPE' | 'PAYSTACK' | 'MPESA',
-        amount: upgradeModal.plan.priceUSD,
-        currency: 'USD',
-        idempotencyKey: idempotencyKey,
-        phone: phoneNumber 
-      };
+      // Polling logic for M-Pesa
+      setTimeout(async () => {
+        await fetchBillingData();
+        setProcessingModal({ isOpen: false, type: null, message: '' });
+        setIsUpgrading(false);
+      }, 15000); 
 
-      const resp = await recruiterBillingService.initializeUpgrade(payload);
+    } else if (paymentType === 'STRIPE') {
+      setStripeClientSecret(resp.actionUrl || ''); 
+      setPaymentGateway('stripe');
+      setShowPaymentModal(true);
+      setUpgradeModal(prev => ({ ...prev, isOpen: false }));
+      setIsProcessing(false);
 
-      if (paymentType === 'MPESA') {
-        setUpgradeModal({ isOpen: false, plan: null });
-        setProcessingModal({ 
-          isOpen: true, 
-          type: 'MPESA', 
-          message: resp.message || "Please check your phone for the M-Pesa PIN prompt." 
-        });
-        
-        // Polling logic for M-Pesa
-        setTimeout(async () => {
-          await fetchBillingData();
-          setProcessingModal({ isOpen: false, type: null, message: '' });
-          setIsUpgrading(false);
-        }, 15000); 
-
-      } else if (paymentType === 'STRIPE') {
-        setStripeClientSecret(resp.actionUrl || ''); 
-        setPaymentGateway('stripe');
-        setShowPaymentModal(true);
-        setUpgradeModal(prev => ({ ...prev, isOpen: false }));
-        setIsProcessing(false);
-
-      } else {
-        setPaymentGateway('paystack');
-        setShowPaymentModal(true);
-        setUpgradeModal(prev => ({ ...prev, isOpen: false }));
-        setIsProcessing(false);
-      }
-    } catch (error: any) {
-      console.error("Initialization Error:", error);
-      const errorMessage = error.response?.data?.error || "Payment initialization failed.";
-      alert(errorMessage);
+    } else {
+      setPaymentGateway('paystack');
+      setShowPaymentModal(true);
+      setUpgradeModal(prev => ({ ...prev, isOpen: false }));
       setIsProcessing(false);
     }
-  };
+  } catch (error: any) {
+    // IMPROVED ERROR LOGGING: This will capture the exact backend failure reason
+    console.error("❌ Initialization Error Details:", {
+      message: error.message,
+      status: error.response?.status,
+      backendData: error.response?.data
+    });
+    
+    const errorMessage = error.response?.data?.error || "Payment initialization failed.";
+    alert(`Checkout Error: ${errorMessage}`);
+    setIsProcessing(false);
+  }
+};
 
   const handlePaymentSuccess = async (paymentReference: string) => {
     setIsProcessing(true);
@@ -712,24 +697,29 @@ const fetchBillingData = async () => {
       <ArrowLeft className="w-4 h-4" /> Back to Current Plan
     </button>
     
-    {/* FIXED: Use (availablePlans ?? []) to ensure we ALWAYS map over an array, 
-      even if the data hasn't loaded or is undefined.
-    */}
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {(availablePlans ?? []).map((plan) => {
-        // Safe check for current plan (overview exists after load)
+      {(availablePlans ?? []).sort((a, b) => a.order - b.order).map((plan) => {
         const isCurrent = overview?.plan === plan.name;
+        
+        // Safely parse the features string from the database into an actual array
+        let parsedFeatures: string[] = [];
+        try {
+          parsedFeatures = typeof plan.features === 'string' 
+            ? JSON.parse(plan.features) 
+            : (plan.features || []);
+        } catch (error) {
+          console.error(`Failed to parse features for plan ${plan.name}`, error);
+        }
         
         return (
           <div 
-            key={plan.name} 
+            key={plan.id} 
             className={`relative theme-surface rounded-[2rem] p-8 border-2 transition-all duration-300 flex flex-col ${
               isCurrent 
                 ? 'theme-border shadow-sm opacity-60' 
                 : 'border-transparent shadow-xl hover:shadow-2xl hover:-translate-y-1 z-10'
             }`}
           >
-            {/* Highlight popular plan from DB flag */}
             {plan.popular && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-md">
                 Most Popular
@@ -743,13 +733,12 @@ const fetchBillingData = async () => {
                 <span className="text-base font-bold text-slate-400">/mo</span>
               </div>
               <p className="text-xs font-black text-slate-400 uppercase tracking-wider mt-2 theme-panel inline-block px-2 py-1 rounded">
-                {plan.limit || plan.description}
+                {plan.description}
               </p>
             </div>
             
             <ul className="space-y-4 flex-1 mb-8">
-              {/* FIXED: (plan.features || []) ensures we don't crash on empty/null features */}
-              {(plan.features || []).map((feat, i) => (
+              {parsedFeatures.map((feat, i) => (
                 <li key={i} className="flex items-start gap-3 text-sm font-bold text-slate-600">
                   <Check className="w-5 h-5 text-emerald-500 shrink-0" /> {feat}
                 </li>
@@ -769,7 +758,7 @@ const fetchBillingData = async () => {
                 ? 'Current Selection' 
                 : isProcessing 
                   ? 'Processing...' 
-                  : (plan.buttonText || 'Upgrade to ' + plan.name.split(' ')[0])
+                  : (plan.button_text || 'Upgrade to ' + plan.name)
               }
             </button>
           </div>
@@ -778,7 +767,6 @@ const fetchBillingData = async () => {
     </div>
   </div>
 )}
-
           {/* TAB 2: PAYMENT METHODS */}
           {activeTab === 'methods' && (
             <div className="space-y-6 w-full animate-in slide-in-from-bottom-4 fade-in duration-300">
