@@ -373,16 +373,7 @@ const handleConfirmUpgradeCheckout = async (paymentType: string, phoneNumber: st
     return { ...upgradeModal.plan, amount, priceUSD: amount };
   };
 
-  if (isLoading || !overview) {
-    return (
-      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[var(--body-bg)]">
-        <div className="flex flex-col items-center gap-4 animate-pulse">
-          <Loader2 className="w-12 h-12 animate-spin text-indigo-600" />
-          <p className="text-sm font-black text-slate-500 tracking-widest uppercase">Loading Billing Portal...</p>
-        </div>
-      </div>
-    );
-  }
+  if (isLoading || !overview) return null;
 
   const jobUsagePercent = Math.min((overview.jobUsage.used / Math.max(overview.jobUsage.limit, 1)) * 100, 100);
   const aiUsagePercent = Math.min((overview.aiUsage.used / Math.max(overview.aiUsage.limit, 1)) * 100, 100);

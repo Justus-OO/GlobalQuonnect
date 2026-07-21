@@ -341,16 +341,7 @@ export default function JobsManagement() {
     return null;
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex-1 h-full min-h-[calc(100vh-4rem)] flex items-center justify-center bg-slate-50/50">
-        <div className="flex flex-col items-center gap-4 animate-pulse">
-          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin shadow-lg"></div>
-          <p className="text-xs font-black text-slate-500 tracking-widest uppercase">Fetching Requisitions...</p>
-        </div>
-      </div>
-    );
-  }
+  if (isLoading) return null;
 
   return (
     <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-slate-50 font-sans relative">

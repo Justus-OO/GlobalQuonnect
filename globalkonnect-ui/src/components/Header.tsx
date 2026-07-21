@@ -7,12 +7,14 @@ import {
 import ThemeToggle from './ThemeToggle';
 import NotificationModal from './NotificationModal';
 import { authService, type User as AuthUser } from '../api/auth.service';
+import { profileService, type ProfileData } from '../api/profile.service';
 import { notificationService, type NotificationItem } from '../api/notifications.service';
 
 export default function Header() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [profile, setProfile] = useState<ProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -31,19 +33,30 @@ export default function Header() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fetch the current logged-in user on mount
+  // Fetch the current logged-in user and billing profile on mount
   useEffect(() => {
-    const fetchUser = async () => {
+    const fetchUserData = async () => {
       try {
-        const data = await authService.getMe();
-        setCurrentUser(data.user);
+        const [userRes, profileRes] = await Promise.all([
+          authService.getMe(),
+          profileService.getProfile().catch((err) => {
+            console.error('Failed to load profile data:', err);
+            return null;
+          })
+        ]);
+
+        setCurrentUser(userRes.user);
+        if (profileRes) {
+          setProfile(profileRes);
+        }
       } catch (error) {
-        console.error("Failed to load user data:", error);
+        console.error('Failed to load header data:', error);
       } finally {
         setIsLoading(false);
       }
     };
-    fetchUser();
+
+    fetchUserData();
   }, []);
 
   useEffect(() => {
@@ -189,6 +202,11 @@ export default function Header() {
                   {getInitials(currentUser)}
                 </div>
               )}
+              {profile && (
+                <span className="hidden xl:inline-flex text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-full bg-slate-100 text-slate-700">
+                  {profile.plan || 'Free Tier'}
+                </span>
+              )}
               <ChevronDown className={`w-4 h-4 text-[var(--color-muted)] group-hover:text-[var(--color-text)] transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} />
             </div>
 
@@ -203,9 +221,15 @@ export default function Header() {
                   <p className="text-xs font-medium text-[var(--color-muted)] truncate mt-0.5">
                     {currentUser?.email || '...'}
                   </p>
-                  <div className="mt-2 flex items-center gap-1.5">
+                  <div className="mt-2 flex flex-wrap gap-2 items-center">
                     <span className="bg-[var(--color-primary-bg)] text-[var(--color-primary)] text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
                       {currentUser?.role || 'Seeker'}
+                    </span>
+                    <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      Plan: {profile?.plan ?? 'Free Tier'}
+                    </span>
+                    <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      Credits: {profile?.is_subscriber ? 'Unlimited' : `${profile?.creditsRemaining ?? profile?.credits ?? 0}${profile?.creditsTotal ? ` / ${profile?.creditsTotal}` : ''}`}
                     </span>
                   </div>
                 </div>

@@ -5,7 +5,7 @@ import {
   Settings, Save, AlertTriangle, ChevronDown, ChevronRight,
   TrendingUp, Building2, User, Eye, X, Activity, ArrowRight, 
   Ban, Zap, Terminal, Plus, MoreVertical, Calendar, PieChart,
-  Tag, Layers, ArrowUpRight, Loader2
+  Tag, Layers, ArrowUpRight
 } from 'lucide-react';
 
 // Replace with your actual import path
@@ -356,7 +356,7 @@ export default function BillingManagement() {
           
           {loading && (
             <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-20 flex items-center justify-center">
-              <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+              {/* Loading handled by route loader */}
             </div>
           )}
 

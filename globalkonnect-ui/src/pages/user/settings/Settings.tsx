@@ -31,13 +31,13 @@ const MOCK_INVOICE_HISTORY: Invoice[] = [
   { id: 'INV-2026-002', date: 'Jun 01, 2026', amount: '$29.00', status: 'Paid', plan: 'Premium Passport' },
 ];
 
-
 const ProfileSettings = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({ name: '', headline: '', email: '', phone: '', location: '' });
   const [originalData, setOriginalData] = useState(formData);
-const isDirty = JSON.stringify(formData) !== JSON.stringify(originalData);
+  const [profile, setProfile] = useState<ProfileData | null>(null);
+  const isDirty = JSON.stringify(formData) !== JSON.stringify(originalData);
 
   useEffect(() => {
     profileService.getProfile().then((data) => {
@@ -71,16 +71,16 @@ const isDirty = JSON.stringify(formData) !== JSON.stringify(originalData);
     }
   };
 
-  if (loading) return <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-blue-600" /></div>;
+  if (loading) return null;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm">
+    <div className="space-y-8 animate-in fade-in duration-300 w-full">
+      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm w-full">
         <h2 className="text-xl font-black text-slate-900 mb-6 flex items-center gap-2">
           <User className="w-5 h-5 text-blue-600" /> Personal Information
         </h2>
         
-        <div className="flex flex-col md:flex-row gap-8 items-start">
+        <div className="flex flex-col md:flex-row gap-8 items-start w-full">
           <div className="flex flex-col items-center gap-3">
             <div className="w-28 h-28 rounded-full border-4 border-white shadow-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white text-3xl font-black relative group cursor-pointer overflow-hidden">
               {formData.name.charAt(0) || 'U'}
@@ -92,7 +92,7 @@ const isDirty = JSON.stringify(formData) !== JSON.stringify(originalData);
           </div>
 
           <div className="flex-1 w-full space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full">
               <div className="space-y-1.5">
                 <label className="text-xs font-black text-slate-700 uppercase tracking-wider">Full Name</label>
                 <input type="text" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-[var(--body-bg)] border theme-border rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" />
@@ -103,7 +103,7 @@ const isDirty = JSON.stringify(formData) !== JSON.stringify(originalData);
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 w-full">
               <label className="text-xs font-black text-slate-700 uppercase tracking-wider">Email Address</label>
               <div className="relative">
                 <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -112,7 +112,7 @@ const isDirty = JSON.stringify(formData) !== JSON.stringify(originalData);
               <p className="text-[10px] font-bold text-slate-400">Email changes require security verification.</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full">
               <div className="space-y-1.5">
                 <label className="text-xs font-black text-slate-700 uppercase tracking-wider">Phone Number</label>
                 <div className="relative">
@@ -130,13 +130,13 @@ const isDirty = JSON.stringify(formData) !== JSON.stringify(originalData);
             </div>
 
             <div className="pt-4 flex justify-end">
-<button 
-  onClick={handleSave} 
-  disabled={saving || !isDirty} 
-  className="... disabled:opacity-50 disabled:cursor-not-allowed"
->
-  Save Changes
-</button>
+              <button 
+                onClick={handleSave} 
+                disabled={saving || !isDirty} 
+                className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-black rounded-xl shadow-lg shadow-blue-600/20 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />} Save Changes
+              </button>
             </div>
           </div>
         </div>
@@ -185,14 +185,14 @@ const SecuritySettings = () => {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm">
+    <div className="space-y-8 animate-in fade-in duration-300 w-full">
+      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm w-full">
         <h2 className="text-xl font-black text-slate-900 mb-1 flex items-center gap-2">
           <Key className="w-5 h-5 text-indigo-600" /> Password & Authentication
         </h2>
         <p className="text-sm font-medium text-slate-500 mb-6">Manage your password and secure your account.</p>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full">
           <div className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-black text-slate-700 uppercase tracking-wider">Current Password</label>
@@ -211,7 +211,7 @@ const SecuritySettings = () => {
             </button>
           </div>
 
-          <div className="theme-panel border theme-border rounded-2xl p-6 flex flex-col justify-center items-center text-center">
+          <div className="theme-panel border theme-border rounded-2xl p-6 flex flex-col justify-center items-center text-center w-full">
             <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mb-4">
               <Smartphone className="w-8 h-8" />
             </div>
@@ -222,7 +222,7 @@ const SecuritySettings = () => {
         </div>
       </div>
 
-      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm">
+      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm w-full">
         <div className="flex justify-between items-center mb-6">
           <div>
             <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
@@ -232,30 +232,30 @@ const SecuritySettings = () => {
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-4 w-full">
           {loadingSessions ? (
             <div className="flex justify-center p-4"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>
           ) : sessions.length === 0 ? (
             <p className="text-sm text-slate-500 font-medium">No active sessions found.</p>
           ) : (
             sessions.map((session) => (
-              <div key={session.id} className="p-4 rounded-xl border theme-border flex items-center justify-between gap-4 hover:bg-[var(--color-surface-alt)] transition-colors">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-slate-100 rounded-xl text-slate-500">
+              <div key={session.id} className="p-4 rounded-xl border theme-border flex items-center justify-between gap-4 hover:bg-[var(--color-surface-alt)] transition-colors w-full">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="p-3 bg-slate-100 rounded-xl text-slate-500 shrink-0">
                     {session.device.toLowerCase().includes('phone') || session.device.toLowerCase().includes('mobile') ? <Smartphone className="w-5 h-5" /> : <Monitor className="w-5 h-5" />}
                   </div>
-                  <div>
-                    <h4 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <div className="min-w-0 truncate">
+                    <h4 className="text-sm font-black text-slate-900 flex items-center gap-2 truncate">
                       {session.device} · {session.browser}
-                      {session.isCurrent && <span className="bg-emerald-100 text-emerald-700 text-[9px] px-2 py-0.5 rounded-full uppercase tracking-wider">Current</span>}
+                      {session.isCurrent && <span className="bg-emerald-100 text-emerald-700 text-[9px] px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">Current</span>}
                     </h4>
-                    <p className="text-xs font-medium text-slate-500 mt-0.5">
+                    <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
                       {session.location} • {session.ip} • <span className={session.isCurrent ? 'text-emerald-600 font-bold' : ''}>{session.lastActive}</span>
                     </p>
                   </div>
                 </div>
                 {!session.isCurrent && (
-                  <button onClick={() => handleRevoke(session.id)} className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors" title="Revoke Session">
+                  <button onClick={() => handleRevoke(session.id)} className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0" title="Revoke Session">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
@@ -268,9 +268,6 @@ const SecuritySettings = () => {
   );
 };
 
-// ============================================================================
-// TAB 3: NOTIFICATION SETTINGS
-// ============================================================================
 const NotificationSettings = () => {
   const [notifs, setNotifs] = useState({
     job_alerts: { email: true, push: true },
@@ -293,26 +290,26 @@ const NotificationSettings = () => {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm">
+    <div className="space-y-8 animate-in fade-in duration-300 w-full">
+      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm w-full">
         <h2 className="text-xl font-black text-slate-900 mb-1 flex items-center gap-2">
           <Bell className="w-5 h-5 text-amber-500" /> Communication Preferences
         </h2>
         <p className="text-sm font-medium text-slate-500 mb-8">Control how and when we communicate with you.</p>
 
-        <div className="space-y-6">
+        <div className="space-y-6 w-full">
           {[
             { id: 'job_alerts' as const, title: 'Job Alerts & Matches', desc: 'Highly matched roles based on your AI profile.' },
             { id: 'application_updates' as const, title: 'Application Updates', desc: 'Status changes, interview requests, and recruiter messages.' },
             { id: 'network' as const, title: 'Network Activity', desc: 'New followers, connections, and profile views.' },
             { id: 'marketing' as const, title: 'Platform Updates & Marketing', desc: 'New features, newsletters, and promotional content.' },
           ].map((item) => (
-            <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b theme-border last:border-0 last:pb-0">
+            <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b theme-border last:border-0 last:pb-0 w-full">
               <div className="flex-1">
                 <h4 className="text-sm font-black text-slate-900">{item.title}</h4>
                 <p className="text-xs font-medium text-slate-500 mt-1">{item.desc}</p>
               </div>
-              <div className="flex items-center gap-6">
+              <div className="flex items-center gap-6 shrink-0">
                 <label className="flex items-center gap-2 cursor-pointer group" onClick={() => toggleNotif(item.id, 'email')}>
                   <div className={`w-10 h-5 rounded-full transition-colors relative ${notifs[item.id].email ? 'bg-amber-500' : 'bg-slate-200'}`}>
                     <div className={`absolute top-1 w-3 h-3 bg-white rounded-full transition-transform ${notifs[item.id].email ? 'left-6' : 'left-1'}`} />
@@ -330,7 +327,7 @@ const NotificationSettings = () => {
           ))}
         </div>
 
-        <div className="mt-8 pt-6 border-t theme-border flex justify-end">
+        <div className="mt-8 pt-6 border-t theme-border flex justify-end w-full">
           <button onClick={handleSave} disabled={saving} className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white text-sm font-black rounded-xl shadow-lg shadow-amber-500/20 transition-all active:scale-95 flex items-center gap-2">
             {saving && <Loader2 className="w-4 h-4 animate-spin" />} Save Preferences
           </button>
@@ -342,8 +339,6 @@ const NotificationSettings = () => {
 
 const BillingSettings = () => {
   const [profile, setProfile] = useState<any>(null);
-
-  // Dynamic Plans State
   const [availablePlans, setAvailablePlans] = useState<any[]>([]);
   const [availableCredits, setAvailableCredits] = useState<any[]>([
     { name: 'Buy 5 Credits', amount: 10, priceUSD: 10, price: '$10.00' },
@@ -352,7 +347,6 @@ const BillingSettings = () => {
   ]);
   const [isLoadingPlans, setIsLoadingPlans] = useState(true);
 
-  // Gateway Modal States
   const [showGatewayModal, setShowGatewayModal] = useState(false);
   const [checkoutType, setCheckoutType] = useState<'premium' | 'credits'>('premium');
   const [selectedPlan, setSelectedPlan] = useState<any>(null);
@@ -380,12 +374,11 @@ const BillingSettings = () => {
       .catch((err) => console.error("Could not fetch profile", err));
   };
 
-const fetchDynamicPlans = async () => {
+  const fetchDynamicPlans = async () => {
     try {
       const res = await recruiterBillingService.getPricingPlans();
       const plansList = Array.isArray(res?.plans) ? res.plans : (Array.isArray(res) ? res : []);
       
-      // Helper function to safely extract a numeric price from the plan object
       const getNumericPrice = (p: any) => {
         if (p.priceUSD) return p.priceUSD;
         if (p.amount) return p.amount;
@@ -393,7 +386,6 @@ const fetchDynamicPlans = async () => {
         return 0;
       };
 
-      // Separate Premium Subscriptions vs Credit Packages
       const premium = plansList.filter(p => 
         getNumericPrice(p) > 0 && 
         !(p.name || '').toLowerCase().includes('credit')
@@ -422,45 +414,38 @@ const fetchDynamicPlans = async () => {
     }
   };
 
-const fetchInvoices = async () => {
-  try {
-    // Standardize your fetch logic
-    const res = await recruiterBillingService.getInvoices();
-    // Ensure we handle both { invoices: [] } and [] responses
-    const list = res?.invoices || (Array.isArray(res) ? res : []);
-    setInvoices(list);
-  } catch (err) {
-    notify({ type: 'error', title: 'History', message: 'Could not load invoices.' });
-  }
-};
+  const fetchInvoices = async () => {
+    try {
+      const res = await recruiterBillingService.getInvoices();
+      const list = res?.invoices || (Array.isArray(res) ? res : []);
+      setInvoices(list);
+    } catch (err) {
+      notify({ type: 'error', title: 'History', message: 'Could not load invoices.' });
+    }
+  };
 
   const isPremium = profile?.is_subscriber || false;
   const creditsBal = profile?.credits || 0;
 
   const openCheckout = (type: 'premium' | 'credits') => {
     setCheckoutType(type);
-    
-    // Auto-select the first available option depending on the type
     if (type === 'premium') {
       setSelectedPlan(availablePlans[0]);
     } else {
       setSelectedPlan(availableCredits[0]);
     }
-
     setShowGatewayModal(true);
   };
 
-const handleInitiatePayment = async () => {
+  const handleInitiatePayment = async () => {
     if (selectedGateway === 'MPESA' && !mpesaPhone) {
       return notify({ type: 'error', title: 'Phone Required', message: 'Please enter your M-Pesa number.' });
     }
-
     if (!selectedPlan) return;
 
     setIsProcessing(true);
     try {
       const idempotencyKey = crypto.randomUUID();
-      
       const response = await recruiterBillingService.initializeSeekerUpgrade({
         planName: selectedPlan.name,
         gateway: selectedGateway,
@@ -468,17 +453,11 @@ const handleInitiatePayment = async () => {
         idempotencyKey
       });
 
-      // Log to verify the structure and ensure actionUrl is the checkout ID
-      console.log("DEBUG: Backend Payment Response Structure:", JSON.stringify(response, null, 2));
-
       const { actionUrl, checkoutUrl, message } = response as any;
 
       if (selectedGateway === 'MPESA') {
-        // 🚀 FIX: Resolve the gatewayRef from actionUrl as confirmed in your logs
         const gatewayRef = actionUrl;
-        
         if (!gatewayRef) {
-          console.error("Critical: Backend did not return an actionUrl/reference!");
           notify({ type: 'error', title: 'System Error', message: 'Payment gateway reference missing.' });
           return;
         }
@@ -490,7 +469,6 @@ const handleInitiatePayment = async () => {
           message: message || "Please check your phone for the M-Pesa PIN prompt." 
         });
         
-        // 🚀 10/10 UPGRADE: Poll and handle all terminal states
         const status = await recruiterBillingService.pollPaymentStatus(gatewayRef);
         
         if (status === 'SUCCESS') {
@@ -500,10 +478,8 @@ const handleInitiatePayment = async () => {
         } else if (status === 'FAILED') {
            notify({ type: 'error', title: 'Payment Failed', message: 'The transaction was cancelled or declined.' });
         } else {
-           // This triggers if max attempts were reached without a SUCCESS/FAILED
            notify({ type: 'error', title: 'Payment Timeout', message: 'The transaction is taking too long to process. Please check your M-Pesa balance or try again.' });
         }
-        
         setProcessingModal({ isOpen: false, type: null, message: '' });
 
       } else if (selectedGateway === 'STRIPE') {
@@ -514,7 +490,6 @@ const handleInitiatePayment = async () => {
         setShowGatewayModal(false);
         setShowPaystackModal(true);
       }
-
     } catch (error: any) {
       console.error("Payment initialization error:", error);
       notify({ 
@@ -531,18 +506,13 @@ const handleInitiatePayment = async () => {
     setIsProcessing(true);
     try {
       if (!selectedPlan) throw new Error("Missing checkout configuration.");
-
-      // 🚀 10/10 UPGRADE: Use the new Poller here as well if you want absolute certainty
-      // Verify first
       await recruiterBillingService.verifySeekerUpgrade({
         planName: selectedPlan.name,
         gateway: selectedGateway.toUpperCase(),
         gatewayReference: paymentReference
       });
 
-      // Then poll until status is definitely SUCCESS (handles webhook lag)
       const status = await recruiterBillingService.pollPaymentStatus(paymentReference);
-
       if (status === 'SUCCESS') {
         notify({ type: 'success', title: 'Payment Successful', message: 'Your account has been updated.' });
         setShowStripeModal(false);
@@ -561,7 +531,6 @@ const handleInitiatePayment = async () => {
     }
   };
 
-  // 🚀 CRITICAL FIX: Ensure `priceUSD` is absolutely always populated to prevent `.toFixed()` crashes in Paystack
   const rawPlanPrice = selectedPlan?.priceUSD || selectedPlan?.price || selectedPlan?.amount || 0;
   const parsedPlanAmount = typeof rawPlanPrice === 'string' ? parseFloat(rawPlanPrice.replace(/[^0-9.-]+/g,"")) : rawPlanPrice;
 
@@ -570,7 +539,7 @@ const handleInitiatePayment = async () => {
     name: selectedPlan?.name || 'Purchase',
     price: selectedPlan?.price || `$${parsedPlanAmount.toFixed(2)}`,
     amount: parsedPlanAmount,
-    priceUSD: parsedPlanAmount, // Absolutely necessary for PaystackModal
+    priceUSD: parsedPlanAmount,
     description: '',
     features: [],
     popular: false,
@@ -579,9 +548,7 @@ const handleInitiatePayment = async () => {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300 relative">
-      
-      {/* 🚀 Stripe Native Modal Component */}
+    <div className="space-y-8 animate-in fade-in duration-300 relative w-full">
       {showStripeModal && stripeClientSecret && selectedPlan && (
         <StripePaymentModal 
           isOpen={showStripeModal}
@@ -598,7 +565,6 @@ const handleInitiatePayment = async () => {
         />
       )}
 
-      {/* 🚀 Paystack Native Modal Component */}
       {showPaystackModal && selectedPlan && selectedGateway === 'PAYSTACK' && (
         <PaystackPaymentModal
           isOpen={showPaystackModal}
@@ -609,12 +575,9 @@ const handleInitiatePayment = async () => {
         />
       )}
 
-      {/* 🚀 SLIDING DRAWER MODAL FOR CHECKOUT */}
       {showGatewayModal && selectedPlan && (
-        <div className="fixed inset-0 z-[60] flex justify-end bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l theme-border flex flex-col animate-in slide-in-from-right duration-300">
-            
-            {/* Modal Header */}
+        <div className="fixed inset-0 z-60 flex justify-end bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300">
+          <div className="w-full max-w-full lg:max-w-md bg-white dark:bg-slate-900 min-h-full shadow-2xl border-l theme-border flex flex-col animate-in slide-in-from-right duration-300">
             <div className="p-6 border-b theme-border flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
               <div>
                 <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
@@ -631,10 +594,7 @@ const handleInitiatePayment = async () => {
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="flex-1 p-6 overflow-y-auto custom-scrollbar">
-              
-              {/* Dynamic Plans Selection Array */}
               <div className="mb-4 text-sm font-black text-slate-900 flex justify-between items-center">
                 Select Your {checkoutType === 'premium' ? 'Operating Plan' : 'Credit Package'}
                 {isLoadingPlans && <Loader2 className="w-4 h-4 text-indigo-500 animate-spin" />}
@@ -660,7 +620,6 @@ const handleInitiatePayment = async () => {
                 })}
               </div>
 
-              {/* Order Summary (Updates based on selection) */}
               <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-100 dark:border-blue-800 p-5 rounded-2xl mb-6">
                 <div className="text-[10px] font-black text-blue-600 uppercase tracking-wider mb-2">Order Summary</div>
                 <div className="flex justify-between items-center">
@@ -669,9 +628,7 @@ const handleInitiatePayment = async () => {
                 </div>
               </div>
 
-              {/* Payment Gateway Selection */}
               <div className="mb-4 text-sm font-black text-slate-900">Payment Gateway</div>
-              
               <div className="space-y-4 mb-6">
                 <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
                   {(['PAYSTACK', 'STRIPE', 'MPESA'] as const).map((type) => (
@@ -707,7 +664,6 @@ const handleInitiatePayment = async () => {
               </div>
             </div>
 
-            {/* Modal Footer */}
             <div className="p-6 border-t theme-border theme-panel">
               <button 
                 onClick={handleInitiatePayment}
@@ -727,11 +683,9 @@ const handleInitiatePayment = async () => {
         </div>
       )}
 
-      {/* 🚀 M-PESA PROCESSING STATE DRAWER */}
       {processingModal.isOpen && processingModal.type === 'MPESA' && (
         <div className="fixed inset-0 z-[70] flex justify-end bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
-          <div className="w-full max-w-sm bg-indigo-50 dark:bg-indigo-950 h-full shadow-2xl border-l border-indigo-200 flex flex-col animate-in slide-in-from-right duration-300">
-            
+          <div className="w-full max-w-full sm:max-w-sm bg-indigo-50 dark:bg-indigo-950 min-h-full shadow-2xl border-l border-indigo-200 flex flex-col animate-in slide-in-from-right duration-300">
             <div className="p-6 border-b border-indigo-200 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-black text-indigo-900">Transaction Status</h2>
@@ -756,19 +710,20 @@ const handleInitiatePayment = async () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        {/* Current Plan Card */}
-        <div className="bg-gradient-to-br from-slate-900 to-indigo-950 p-8 rounded-[2rem] shadow-xl text-white relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-bl-full pointer-events-none" />
-          <span className="bg-white/10 border border-white/20 text-blue-200 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider mb-6 inline-block">
-            Current Plan
-          </span>
-          <h3 className="text-3xl font-black mb-1">{isPremium ? 'Premium Passport' : 'Free Tier'}</h3>
-          <p className="text-blue-200 text-sm font-medium mb-8">
-            {isPremium ? 'Your account has priority access. Billed monthly.' : 'Upgrade to unlock unlimited applications and AI tools.'}
-          </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full">
+        <div className="bg-gradient-to-br from-slate-900 to-indigo-950 p-8 rounded-[2rem] shadow-xl text-white relative overflow-hidden flex flex-col justify-between w-full">
+          <div>
+            <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-bl-full pointer-events-none" />
+            <span className="bg-white/10 border border-white/20 text-blue-200 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider mb-6 inline-block">
+              Current Plan
+            </span>
+            <h3 className="text-3xl font-black mb-1">{isPremium ? 'Premium Passport' : 'Free Tier'}</h3>
+            <p className="text-blue-200 text-sm font-medium mb-8">
+              {isPremium ? 'Your account has priority access. Billed monthly.' : 'Upgrade to unlock unlimited applications and AI tools.'}
+            </p>
+          </div>
           
-          <div className="flex gap-3">
+          <div className="flex gap-3 mt-4">
             <button 
               onClick={() => !isPremium && openCheckout('premium')}
               className="px-5 py-2.5 bg-white text-slate-900 text-sm font-black rounded-xl hover:bg-slate-100 transition-colors"
@@ -779,8 +734,7 @@ const handleInitiatePayment = async () => {
           </div>
         </div>
 
-        {/* App Credits Card */}
-        <div className="theme-surface p-8 rounded-[2rem] border theme-border shadow-sm flex flex-col justify-between">
+        <div className="theme-surface p-8 rounded-[2rem] border theme-border shadow-sm flex flex-col justify-between w-full">
           <div>
             <h3 className="text-xs uppercase tracking-widest font-black text-slate-400 mb-2">Available Balance</h3>
             <div className="flex items-end gap-3 mb-2">
@@ -801,12 +755,11 @@ const handleInitiatePayment = async () => {
         </div>
       </div>
 
-      {/* Invoice History */}
-      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm">
+      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm w-full">
         <h2 className="text-xl font-black text-slate-900 flex items-center gap-2 mb-6">
           <FileText className="w-5 h-5 text-slate-500" /> Invoice History
         </h2>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto w-full">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b theme-border text-[10px] uppercase tracking-widest text-slate-400">
@@ -853,9 +806,6 @@ const handleInitiatePayment = async () => {
   );
 };
 
-// ============================================================================
-// TAB 5: AI & DISCOVERY SETTINGS
-// ============================================================================
 const AIDiscoverySettings = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -880,24 +830,24 @@ const AIDiscoverySettings = () => {
     }
   };
 
-  if (loading) return <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-purple-600" /></div>;
+  if (loading) return null;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm">
+    <div className="space-y-8 animate-in fade-in duration-300 w-full">
+      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm w-full">
         <h2 className="text-xl font-black text-slate-900 mb-1 flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-purple-500" /> AI & Discovery Engine
         </h2>
         <p className="text-sm font-medium text-slate-500 mb-8">Tune the algorithm that finds jobs and writes your cover letters.</p>
 
-        <div className="space-y-8">
-          <div className="space-y-3">
+        <div className="space-y-8 w-full">
+          <div className="space-y-3 w-full">
             <div className="flex justify-between items-center">
               <label className="text-sm font-black text-slate-900">Minimum AI Match Threshold</label>
               <span className="text-sm font-black text-purple-600">{prefs.minMatchScore}%+</span>
             </div>
             <p className="text-xs font-medium text-slate-500">Hide job recommendations that fall below this compatibility index.</p>
-            <div className="flex gap-2">
+            <div className="flex gap-2 w-full">
               {[60, 70, 80, 90].map((score) => (
                 <button
                   key={score}
@@ -916,7 +866,7 @@ const AIDiscoverySettings = () => {
 
           <hr className="theme-border" />
 
-          <div className="space-y-3">
+          <div className="space-y-3 w-full">
             <div className="flex justify-between items-center">
               <label className="text-sm font-black text-slate-900">Default Regional Tax Bracket</label>
               <span className="text-sm font-black text-emerald-600">{prefs.taxBracket}%</span>
@@ -927,10 +877,10 @@ const AIDiscoverySettings = () => {
 
           <hr className="theme-border" />
 
-          <div className="space-y-3">
+          <div className="space-y-3 w-full">
             <label className="text-sm font-black text-slate-900 block">AI Cover Letter Default Tone</label>
             <p className="text-xs font-medium text-slate-500">How should the AI represent your personality?</p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 w-full">
               {['Professional', 'Concise', 'Enthusiastic'].map((t) => (
                 <button
                   key={t}
@@ -948,7 +898,7 @@ const AIDiscoverySettings = () => {
           </div>
         </div>
 
-        <div className="mt-8 pt-6 border-t theme-border flex justify-end">
+        <div className="mt-8 pt-6 border-t theme-border flex justify-end w-full">
           <button onClick={handleSave} disabled={saving} className="px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white text-sm font-black rounded-xl shadow-lg shadow-purple-600/20 transition-all active:scale-95 flex items-center gap-2">
             {saving && <Loader2 className="w-4 h-4 animate-spin" />} Update AI Preferences
           </button>
@@ -958,9 +908,6 @@ const AIDiscoverySettings = () => {
   );
 };
 
-// ============================================================================
-// TAB 6: INTEGRATION SETTINGS
-// ============================================================================
 const IntegrationSettings = () => {
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [loading, setLoading] = useState(true);
@@ -984,8 +931,8 @@ const IntegrationSettings = () => {
   const getProviderState = (provider: string) => integrations.find(i => i.provider.toLowerCase() === provider.toLowerCase());
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm">
+    <div className="space-y-8 animate-in fade-in duration-300 w-full">
+      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm w-full">
         <h2 className="text-xl font-black text-slate-900 mb-1 flex items-center gap-2">
           <LinkIcon className="w-5 h-5 text-teal-600" /> Connected Accounts
         </h2>
@@ -994,13 +941,13 @@ const IntegrationSettings = () => {
         {loading ? (
           <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-teal-600" /></div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-4 w-full">
             {(() => {
               const connected = getProviderState('google');
               return (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border theme-border bg-[var(--color-surface-alt)]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border theme-border bg-[var(--color-surface-alt)] w-full">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm border border-slate-100">
+                    <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm border border-slate-100 shrink-0">
                       <svg className="w-6 h-6" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
                     </div>
                     <div>
@@ -1009,9 +956,9 @@ const IntegrationSettings = () => {
                     </div>
                   </div>
                   {connected ? (
-                    <button onClick={() => handleDisconnect('google')} className="px-4 py-2 border border-rose-200 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl text-xs font-black transition-colors w-full sm:w-auto">Disconnect</button>
+                    <button onClick={() => handleDisconnect('google')} className="px-4 py-2 border border-rose-200 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl text-xs font-black transition-colors w-full sm:w-auto shrink-0">Disconnect</button>
                   ) : (
-                    <button className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition-colors w-full sm:w-auto shadow-sm">Connect</button>
+                    <button className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition-colors w-full sm:w-auto shadow-sm shrink-0">Connect</button>
                   )}
                 </div>
               );
@@ -1020,9 +967,9 @@ const IntegrationSettings = () => {
             {(() => {
               const connected = getProviderState('linkedin');
               return (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border theme-border bg-[var(--color-surface-alt)]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border theme-border bg-[var(--color-surface-alt)] w-full">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-[#0077b5] rounded-xl flex items-center justify-center shadow-sm">
+                    <div className="w-12 h-12 bg-[#0077b5] rounded-xl flex items-center justify-center shadow-sm shrink-0">
                       <Link className="w-6 h-6 text-white" />
                     </div>
                     <div>
@@ -1031,9 +978,9 @@ const IntegrationSettings = () => {
                     </div>
                   </div>
                   {connected ? (
-                     <button onClick={() => handleDisconnect('linkedin')} className="px-4 py-2 border border-rose-200 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl text-xs font-black transition-colors w-full sm:w-auto">Disconnect</button>
+                     <button onClick={() => handleDisconnect('linkedin')} className="px-4 py-2 border border-rose-200 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl text-xs font-black transition-colors w-full sm:w-auto shrink-0">Disconnect</button>
                   ) : (
-                    <button className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition-colors w-full sm:w-auto shadow-sm">Connect</button>
+                    <button className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition-colors w-full sm:w-auto shadow-sm shrink-0">Connect</button>
                   )}
                 </div>
               );
@@ -1042,9 +989,9 @@ const IntegrationSettings = () => {
             {(() => {
               const connected = getProviderState('github');
               return (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border theme-border bg-[var(--color-surface-alt)]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border theme-border bg-[var(--color-surface-alt)] w-full">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-black rounded-xl flex items-center justify-center shadow-sm">
+                    <div className="w-12 h-12 bg-black rounded-xl flex items-center justify-center shadow-sm shrink-0">
                       <Code className="w-6 h-6 text-white" />
                     </div>
                     <div>
@@ -1053,9 +1000,9 @@ const IntegrationSettings = () => {
                     </div>
                   </div>
                   {connected ? (
-                     <button onClick={() => handleDisconnect('github')} className="px-4 py-2 border border-rose-200 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl text-xs font-black transition-colors w-full sm:w-auto">Disconnect</button>
+                     <button onClick={() => handleDisconnect('github')} className="px-4 py-2 border border-rose-200 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl text-xs font-black transition-colors w-full sm:w-auto shrink-0">Disconnect</button>
                   ) : (
-                    <button className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition-colors w-full sm:w-auto shadow-sm">Connect</button>
+                    <button className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition-colors w-full sm:w-auto shadow-sm shrink-0">Connect</button>
                   )}
                 </div>
               );
@@ -1067,9 +1014,6 @@ const IntegrationSettings = () => {
   );
 };
 
-// ============================================================================
-// TAB 7: PRIVACY & DATA SETTINGS
-// ============================================================================
 const PrivacySettings = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -1083,17 +1027,17 @@ const PrivacySettings = () => {
     }).catch(console.error);
   }, []);
 
-const togglePref = async (key: keyof PrivacyPrefs) => {
-  const previousPrefs = { ...prefs }; // Store rollback state
-  setPrefs(prev => ({ ...prev, [key]: !prev[key] })); // Optimistic update
-  
-  try {
-    await settingsService.updatePrivacy({ ...prefs, [key]: !prefs[key] });
-  } catch (e) {
-    setPrefs(previousPrefs); // Rollback on error
-    notify({ type: 'error', title: 'Sync Failed', message: 'Could not update setting.' });
-  }
-};
+  const togglePref = async (key: keyof PrivacyPrefs) => {
+    const previousPrefs = { ...prefs }; 
+    setPrefs(prev => ({ ...prev, [key]: !prev[key] })); 
+    
+    try {
+      await settingsService.updatePrivacy({ ...prefs, [key]: !prefs[key] });
+    } catch (e) {
+      setPrefs(previousPrefs); 
+      notify({ type: 'error', title: 'Sync Failed', message: 'Could not update setting.' });
+    }
+  };
 
   const handleDeleteAccount = async () => {
     if (!window.confirm("Are you absolutely sure you want to PERMANENTLY delete your account? This action cannot be undone.")) return;
@@ -1110,40 +1054,40 @@ const togglePref = async (key: keyof PrivacyPrefs) => {
     }
   };
 
-  if (loading) return <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-slate-600" /></div>;
+  if (loading) return null;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm">
+    <div className="space-y-8 animate-in fade-in duration-300 w-full">
+      <div className="theme-surface p-6 sm:p-8 rounded-[2rem] border theme-border shadow-sm w-full">
         <h2 className="text-xl font-black text-slate-900 mb-1 flex items-center gap-2">
           <ShieldAlert className="w-5 h-5 text-slate-700" /> Data & Privacy
         </h2>
         <p className="text-sm font-medium text-slate-500 mb-8">Control your visibility and manage your personal data.</p>
 
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b theme-border">
+        <div className="space-y-6 w-full">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b theme-border w-full">
             <div>
               <h4 className="text-sm font-black text-slate-900">Public Profile Visibility</h4>
               <p className="text-xs font-medium text-slate-500 mt-1">Allow recruiters to find your profile via global search.</p>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
               <input type="checkbox" className="sr-only peer" checked={prefs.isPublic} onChange={() => togglePref('isPublic')} />
               <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
             </label>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b theme-border">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b theme-border w-full">
             <div>
               <h4 className="text-sm font-black text-slate-900">Anonymous Mode</h4>
               <p className="text-xs font-medium text-slate-500 mt-1">Hide your name and current company while browsing jobs.</p>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
               <input type="checkbox" className="sr-only peer" checked={prefs.anonymousMode} onChange={() => togglePref('anonymousMode')} />
               <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-slate-900"></div>
             </label>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 w-full">
             <div>
               <h4 className="text-sm font-black text-slate-900">Export Personal Data</h4>
               <p className="text-xs font-medium text-slate-500 mt-1">Download a JSON copy of everything we have on file.</p>
@@ -1151,7 +1095,7 @@ const togglePref = async (key: keyof PrivacyPrefs) => {
             <a 
               href={settingsService.exportDataUrl()} 
               target="_blank" rel="noopener noreferrer"
-              className="px-5 py-2.5 border theme-border theme-surface hover:bg-slate-50 text-slate-700 text-xs font-black rounded-xl transition-colors flex items-center gap-2 w-full sm:w-auto justify-center"
+              className="px-5 py-2.5 border theme-border theme-surface hover:bg-slate-50 text-slate-700 text-xs font-black rounded-xl transition-colors flex items-center gap-2 w-full sm:w-auto justify-center shrink-0"
             >
               <Download className="w-4 h-4" /> Request Archive
             </a>
@@ -1159,11 +1103,11 @@ const togglePref = async (key: keyof PrivacyPrefs) => {
         </div>
       </div>
 
-      <div className="p-6 sm:p-8 rounded-[2rem] border-2 border-rose-100 bg-rose-50/30">
+      <div className="p-6 sm:p-8 rounded-[2rem] border-2 border-rose-100 bg-rose-50/30 w-full">
         <h2 className="text-xl font-black text-rose-600 mb-2">Danger Zone</h2>
         <p className="text-sm font-medium text-rose-500/80 mb-6">Irreversible actions regarding your account status.</p>
         
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-rose-100 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-rose-100 shadow-sm w-full">
           <div>
             <h4 className="text-sm font-black text-slate-900">Delete Account</h4>
             <p className="text-xs font-medium text-slate-500 mt-1">Permanently remove your profile, applications, and messages.</p>
@@ -1171,7 +1115,7 @@ const togglePref = async (key: keyof PrivacyPrefs) => {
           <button 
             onClick={handleDeleteAccount}
             disabled={isDeleting}
-            className="px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-lg shadow-rose-600/20 transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
+            className="px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-lg shadow-rose-600/20 transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
           >
             {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
             Delete Account
@@ -1182,9 +1126,6 @@ const togglePref = async (key: keyof PrivacyPrefs) => {
   );
 };
 
-// ============================================================================
-// MAIN PAGE COMPONENT
-// ============================================================================
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
 
@@ -1199,18 +1140,18 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="w-full max-w-7xl mx-auto pb-16 space-y-8 animate-in fade-in duration-500">
+    <div className="w-full min-w-full pb-16 space-y-8 px-4 sm:px-6 lg:px-8 animate-in fade-in duration-500">
       
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 w-full">
         <div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">System Settings</h1>
           <p className="text-sm font-medium text-slate-500 mt-1">Manage your account configurations and platform preferences.</p>
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-8 items-start">
-        <div className="w-full lg:w-72 shrink-0 theme-surface rounded-[2rem] border theme-border p-3 shadow-sm sticky top-24">
-          <nav className="flex flex-col gap-1">
+      <div className="flex flex-col lg:flex-row gap-8 items-start w-full">
+        <div className="w-full lg:w-1/4 xl:w-1/5 min-w-[260px] max-w-[320px] shrink-0 theme-surface rounded-[2rem] border theme-border p-3 shadow-sm sticky top-24">
+          <nav className="flex flex-col gap-1 w-full">
             {MENU_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;

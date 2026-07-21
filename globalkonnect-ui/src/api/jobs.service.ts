@@ -78,23 +78,37 @@ export const jobsService = {
     return response.data;
   },
 
-  // 2. Apply for a Job (Smart-handles physical files vs JSON)
+// 2. Apply for a Job (Smart-handles physical files vs JSON)
   applyForJob: async (jobId: string, payload: any): Promise<ApplyResponse> => {
-    if (payload.file instanceof File) {
+    // Check if ANY field in the payload is a physical File
+    const hasFiles = Object.values(payload).some(value => value instanceof File || value instanceof Blob);
+
+    if (hasFiles) {
       const formData = new FormData();
       
-      formData.append('resume', payload.file);
-      
       Object.keys(payload).forEach(key => {
-        if (key !== 'file' && payload[key]) {
-          formData.append(key, payload[key]);
+        const value = payload[key];
+        
+        // Skip null/undefined values
+        if (value !== null && value !== undefined) {
+          // Safety catch: If your modal is still sending 'file', map it to 'resume' for the backend
+          if (key === 'file') {
+            formData.append('resume', value);
+          } else {
+            formData.append(key, value);
+          }
         }
       });
 
-      const response = await apiClient.post<ApplyResponse>(`/jobs/${jobId}/apply`, formData);
+      const response = await apiClient.post<ApplyResponse>(`/jobs/${jobId}/apply`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
       return response.data;
     } 
     
+    // No physical files attached (e.g. Database CV + AI Cover Letter), safe to send as JSON
     const response = await apiClient.post<ApplyResponse>(`/jobs/${jobId}/apply`, payload);
     return response.data;
   },

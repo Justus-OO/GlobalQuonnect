@@ -60,7 +60,7 @@ func (m *MpesaProvider) InitializePayment(ctx context.Context, req PaymentReques
 
 	targetAmount := req.Amount
 	if strings.ToUpper(req.Currency) == "USD" {
-		targetAmount = req.Amount * 130.00 // Exchange rate
+		targetAmount = req.Amount * config.GetFloat("FX_RATE_USD_TO_KES", 130)
 	}
 
 	finalKesAmount := int(math.Round(targetAmount))

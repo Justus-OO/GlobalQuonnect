@@ -9,13 +9,19 @@ const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY || 'pk_t
 interface StripeModalProps {
   isOpen: boolean;
   onClose: () => void;
-  plan: any;
+  plan: { name: string; priceUSD: number };
   clientSecret: string;
+  email?: string;
+  onSuccess: (paymentIntentId: string) => void;
+}
+
+interface CheckoutFormProps {
+  plan: { name: string; priceUSD: number };
   onSuccess: (paymentIntentId: string) => void;
 }
 
 // 1. The Inner Form
-const CheckoutForm = ({ plan, onSuccess }: any) => {
+const CheckoutForm = ({ plan, onSuccess }: CheckoutFormProps) => {
   const stripe = useStripe();
   const elements = useElements();
   const [isProcessing, setIsProcessing] = useState(false);

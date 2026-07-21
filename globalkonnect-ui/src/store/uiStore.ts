@@ -38,6 +38,7 @@ interface UiStoreState {
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   loading: boolean;
+  loadingTimeout: number | null;
   setLoading: (loading: boolean) => void;
   notifications: NotificationItem[];
   pushNotification: (notification: Omit<NotificationItem, 'id'>) => void;
@@ -89,7 +90,24 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     get().setTheme(nextTheme);
   },
   loading: false,
-  setLoading: (loading) => set({ loading }),
+  loadingTimeout: null,
+  setLoading: (loading) => {
+    const existingTimeout = get().loadingTimeout;
+    if (existingTimeout !== null) {
+      window.clearTimeout(existingTimeout);
+    }
+
+    if (!loading) {
+      set({ loading: false, loadingTimeout: null });
+      return;
+    }
+
+    const nextTimeout = window.setTimeout(() => {
+      set({ loading: true, loadingTimeout: null });
+    }, 80);
+
+    set({ loadingTimeout: nextTimeout });
+  },
   notifications: [],
   pushNotification: (notification) => {
     const id = createUniqueId();

@@ -377,16 +377,7 @@ export default function MessagingInterface() {
     user?.role?.toLowerCase().includes(connectionSearch.toLowerCase())
   );
 
-  if (isLoading) {
-    return (
-      <div className="flex h-[calc(100vh-6rem)] min-h-[750px] w-full items-center justify-center rounded-[32px] border theme-border bg-[linear-gradient(135deg,var(--color-surface),var(--color-surface-alt))] shadow-[0_24px_80px_rgba(15,23,42,0.08)]">
-        <div className="flex items-center gap-3 rounded-2xl border theme-border bg-[var(--color-surface)]/90 px-4 py-3 shadow-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-[var(--color-primary)]" />
-          <span className="text-sm font-semibold theme-muted">Loading conversations…</span>
-        </div>
-      </div>
-    );
-  }
+  if (isLoading) return null;
 
   return (
     <div className="flex h-[calc(100vh-4rem)] w-full overflow-hidden rounded-[32px] border theme-border bg-[var(--color-surface)] shadow-[0_24px_80px_rgba(15,23,42,0.10)] font-sans antialiased">

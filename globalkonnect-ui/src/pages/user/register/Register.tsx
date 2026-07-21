@@ -236,7 +236,10 @@ export default function Register() {
       await authService.verifyEmail({ email, code: verificationCode });
       
       if (role === 'recruiter') {
-        navigate('/recruiter/dashboard', { replace: true });
+        navigate('/profile/edit?onboarding=true&type=recruiter', { 
+          replace: true,
+          state: { from: targetState?.from } 
+        });
       } else {
         navigate('/profile/edit?onboarding=true', { 
           replace: true,

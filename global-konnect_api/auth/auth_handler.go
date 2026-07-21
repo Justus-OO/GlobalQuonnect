@@ -63,6 +63,62 @@ func GenerateJWT(userID string, companyID *string, role string) (string, error) 
 	return token.SignedString([]byte(secret))
 }
 
+func BootstrapUserAccountState(ctx context.Context, userID uuid.UUID, role string, companyID *string) error {
+	if err := bootstrapUserProfile(ctx, userID, role, companyID); err != nil {
+		return err
+	}
+	if err := bootstrapUserSettings(ctx, userID); err != nil {
+		return err
+	}
+	return nil
+}
+
+func bootstrapUserProfile(ctx context.Context, userID uuid.UUID, role string, companyID *string) error {
+	currentCompany := config.Get("DEFAULT_PROFILE_COMPANY", "Independent")
+	companyName, companyLocation, companyIndustry := "", "", ""
+
+	if companyID != nil {
+		if err := config.DB.QueryRow(ctx, `SELECT name, industry, location FROM companies WHERE id = $1`, *companyID).Scan(&companyName, &companyIndustry, &companyLocation); err == nil && role == "recruiter" {
+			currentCompany = companyName
+		}
+	}
+
+	if role == "recruiter" && companyName != "" {
+		currentCompany = companyName
+	}
+
+	_, err := config.DB.Exec(ctx, `
+		INSERT INTO user_profiles (user_id, current_company, company_name, company_location, company_industry)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (user_id) DO NOTHING
+	`, userID, currentCompany, companyName, companyLocation, companyIndustry)
+	if err != nil {
+		return fmt.Errorf("failed to initialize profile row: %w", err)
+	}
+
+	return nil
+}
+
+func bootstrapUserSettings(ctx context.Context, userID uuid.UUID) error {
+	_, err := config.DB.Exec(ctx, `
+		INSERT INTO user_settings (user_id, min_match_score, tax_bracket, currency, ai_tone, is_public, anonymous_mode)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (user_id) DO NOTHING
+	`, userID,
+		config.GetInt("DEFAULT_MIN_MATCH_SCORE", 70),
+		config.GetInt("DEFAULT_TAX_BRACKET", 30),
+		config.Get("DEFAULT_CURRENCY", "USD ($)"),
+		config.Get("DEFAULT_AI_TONE", "Professional"),
+		config.GetBool("DEFAULT_IS_PUBLIC", true),
+		config.GetBool("DEFAULT_ANONYMOUS_MODE", false),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to initialize settings row: %w", err)
+	}
+
+	return nil
+}
+
 // 1a. Standard Seeker Registration
 func RegisterSeeker(c *gin.Context) {
 	var input struct {
@@ -96,11 +152,14 @@ func RegisterSeeker(c *gin.Context) {
 		return
 	}
 
-	// Initialize notification preferences for new user
+	// Initialize notification preferences and default profile/settings rows for new user
 	userID, _ := uuid.Parse(newUserID)
 	if err := notifications.InitializeUserNotificationPreferences(context.Background(), userID); err != nil {
 		fmt.Printf("[Notification Error] Failed to initialize preferences for user %s: %v\n", newUserID, err)
 		// Don't fail registration if notification preferences fail to initialize
+	}
+	if err := BootstrapUserAccountState(context.Background(), userID, "seeker", nil); err != nil {
+		fmt.Printf("[Bootstrap Error] Failed to initialize profile/settings for user %s: %v\n", newUserID, err)
 	}
 
 	// Async Email Verification Dispatch
@@ -186,11 +245,14 @@ func RegisterRecruiter(c *gin.Context) {
 		return
 	}
 
-	// Initialize notification preferences for new recruiter
+	// Initialize notification preferences and default profile/settings rows for new recruiter
 	userID, _ := uuid.Parse(newUserID)
 	if err := notifications.InitializeUserNotificationPreferences(context.Background(), userID); err != nil {
 		fmt.Printf("[Notification Error] Failed to initialize preferences for recruiter %s: %v\n", newUserID, err)
 		// Don't fail registration if notification preferences fail to initialize
+	}
+	if err := BootstrapUserAccountState(context.Background(), userID, "recruiter", &newCompanyID); err != nil {
+		fmt.Printf("[Bootstrap Error] Failed to initialize profile/settings for recruiter %s: %v\n", newUserID, err)
 	}
 
 	// Async Email Verification Dispatch
@@ -261,6 +323,9 @@ func GoogleAuth(c *gin.Context) {
 			return
 		}
 		user.Role = input.Role
+		if err := BootstrapUserAccountState(context.Background(), user.ID, user.Role, nil); err != nil {
+			fmt.Printf("[Bootstrap Error] Failed to initialize profile/settings for Google signup user %s: %v\n", user.ID, err)
+		}
 
 		// --- Send Welcome Email for Google Signups ---
 		go func(userEmail, userName string) {
@@ -279,6 +344,10 @@ func GoogleAuth(c *gin.Context) {
 	if isUserSuspended(user.ID.String()) {
 		c.AbortWithError(http.StatusForbidden, errors.New("Your account has been suspended"))
 		return
+	}
+
+	if err := BootstrapUserAccountState(context.Background(), user.ID, user.Role, companyID); err != nil {
+		fmt.Printf("[Bootstrap Error] Failed to initialize profile/settings for Google user %s: %v\n", user.ID, err)
 	}
 
 	token, err := GenerateJWT(user.ID.String(), companyID, user.Role)
@@ -334,6 +403,10 @@ func LoginLocal(c *gin.Context) {
 	if isUserSuspended(user.ID.String()) {
 		c.AbortWithError(http.StatusForbidden, errors.New("Your account has been suspended"))
 		return
+	}
+
+	if err := BootstrapUserAccountState(context.Background(), user.ID, user.Role, companyID); err != nil {
+		fmt.Printf("[Bootstrap Error] Failed to initialize profile/settings for login user %s: %v\n", user.ID, err)
 	}
 
 	// OPTIONAL: Prevent login if email isn't verified yet
@@ -462,7 +535,7 @@ func RequestPasswordReset(c *gin.Context) {
 	go func(userEmail, userName, token string) {
 		frontendURL := os.Getenv("FRONTEND_URL")
 		if frontendURL == "" {
-			frontendURL = "http://localhost:5173"
+			frontendURL = config.Get("FRONTEND_URL", "http://localhost:5173")
 		}
 
 		templateData := map[string]interface{}{

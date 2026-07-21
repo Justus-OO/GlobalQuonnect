@@ -271,20 +271,14 @@ pollPaymentStatus: async (gatewayRef: string, maxAttempts = 15, intervalMs = 400
   return 'PENDING';
 },
 
-
   getPricingPlans: async (): Promise<{ plans?: BillingPlan[] } | BillingPlan[]> => {
     const response = await apiClient.get('/public/pricing');
     return response.data;
   },
 
-  // --- WRITE OPERATIONS ---
   updateComplianceInfo: async (data: { taxId: string; billingAddress: string; billingEmails: string[] }) => 
     (await apiClient.put('/recruiter/billing/compliance', data)).data,
 
-  /**
-   * INITIALIZE RECRUITER: Calls the backend to start the checkout (Stripe Intent / M-Pesa STK)
-   * Added 45-second timeout to prevent premature drops while waiting for gateway networks.
-   */
   initializeUpgrade: async (data: UpgradePayload): Promise<UpgradeResponse> => {
     const response = await apiClient.post<UpgradeResponse>('/recruiter/billing/upgrade', data, {
       timeout: 45000 
@@ -292,10 +286,6 @@ pollPaymentStatus: async (gatewayRef: string, maxAttempts = 15, intervalMs = 400
     return response.data;
   },
 
-  /**
-   * VERIFY & FULFILL RECRUITER: After Stripe/Paystack modal closes with a reference.
-   * Added 45-second timeout.
-   */
   verifyAndUpgradePlan: async (data: { planName: string; gateway: string; gatewayReference: string }) => {
     const response = await apiClient.post('/recruiter/billing/verify-upgrade', data, {
       timeout: 45000
@@ -303,10 +293,6 @@ pollPaymentStatus: async (gatewayRef: string, maxAttempts = 15, intervalMs = 400
     return response.data;
   },
 
-  /**
-   * INITIALIZE SEEKER: Starts checkout for standard seeker accounts (Credits / Premium Passport)
-   * Added 45-second timeout to prevent premature drops while waiting for gateway networks.
-   */
   initializeSeekerUpgrade: async (data: UpgradePayload): Promise<UpgradeResponse> => {
     const response = await apiClient.post<UpgradeResponse>('/billing/upgrade', data, {
       timeout: 45000
@@ -314,10 +300,6 @@ pollPaymentStatus: async (gatewayRef: string, maxAttempts = 15, intervalMs = 400
     return response.data;
   },
 
-  /**
-   * VERIFY & FULFILL SEEKER: Verifies payment and instantly credits the seeker account.
-   * Added 45-second timeout.
-   */
   verifySeekerUpgrade: async (data: { planName: string; gateway: string; gatewayReference: string }) => {
     const response = await apiClient.post('/billing/verify-upgrade', data, {
       timeout: 45000
@@ -335,11 +317,6 @@ pollPaymentStatus: async (gatewayRef: string, maxAttempts = 15, intervalMs = 400
   exportStatement: async () => 
     (await apiClient.get('/recruiter/billing/export', { responseType: 'blob' })).data
 };
-
-
-// ============================================================================
-// 5. DASHBOARD SERVICE
-// ============================================================================
 
 export const recruiterDashboardService = {
   getSnapshot: async () => {

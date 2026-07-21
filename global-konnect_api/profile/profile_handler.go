@@ -32,7 +32,7 @@ func GetMyProfile(c *gin.Context) {
 
 	// Variables to hold raw DB returns
 	// ADDED: resumeUrl string
-	var fullName, role, headline, location, about, resumeUrl string
+	var fullName, role, email, headline, location, about, resumeUrl string
 	var skills, experience, education, links []byte
 	var views, atsMatches, credits int
 	var isSubscriber bool
@@ -41,14 +41,20 @@ func GetMyProfile(c *gin.Context) {
 	var companyName, companyTagline, companyLocation, companyAbout, companySize, companyIndustry, companyWebsite, supportEmail, supportPhone string
 	var companyOffices, socialLinks []byte
 
+	// Billing fields
+	var userPlan, companyPlan string
+	var companyCreditsRemaining, companyCreditsTotal int
+
 	// Master query
 	// Note: We use $1::uuid to ensure type matching if the DB column is UUID
 	query := `
        SELECT 
           u.full_name, 
           u.role,
+          u.email,
           COALESCE(u.credits, 3),
           COALESCE(u.is_subscriber, false),
+          COALESCE(u.subscription_plan, 'Free Tier'),
 
           -- Seeker Profile Fields (ADDED: COALESCE(p.resume_url, ''))
           COALESCE(p.headline, ''), COALESCE(p.location, ''), COALESCE(p.about, ''), 
@@ -62,19 +68,25 @@ func GetMyProfile(c *gin.Context) {
           COALESCE(p.company_size, ''), COALESCE(p.company_industry, ''),
           COALESCE(p.company_website, ''), COALESCE(p.support_email, u.email),
           COALESCE(p.support_phone, ''), COALESCE(p.company_offices, '[]'::jsonb),
-          COALESCE(p.social_links, '{}'::jsonb)
+          COALESCE(p.social_links, '{}'::jsonb),
+
+          COALESCE(c.subscription_plan, 'Free Tier'),
+          COALESCE(c.ai_tokens_max - c.ai_tokens_used, 0),
+          COALESCE(c.ai_tokens_max, 0)
 
        FROM users u
        LEFT JOIN user_profiles p ON u.id = p.user_id
+       LEFT JOIN companies c ON u.company_id = c.id
        WHERE u.id = $1::uuid
     `
 
 	// ADDED: &resumeUrl added to the Scan parameters in the exact correct order
 	err := config.DB.QueryRow(context.Background(), query, userIDStr).Scan(
-		&fullName, &role, &credits, &isSubscriber,
+		&fullName, &role, &email, &credits, &isSubscriber, &userPlan,
 		&headline, &location, &about, &skills, &experience, &education, &links, &views, &atsMatches, &resumeUrl,
 		&companyName, &companyTagline, &companyLocation, &companyAbout, &companySize, &companyIndustry,
 		&companyWebsite, &supportEmail, &supportPhone, &companyOffices, &socialLinks,
+		&companyPlan, &companyCreditsRemaining, &companyCreditsTotal,
 	)
 
 	if err != nil {
@@ -94,11 +106,21 @@ func GetMyProfile(c *gin.Context) {
 		userType = "recruiter"
 	}
 
+	// Choose the best plan source for the response
+	planName := userPlan
+	if userType == "recruiter" && companyPlan != "" {
+		planName = companyPlan
+	}
+
 	// Build response
 	response := gin.H{
-		"userType":      userType,
-		"credits":       credits,
-		"is_subscriber": isSubscriber,
+		"userType":         userType,
+		"email":            email,
+		"credits":          credits,
+		"creditsRemaining": credits,
+		"creditsTotal":     credits,
+		"plan":             planName,
+		"is_subscriber":    isSubscriber,
 	}
 
 	if userType == "seeker" {
@@ -108,7 +130,7 @@ func GetMyProfile(c *gin.Context) {
 		response["about"] = about
 		response["views"] = views
 		response["ats_matches"] = atsMatches
-		response["resumeUrl"] = resumeUrl // ADDED: Passing to frontend payload
+		response["resumeUrl"] = resumeUrl
 
 		var skillsJSON, expJSON, eduJSON, linksJSON interface{}
 		json.Unmarshal(skills, &skillsJSON)
@@ -137,6 +159,9 @@ func GetMyProfile(c *gin.Context) {
 
 		response["companyOffices"] = officesJSON
 		response["socialLinks"] = socialJSON
+
+		response["creditsRemaining"] = companyCreditsRemaining
+		response["creditsTotal"] = companyCreditsTotal
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -185,8 +210,16 @@ func UpdateMyProfile(c *gin.Context) {
 	}
 
 	query := `
-       INSERT INTO user_profiles (user_id, headline, location, about, skills, experience, education, links)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb)
+       INSERT INTO user_profiles (
+         user_id, headline, location, about, skills, experience, education, links,
+         company_name, company_tagline, company_location, company_about, company_size,
+         company_industry, company_website, company_hq, support_email, support_phone,
+         company_offices, social_links
+       )
+       VALUES (
+         $1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb,
+         $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19::jsonb, $20::jsonb
+       )
        ON CONFLICT (user_id) DO UPDATE SET
           headline = EXCLUDED.headline,
           location = EXCLUDED.location,
@@ -195,12 +228,27 @@ func UpdateMyProfile(c *gin.Context) {
           experience = EXCLUDED.experience,
           education = EXCLUDED.education,
           links = EXCLUDED.links,
+          company_name = EXCLUDED.company_name,
+          company_tagline = EXCLUDED.company_tagline,
+          company_location = EXCLUDED.company_location,
+          company_about = EXCLUDED.company_about,
+          company_size = EXCLUDED.company_size,
+          company_industry = EXCLUDED.company_industry,
+          company_website = EXCLUDED.company_website,
+          company_hq = EXCLUDED.company_hq,
+          support_email = EXCLUDED.support_email,
+          support_phone = EXCLUDED.support_phone,
+          company_offices = EXCLUDED.company_offices,
+          social_links = EXCLUDED.social_links,
           updated_at = CURRENT_TIMESTAMP
     `
 
 	_, err := config.DB.Exec(ctx, query,
 		userIDStr, input.Headline, input.Location, input.About,
 		input.Skills, input.Experience, input.Education, input.Links,
+		input.CompanyName, input.CompanyTagline, input.CompanyLocation, input.CompanyAbout,
+		input.CompanySize, input.CompanyIndustry, input.CompanyWebsite, input.CompanyHQ,
+		input.SupportEmail, input.SupportPhone, input.CompanyOffices, input.SocialLinks,
 	)
 
 	if err != nil {

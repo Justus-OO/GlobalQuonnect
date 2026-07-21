@@ -229,11 +229,7 @@ export default function SystemReports() {
 
         {/* --- REPORTS LEDGER TABLE --- */}
         <div className="theme-surface border theme-border rounded-3xl shadow-sm overflow-hidden flex flex-col relative">
-          {loading && (
-            <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-20 flex items-center justify-center rounded-3xl">
-              <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
-            </div>
-          )}
+          {/* Loading handled by route loader */}
 
           <div className="p-5 border-b theme-border flex justify-between items-center theme-panel/50">
             <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">

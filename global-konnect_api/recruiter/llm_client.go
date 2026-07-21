@@ -9,7 +9,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
+
+	"global-konnect-api/config"
 )
 
 // CallLLMProvider calls the Google Gemini API using the free-tier model with robust retry logic.
@@ -17,6 +20,15 @@ func CallLLMProvider(ctx context.Context, systemPrompt, userPrompt string) (stri
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	if apiKey == "" {
 		return "", errors.New("GEMINI_API_KEY environment variable is not set")
+	}
+
+	rate := config.GetFloat("FX_RATE_USD_TO_KES", 130)
+	currencyNote := fmt.Sprintf("Current USD->KES rate used for payment context: %.2f", rate)
+	if strings.Contains(userPrompt, "{{exchange_rate}}") {
+		userPrompt = strings.ReplaceAll(userPrompt, "{{exchange_rate}}", fmt.Sprintf("%.2f", rate))
+	}
+	if strings.Contains(systemPrompt, "{{exchange_rate}}") {
+		systemPrompt = strings.ReplaceAll(systemPrompt, "{{exchange_rate}}", fmt.Sprintf("%.2f", rate))
 	}
 
 	payload := map[string]interface{}{
@@ -38,6 +50,7 @@ func CallLLMProvider(ctx context.Context, systemPrompt, userPrompt string) (stri
 		},
 	}
 
+	payload["systemInstruction"].(map[string]interface{})["parts"].([]map[string]string)[0]["text"] = systemPrompt + "\n\nCurrency context: " + currencyNote
 	jsonData, err := json.Marshal(payload)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal Gemini payload: %w", err)

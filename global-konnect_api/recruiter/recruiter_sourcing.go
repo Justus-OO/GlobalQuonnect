@@ -13,31 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ============================================================================
-// HELPER: AVATAR GENERATION
-// ============================================================================
-func generateAvatarContext(name string) (string, string) {
-	colors := []string{
-		"bg-emerald-100 text-emerald-700", "bg-blue-100 text-blue-700",
-		"bg-purple-100 text-purple-700", "bg-amber-100 text-amber-700",
-		"bg-indigo-100 text-indigo-700", "bg-rose-100 text-rose-700",
-	}
-
-	words := strings.Fields(name)
-	initials := ""
-	if len(words) > 0 {
-		initials += string(words[0][0])
-		if len(words) > 1 {
-			initials += string(words[len(words)-1][0])
-		}
-	}
-	colorIndex := len(name) % len(colors)
-	return strings.ToUpper(initials), colors[colorIndex]
-}
-
-// ============================================================================
-// 1. SEARCH TALENT (RESTRICTED TO COMPANY APPLICANTS ONLY)
-// ============================================================================
 func SearchTalent(c *gin.Context) {
 	// 1. Get the Company ID to restrict data
 	companyIDContext, exists := c.Get("companyID")

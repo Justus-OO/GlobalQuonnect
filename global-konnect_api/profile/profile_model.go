@@ -27,6 +27,19 @@ type Profile struct {
 	EducationSummary   string `json:"educationSummary,omitempty"`
 	AISummary          string `json:"aiSummary,omitempty"`
 	YearsOfExperience  int    `json:"yearsOfExperience,omitempty"`
+
+	CompanyName     string          `json:"companyName"`
+	CompanyTagline  string          `json:"companyTagline"`
+	CompanyLocation string          `json:"companyLocation"`
+	CompanyAbout    string          `json:"companyAbout"`
+	CompanySize     string          `json:"companySize"`
+	CompanyIndustry string          `json:"companyIndustry"`
+	CompanyWebsite  string          `json:"companyWebsite"`
+	CompanyHQ       string          `json:"companyHQ"`
+	SupportEmail    string          `json:"supportEmail"`
+	SupportPhone    string          `json:"supportPhone"`
+	CompanyOffices  json.RawMessage `json:"companyOffices"`
+	SocialLinks     json.RawMessage `json:"socialLinks"`
 }
 type UpdateProfileInput struct {
 	Name       *string          `json:"name" binding:"omitempty,max=100"`

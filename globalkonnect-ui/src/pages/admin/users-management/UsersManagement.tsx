@@ -3,7 +3,7 @@ import {
   Users, Search, Filter, UserPlus, MoreVertical, Edit3, 
   Trash2, Ban, CheckCircle2, ShieldAlert, Mail, MapPin,
   Clock, Shield, Lock, FileText, Briefcase, Activity, X,
-  ChevronDown, ChevronRight, Download, RefreshCcw, Loader2
+  ChevronDown, ChevronRight, Download, RefreshCcw
 } from 'lucide-react';
 
 // Replace with your actual import paths
@@ -321,8 +321,8 @@ export default function UsersManagement() {
       {/* --- DATA GRID --- */}
       <div className="flex-1 overflow-auto custom-scrollbar p-6 lg:px-8 relative">
         {loading && (
-          <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-20 flex items-center justify-center rounded-3xl">
-            <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+          <div className="absolute inset-0 bg-white/30 backdrop-blur-[1px] z-20 flex items-center justify-center rounded-3xl">
+            {/* Loading handled by route loader */}
           </div>
         )}
 

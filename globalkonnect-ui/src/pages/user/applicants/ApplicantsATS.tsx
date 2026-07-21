@@ -215,16 +215,7 @@ export default function ApplicantsATS() {
     return 'text-amber-700 bg-amber-50 border-amber-200';
   };
 
-  if (isLoadingJobs) {
-    return (
-      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-[rgba(var(--accent-success-rgb),0.3)]">
-        <div className="flex flex-col items-center gap-4 animate-pulse">
-          <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-sm font-black text-slate-500 tracking-widest uppercase">Initializing Pipeline...</p>
-        </div>
-      </div>
-    );
-  }
+  if (isLoadingJobs) return null;
 
   return (
     <div className="flex-1 h-[calc(100vh-4rem)] overflow-hidden flex flex-col bg-[rgba(var(--accent-success-rgb),0.3)] font-sans relative">

@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Users, Briefcase, Eye, Plus, Search, 
   ArrowUpRight, ArrowDownRight, Clock, Target,
   Star, Bot, MapPin, BarChart3, ChevronRight, Sparkles, 
   ArrowRight, ShieldCheck, Zap, CreditCard, Download, 
-  UserCheck, Sliders, AlertCircle, RefreshCw
+  UserCheck, Sliders
 } from 'lucide-react';
 import { recruiterDashboardService } from '../../../api/recruiter.service';
+import { notify } from '../../../utils/ui';
 
 // ============================================================================
 // 1. TYPES & INTERFACES
@@ -72,10 +74,10 @@ interface DashboardData {
 // ============================================================================
 
 export default function RecruiterDashboard() {
+  const navigate = useNavigate();
   const [currentTime, setCurrentTime] = useState(new Date());
   const [data, setData] = useState<DashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'analytics' | 'team'>('overview');
 
   useEffect(() => {
     // Clock tick
@@ -120,17 +122,26 @@ export default function RecruiterDashboard() {
     return () => clearInterval(timer);
   }, []);
 
-  // Show a premium loading state while fetching
-  if (isLoading || !data) {
-    return (
-      <div className="flex-1 h-[calc(100vh-4rem)] flex items-center justify-center bg-(--body-bg)">
-        <div className="flex flex-col items-center gap-4 animate-pulse">
-          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-sm font-black text-slate-500 tracking-widest uppercase">Loading Command Center...</p>
-        </div>
-      </div>
-    );
-  }
+  if (isLoading || !data) return null;
+
+  // Handler functions for quick actions
+  const handleAutoSourceAI = () => {
+    notify({ type: 'info', title: 'Auto-Source AI', message: 'Launching AI talent matching engine...' });
+    navigate('/recruiter/sourcing?mode=ai');
+  };
+  const handleParseResumes = () => {
+    notify({ type: 'info', title: 'Parse Resumes', message: 'Opening bulk CV analysis tool...' });
+    navigate('/recruiter/ats?action=parse');
+  };
+  const handleATSPipeline = () => navigate('/recruiter/ats');
+  const handleExportReports = () => {
+    notify({ type: 'info', title: 'Export Reports', message: 'Generating compliance report...' });
+  };
+  const handleManageBilling = () => navigate('/recruiter/billing');
+  const handleSourceTalentFromHeader = () => navigate('/recruiter/sourcing');
+  const handlePostJobFromHeader = () => navigate('/recruiter/manage-jobs?action=create');
+  const handleViewAllJobs = () => navigate('/recruiter/manage-jobs');
+  const handleViewATS = () => navigate('/recruiter/ats');
 
   // Dynamically map backend KPIs to visual styles with bulletproof fallbacks
   const KPI_STATS = [
@@ -163,10 +174,10 @@ export default function RecruiterDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap gap-3 w-full md:w-auto">
-          <button className="flex-1 md:flex-none px-4 py-2.5 theme-surface border theme-border text-slate-700 text-sm font-black rounded-xl hover:theme-panel transition-all shadow-sm flex items-center justify-center gap-2">
+          <button onClick={handleSourceTalentFromHeader} className="flex-1 md:flex-none px-4 py-2.5 theme-surface border theme-border text-slate-700 text-sm font-black rounded-xl hover:theme-panel transition-all shadow-sm flex items-center justify-center gap-2">
             <Search className="w-4 h-4" /> Source Talent
           </button>
-          <button className="flex-1 md:flex-none px-4 py-2.5 bg-blue-600 text-white text-sm font-black rounded-xl hover:bg-blue-700 transition-all shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 transform active:scale-95">
+          <button onClick={handlePostJobFromHeader} className="flex-1 md:flex-none px-4 py-2.5 bg-blue-600 text-white text-sm font-black rounded-xl hover:bg-blue-700 transition-all shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 transform active:scale-95">
             <Plus className="w-4 h-4" /> Post Job
           </button>
         </div>
@@ -215,7 +226,7 @@ export default function RecruiterDashboard() {
               </div>
             </div>
 
-            <button className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-black rounded-xl border border-white/15 transition-all flex items-center gap-1.5">
+            <button onClick={handleManageBilling} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-black rounded-xl border border-white/15 transition-all flex items-center gap-1.5">
               Manage Billing <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -223,7 +234,7 @@ export default function RecruiterDashboard() {
 
         {/* --- SECTION 2: QUICK ACTIONS TOOLBAR --- */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <button className="theme-surface p-4 rounded-2xl border theme-border hover:border-blue-400 transition-all flex items-center gap-3 group text-left shadow-sm">
+          <button onClick={handleAutoSourceAI} className="theme-surface p-4 rounded-2xl border theme-border hover:border-blue-400 transition-all flex items-center gap-3 group text-left shadow-sm">
             <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 group-hover:scale-110 transition-transform">
               <Bot className="w-5 h-5" />
             </div>
@@ -233,7 +244,7 @@ export default function RecruiterDashboard() {
             </div>
           </button>
 
-          <button className="theme-surface p-4 rounded-2xl border theme-border hover:border-indigo-400 transition-all flex items-center gap-3 group text-left shadow-sm">
+          <button onClick={handleParseResumes} className="theme-surface p-4 rounded-2xl border theme-border hover:border-indigo-400 transition-all flex items-center gap-3 group text-left shadow-sm">
             <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 group-hover:scale-110 transition-transform">
               <UserCheck className="w-5 h-5" />
             </div>
@@ -243,7 +254,7 @@ export default function RecruiterDashboard() {
             </div>
           </button>
 
-          <button className="theme-surface p-4 rounded-2xl border theme-border hover:border-emerald-400 transition-all flex items-center gap-3 group text-left shadow-sm">
+          <button onClick={handleATSPipeline} className="theme-surface p-4 rounded-2xl border theme-border hover:border-emerald-400 transition-all flex items-center gap-3 group text-left shadow-sm">
             <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 group-hover:scale-110 transition-transform">
               <Sliders className="w-5 h-5" />
             </div>
@@ -253,7 +264,7 @@ export default function RecruiterDashboard() {
             </div>
           </button>
 
-          <button className="theme-surface p-4 rounded-2xl border theme-border hover:border-amber-400 transition-all flex items-center gap-3 group text-left shadow-sm">
+          <button onClick={handleExportReports} className="theme-surface p-4 rounded-2xl border theme-border hover:border-amber-400 transition-all flex items-center gap-3 group text-left shadow-sm">
             <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 group-hover:scale-110 transition-transform">
               <Download className="w-5 h-5" />
             </div>
@@ -336,8 +347,8 @@ export default function RecruiterDashboard() {
               </div>
               
               <div className="flex-1 space-y-3 overflow-y-auto custom-scrollbar pr-2 max-h-[220px]">
-                {(data?.urgentTasks ?? []).map(task => (
-                  <div key={task?.id ?? Math.random()} className="p-3.5 theme-panel border theme-border rounded-2xl hover:border-blue-200 hover:shadow-sm transition-all cursor-pointer group">
+                {(data?.urgentTasks ?? []).map((task, idx) => (
+                  <div key={task?.id || `task-${idx}`} className="p-3.5 theme-panel border theme-border rounded-2xl hover:border-blue-200 hover:shadow-sm transition-all cursor-pointer group">
                     <div className="flex justify-between items-start mb-1.5">
                       <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
                         task?.priority === 'Critical' ? 'bg-red-100 text-red-700' :
@@ -391,7 +402,7 @@ export default function RecruiterDashboard() {
               <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
                 <Briefcase className="w-5 h-5 text-indigo-600" /> Priority Requisitions
               </h2>
-              <button className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">View All <ChevronRight className="w-3 h-3" /></button>
+              <button onClick={handleViewAllJobs} className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">View All <ChevronRight className="w-3 h-3" /></button>
             </div>
             <div className="flex-1 overflow-x-auto">
               <table className="w-full text-left">
@@ -410,8 +421,8 @@ export default function RecruiterDashboard() {
                       </td>
                     </tr>
                   ) : (
-                    (data?.activeJobs ?? []).map(job => (
-                      <tr key={job?.id ?? Math.random()} className="hover:theme-panel transition-colors group cursor-pointer">
+                    (data?.activeJobs ?? []).map((job, idx) => (
+                      <tr key={job?.id || `job-${idx}`} className="hover:theme-panel transition-colors group cursor-pointer">
                         <td className="p-4 pl-6 w-1/3">
                           <div className="flex items-center gap-2 mb-1">
                             <h3 className="font-black text-slate-900 group-hover:text-blue-600 transition-colors">{job?.title ?? 'Untitled Role'}</h3>
@@ -482,7 +493,7 @@ export default function RecruiterDashboard() {
             <div className="theme-surface rounded-3xl shadow-sm border theme-border flex-1 flex flex-col">
               <div className="p-5 border-b theme-border flex justify-between items-center">
                 <h2 className="text-sm font-black text-slate-900">Top AI Matches Today</h2>
-                <span className="text-[10px] font-bold text-blue-600 cursor-pointer hover:underline">View ATS</span>
+                <button onClick={handleViewATS} className="text-[10px] font-bold text-blue-600 cursor-pointer hover:underline">View ATS</button>
               </div>
               <div className="p-5 space-y-4 flex-1 overflow-y-auto custom-scrollbar max-h-[280px]">
                 {(data?.recentApplicants ?? []).length === 0 ? (
@@ -490,8 +501,8 @@ export default function RecruiterDashboard() {
                      No recent matches.
                    </div>
                 ) : (
-                  (data?.recentApplicants ?? []).map((app) => (
-                    <div key={app?.id ?? Math.random()} className="flex items-center gap-3 group cursor-pointer p-2 rounded-2xl hover:theme-panel transition-colors">
+                  (data?.recentApplicants ?? []).map((app, idx) => (
+                    <div key={app?.id || `app-${idx}`} className="flex items-center gap-3 group cursor-pointer p-2 rounded-2xl hover:theme-panel transition-colors">
                       <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shrink-0 shadow-inner ${app?.avatarColor ?? 'bg-[var(--color-surface-alt)]'}`}>
                         {app?.avatarInitials ?? '?'}
                       </div>

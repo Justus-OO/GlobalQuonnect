@@ -25,8 +25,17 @@ export interface ProfileLinks {
   portfolio: string;
 }
 
+export interface BillingProfileFields {
+  email: string;
+  plan: string;
+  credits: number;
+  creditsRemaining: number;
+  creditsTotal: number;
+  is_subscriber: boolean;
+}
+
 // SEEKER/USER PROFILE
-export interface SeekerProfileData {
+export interface SeekerProfileData extends BillingProfileFields {
   userType: 'seeker';
   name: string;
   headline: string;
@@ -46,7 +55,7 @@ export interface SeekerProfileData {
 }
 
 // RECRUITER/COMPANY PROFILE
-export interface RecruiterProfileData {
+export interface RecruiterProfileData extends BillingProfileFields {
   userType: 'recruiter';
   companyName: string;
   companyTagline: string;

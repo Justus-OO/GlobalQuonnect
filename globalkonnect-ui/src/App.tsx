@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 
 // --- Auth Wrappers ---
 import { AuthProvider } from './context/AuthProvider';
@@ -38,14 +39,26 @@ import RecruiterDashboard from './pages/user/dashboard/RecruiterDashboard';
 import ApplicantsATS from './pages/user/applicants/ApplicantsATS';
 import UIOverlay from './components/UIOverlay';
 import SettingsPage from './pages/user/settings/Settings';
+import CuteLoader from './components/CuteLoader';
 
-export default function App() {
+function AppRoutes() {
+  const location = useLocation();
+  const [isRouteLoading, setIsRouteLoading] = useState(false);
+
+  useEffect(() => {
+    const showTimer = window.setTimeout(() => setIsRouteLoading(true), 0);
+    const hideTimer = window.setTimeout(() => setIsRouteLoading(false), 95);
+
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [location.pathname, location.search, location.hash]);
+
   return (
-    // 1. Wrap the app in the AuthProvider to give global access to the user state
-    <AuthProvider>
-      <UIOverlay />
-      <BrowserRouter>
-        <Routes>
+    <>
+      {isRouteLoading && <CuteLoader label="Opening page" subLabel="Getting everything ready" delayMs={0} />}
+      <Routes>
           {/* ========================================== */}
           {/* PUBLIC ROUTES (No login required)            */}
           {/* ========================================== */}
@@ -102,6 +115,16 @@ export default function App() {
           </Route>
 
         </Routes>
+      </>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <UIOverlay />
+      <BrowserRouter>
+        <AppRoutes />
       </BrowserRouter>
     </AuthProvider>
   );

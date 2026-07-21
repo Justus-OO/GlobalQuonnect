@@ -68,11 +68,13 @@ func (p *PaystackProvider) InitializePayment(ctx context.Context, req PaymentReq
 	targetAmount := req.Amount
 
 	if targetCurrency == "USD" {
+		conversionRate := config.GetFloat("FX_RATE_USD_TO_KES", 130)
 		targetCurrency = "KES"
-		targetAmount = req.Amount * 130.00 // Exchange rate: 1 USD = 130 KES
+		targetAmount = req.Amount * conversionRate
 		slog.Info("Converted USD to KES for Paystack",
 			"usdAmount", req.Amount,
 			"kesAmount", targetAmount,
+			"rate", conversionRate,
 		)
 	}
 

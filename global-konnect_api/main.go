@@ -2,7 +2,6 @@ package main
 
 import (
 	"global-konnect-api/admin"
-	"global-konnect-api/aifeatures"
 	"global-konnect-api/applications"
 	"global-konnect-api/auth"
 	"global-konnect-api/billing"
@@ -13,17 +12,13 @@ import (
 	"global-konnect-api/messages"
 	"global-konnect-api/middleware"
 	"global-konnect-api/network"
-	"global-konnect-api/notifications"
 	"global-konnect-api/payment"
 	"global-konnect-api/profile"
-	"global-konnect-api/publiccontent"
 	"global-konnect-api/recruiter"
-	"global-konnect-api/settings"
 	"global-konnect-api/storage"
 	"global-konnect-api/tracker"
 	"global-konnect-api/workers"
 	"log"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -35,10 +30,16 @@ import (
 
 func main() {
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found, relying on system environment variables")
+		//log.Println("No .env file found, relying on system environment variables")
 	}
 
 	config.ConnectDB()
+
+	// Run database migrations automatically
+	if err := config.RunMigrations(); err != nil {
+		log.Fatalf("Fatal: Database migrations failed: %v", err)
+	}
+
 	if err := config.InitSysConfig(); err != nil {
 		log.Fatalf("Fatal: Could not initialize system configs: %v", err)
 	}
@@ -46,25 +47,22 @@ func main() {
 		log.Fatalf("Fatal: Could not initialize admin schema: %v", err)
 	}
 	defer config.DB.Close()
-
 	workers.StartJobEngine()
-	workers.StartEmailWorker()
 
 	if err := storage.InitB2(); err != nil {
 		log.Fatalf("Failed to initialize Backblaze B2: %v", err)
 	}
 
+	// Initialize payment service with all providers
+	paymentService := payment.NewPaymentService(
+		payment.NewStripeProvider(),
+		payment.NewPaystackProvider(),
+		payment.NewMpesaProvider(),
+	)
+
 	if os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-
-	stripeProvider := payment.NewStripeProvider()
-	paystackProvider := payment.NewPaystackProvider()
-	mpesaProvider := payment.NewMpesaProvider()
-
-	paymentService := payment.NewPaymentService(stripeProvider, paystackProvider, mpesaProvider)
-	webhookCtrl := payment.NewWebhookController(paymentService)
-	workers.StartPaymentReconciliationWorker(paymentService)
 
 	r := gin.Default()
 
@@ -97,96 +95,37 @@ func main() {
 		authRoutes.POST("/reset-password", auth.ResetPassword)
 	}
 
-	r.GET("/api/jobs/public", jobs.GetPublicJobs)
-	r.GET("/api/public/about", publiccontent.GetAboutContent)
-	r.GET("/api/public/contact", publiccontent.GetContactContent)
-	r.GET("/api/public/pricing", publiccontent.GetPricingContent)
-	r.POST("/contact", messages.HandleContactSubmission)
-
-	webhookRoutes := r.Group("/api/webhooks")
-	{
-		webhookRoutes.POST("/mpesa", webhookCtrl.HandleMpesa)
-		webhookRoutes.POST("/stripe", webhookCtrl.HandleStripe)
-		webhookRoutes.POST("/paystack", webhookCtrl.HandlePaystack)
-	}
-
 	protectedRoutes := r.Group("/api")
 	protectedRoutes.Use(middleware.RequireAuth)
 	{
-		settingsRoutes := protectedRoutes.Group("/settings")
-		{
-			settingsRoutes.GET("", settings.GetUserSettings)
-			settingsRoutes.GET("/", settings.GetUserSettings)
-			settingsRoutes.PUT("/security/password", settings.UpdatePassword)
-			settingsRoutes.GET("/security/sessions", settings.GetActiveSessions)
-			settingsRoutes.DELETE("/security/sessions/:id", settings.RevokeSession)
-			settingsRoutes.GET("/integrations", settings.GetIntegrations)
-			settingsRoutes.DELETE("/integrations/:provider", settings.DisconnectIntegration)
-			settingsRoutes.PUT("/discovery", settings.UpdateAIDiscoverySettings)
-			settingsRoutes.PUT("/privacy", settings.UpdatePrivacySettings)
-			settingsRoutes.GET("/export", settings.ExportPersonalData)
-			settingsRoutes.DELETE("/account", settings.DeleteAccount)
-		}
-
-		aiRoutes := protectedRoutes.Group("/ai")
-		{
-			aiRoutes.POST("/generate", aifeatures.GenerateAIContent)
-		}
-
+		// Auth & User Session
 		protectedRoutes.GET("/auth/me", auth.GetCurrentUser)
+
+		// Dashboard Analytics
 		protectedRoutes.GET("/dashboard/metrics", dashboard.GetDashboardMetrics)
 
+		// Profile & Resume AI
 		protectedRoutes.GET("/profile", profile.GetMyProfile)
-		protectedRoutes.POST("/tools/extract-text", aifeatures.ExtractDocumentText)
 		protectedRoutes.PUT("/profile", profile.UpdateMyProfile)
 		protectedRoutes.POST("/profile/parse-cv", profile.ParseCV)
 
-		protectedRoutes.GET("/notifications", notifications.GetNotifications)
-		protectedRoutes.POST("/notifications", notifications.CreateNotification)
-		protectedRoutes.GET("/notifications/unread-count", notifications.GetUnreadCount)
-		protectedRoutes.PUT("/notifications/:id/read", notifications.MarkAsRead)
-		protectedRoutes.POST("/notifications/mark-all-read", notifications.MarkAllAsRead)
-		protectedRoutes.DELETE("/notifications/:id", notifications.DeleteNotification)
-
-		protectedRoutes.GET("/notification-preferences", notifications.GetNotificationPreferences)
-		protectedRoutes.PUT("/notification-preferences", notifications.UpdateNotificationPreferences)
-		protectedRoutes.POST("/notification-preferences/reset", notifications.ResetNotificationPreferences)
-		protectedRoutes.POST("/notification-preferences/disable-all", notifications.DisableAllNotifications)
-		protectedRoutes.POST("/notification-preferences/enable-all", notifications.EnableAllNotifications)
-
-		protectedRoutes.GET("/activity-logs", notifications.GetActivityLogs)
-		protectedRoutes.GET("/activity-logs/:id", notifications.GetActivityDetails)
-		protectedRoutes.GET("/activity-logs/summary", notifications.GetActivitySummary)
-
+		// Network & Billing
 		protectedRoutes.GET("/network", network.GetMyNetwork)
 		protectedRoutes.POST("/network/follow/:target_id", network.ToggleFollow)
 		protectedRoutes.POST("/billing/upgrade", func(c *gin.Context) {
 			billing.UpgradeToPremium(c, paymentService)
 		})
-		protectedRoutes.POST("/billing/verify-upgrade", func(c *gin.Context) {
-			recruiter.VerifyAndUpgradePlan(c, paymentService)
-		})
-		protectedRoutes.GET("/network/followers", network.GetMyFollowers)
-		protectedRoutes.GET("/network/discover", network.GetRecommendations)
-		protectedRoutes.GET("/billing/invoices", func(c *gin.Context) {
-			userID := c.GetString("use" +
-				"rID")
-			invoices, err := paymentService.GetUserTransactions(c.Request.Context(), userID)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch invoices"})
-				return
-			}
-			if invoices == nil {
-				invoices = []map[string]interface{}{}
-			}
-			c.JSON(http.StatusOK, gin.H{"invoices": invoices})
-		})
 
+		protectedRoutes.GET("/network/followers", network.GetMyFollowers) // People following me
+		protectedRoutes.GET("/network/discover", network.GetRecommendations)
+
+		// Messaging & AI Engines
 		protectedRoutes.GET("/messages/conversations", messages.GetConversations)
 		protectedRoutes.GET("/messages/:id", messages.GetChatHistory)
 		protectedRoutes.POST("/messages/:id", messages.SendMessage)
 		protectedRoutes.GET("/messages/:id/draft", messages.GetAIDraft)
 
+		// Job Board & Application Tracker
 		protectedRoutes.GET("/jobs", jobs.GetJobs)
 		protectedRoutes.POST("/jobs/:id/draft-cover-letter", jobs.DraftCoverLetter)
 		protectedRoutes.GET("/profile/generate-cv", jobs.GenerateCV)
@@ -195,11 +134,12 @@ func main() {
 		protectedRoutes.PUT("/tracker/:id/status", tracker.UpdateStatus)
 		protectedRoutes.POST("/tracker/ai-prep", tracker.GenerateAIPrep)
 
+		// Social Feed
 		protectedRoutes.GET("/feed", feed.GetFeed)
 		protectedRoutes.POST("/feed", feed.CreatePost)
 		protectedRoutes.POST("/feed/:id/like", feed.ToggleLike)
 		protectedRoutes.POST("/feed/:id/comment", feed.AddComment)
-		protectedRoutes.POST("/feed/:id/repost", feed.RepostPost)
+		protectedRoutes.POST("/feed/:id/repost", feed.RepostPost) // NEW: Repost endpoint added here!
 		protectedRoutes.POST("/feed/:id/vote", feed.VotePoll)
 		protectedRoutes.POST("/feed/user/:userId/follow", feed.ToggleFollow)
 		protectedRoutes.GET("/feed/sidebar", feed.GetSidebarData)
@@ -208,71 +148,28 @@ func main() {
 		protectedRoutes.GET("/feed/tags", feed.GetFollowedTags)
 		protectedRoutes.POST("/feed/tags/toggle", feed.ToggleFollowTag)
 
+		// Connections & Apps
 		protectedRoutes.GET("/messages/connections", messages.GetAvailableConnections)
 		protectedRoutes.POST("/messages/conversations", messages.StartNewConversation)
 		protectedRoutes.POST("/jobs/:id/apply", applications.ApplyForJob)
 
 		protectedRoutes.POST("/request-reset", auth.RequestPasswordReset)
-
-		paymentRoutes := protectedRoutes.Group("/payment")
-		{
-			paymentRoutes.GET("/methods/:country", func(c *gin.Context) {
-				country := c.Param("country")
-				methods := payment.GetSupportedGateways(country)
-				c.JSON(http.StatusOK, methods)
-			})
-
-			paymentRoutes.POST("/checkout", func(c *gin.Context) {
-				var req payment.PaymentRequest
-				if err := c.ShouldBindJSON(&req); err != nil {
-					c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request payload"})
-					return
-				}
-
-				req.UserID = c.GetString("userID")
-
-				res, err := paymentService.ProcessCheckout(c.Request.Context(), req)
-				if err != nil {
-					c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-					return
-				}
-				c.JSON(http.StatusOK, res)
-			})
-
-			paymentRoutes.GET("/verify/:gateway/:reference", func(c *gin.Context) {
-				gateway := payment.PaymentGateway(strings.ToUpper(c.Param("gateway")))
-				reference := c.Param("reference")
-
-				err := paymentService.VerifyAndFulfill(c.Request.Context(), gateway, reference)
-				if err != nil {
-					c.JSON(http.StatusBadRequest, gin.H{"status": "failed", "error": err.Error()})
-					return
-				}
-				c.JSON(http.StatusOK, gin.H{"status": "success", "message": "Payment verified and fulfilled"})
-			})
-		}
-
-		paymentRoutes.GET("/status/:reference", func(c *gin.Context) {
-			ref := c.Param("reference")
-			var status string
-			err := config.DB.QueryRow(c.Request.Context(),
-				"SELECT status FROM billing_transactions WHERE gateway_reference = $1", ref).Scan(&status)
-
-			if err != nil {
-				c.JSON(http.StatusNotFound, gin.H{"error": "Transaction not found"})
-				return
-			}
-			c.JSON(http.StatusOK, gin.H{"status": status})
-		})
 	}
 
 	adminRoutes := r.Group("/api/admin")
+	// Note: Ensure your role middleware actually checks for "ADMIN" or "admin" exactly as it is saved in your DB.
 	adminRoutes.Use(middleware.RequireAuth, middleware.RequireRole("admin"))
 	{
+		// ==========================================
+		// SYSTEM REQUISITIONS & JOBS (NEW)
+		// ==========================================
 		adminRoutes.GET("/jobs", admin.GetSystemJobs)
 		adminRoutes.POST("/jobs/action", admin.ExecuteSystemAction)
 		adminRoutes.PUT("/jobs/:id", admin.UpdateSystemJobConfig)
 
+		// ==========================================
+		// EXISTING ADMIN ROUTES
+		// ==========================================
 		adminRoutes.GET("/users", admin.ListUsers)
 		adminRoutes.GET("/users/export", admin.ExportUsersCSV)
 		adminRoutes.POST("/users", admin.CreateUser)
@@ -284,6 +181,7 @@ func main() {
 		adminRoutes.POST("/users/:id/force-logout", admin.ForceLogout)
 
 		adminRoutes.GET("/reports", admin.GetReportsDashboard)
+
 		adminRoutes.POST("/reports", admin.GenerateReport)
 		adminRoutes.GET("/reports/:id/download", admin.DownloadReport)
 
@@ -306,15 +204,15 @@ func main() {
 		adminRoutes.GET("/billing/gateway-logs", admin.ListGatewayLogs)
 		adminRoutes.POST("/billing/gateway-logs", admin.RecordGatewayEvent)
 		adminRoutes.POST("/billing/gateway-logs/:id/replay", admin.ReplayGatewayEvent)
-
-		adminRoutes.GET("/audit-logs", notifications.GetAuditLogs)
-		adminRoutes.GET("/activity-logs", notifications.GetActivityLogs)
-		adminRoutes.GET("/activity-logs/:id", notifications.GetActivityDetails)
 	}
 
+	// ==========================================
+	// RECRUITER ROUTES
+	// ==========================================
 	recruiterRoutes := r.Group("/api/recruiter")
 	recruiterRoutes.Use(middleware.RequireAuth, middleware.RequireRole("recruiter"))
 	{
+		// 1. Manage Jobs
 		recruiterRoutes.GET("/jobs", recruiter.GetCompanyJobs)
 		recruiterRoutes.POST("/jobs", recruiter.CreateRequisition)
 		recruiterRoutes.PUT("/jobs/:id", recruiter.UpdateJob)
@@ -323,35 +221,26 @@ func main() {
 		recruiterRoutes.POST("/jobs/:id/duplicate", recruiter.DuplicateJob)
 		recruiterRoutes.GET("/ats/applicants/messageable", messages.GetMessageableApplicants)
 
+		// Talent Sourcing
 		recruiterRoutes.GET("/talent/search", recruiter.SearchTalent)
 		recruiterRoutes.POST("/talent/:id/save", recruiter.ToggleSaveCandidate)
 		recruiterRoutes.POST("/talent/:id/invite", recruiter.InviteCandidate)
 
+		// Dashboard
 		recruiterRoutes.GET("/dashboard", recruiter.GetDashboardSnapshot)
 
+		// Billing & Compliance
 		recruiterRoutes.GET("/billing/overview", recruiter.GetBillingOverview)
 		recruiterRoutes.GET("/billing/invoices", recruiter.GetInvoices)
 		recruiterRoutes.GET("/billing/compliance", recruiter.GetComplianceInfo)
 		recruiterRoutes.PUT("/billing/compliance", recruiter.UpdateComplianceInfo)
-		recruiterRoutes.POST("/billing/methods", recruiter.AddPaymentMethod)
-		recruiterRoutes.PUT("/billing/methods/:id/default", recruiter.SetDefaultPaymentMethod)
 		recruiterRoutes.GET("/billing/methods", recruiter.GetPaymentMethods)
-		recruiterRoutes.POST("/billing/cancel", recruiter.CancelSubscription)
-		recruiterRoutes.GET("/billing/export", recruiter.ExportInvoicesCSV)
-		recruiterRoutes.POST("/billing/upgrade", func(c *gin.Context) {
-			recruiter.UpgradeSubscription(c, paymentService)
-		})
 
-		recruiterRoutes.POST("/billing/verify-upgrade", func(c *gin.Context) {
-			recruiter.VerifyAndUpgradePlan(c, paymentService)
-		})
-
+		// 2. ATS & Pipeline
 		recruiterRoutes.GET("/ats/dropdown", recruiter.GetATSJobDropdown)
 		recruiterRoutes.GET("/ats/jobs/:jobId/applicants", recruiter.GetJobApplicants)
 		recruiterRoutes.PUT("/ats/applicants/:id/stage", recruiter.UpdateApplicantStage)
 		recruiterRoutes.GET("/ats/applicants/:id/resume", recruiter.GetApplicantResume)
-		recruiterRoutes.POST("/ats/applicants/:id/analyze", recruiter.AnalyzeApplicant)
-		recruiterRoutes.POST("/ats/auto-source", recruiter.AutoSourceCandidates)
 	}
 
 	port := os.Getenv("PORT")

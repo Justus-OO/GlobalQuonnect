@@ -697,7 +697,7 @@ func buildBillingKPIs(transactions []BillingTransaction, subscriptions []Billing
 	var failed30d float64
 	for _, tx := range transactions {
 		if tx.Status == BillingTransactionFailed {
-			failed30d += convertToKES(tx.Amount, tx.Currency)
+			failed30d += convertToBaseCurrency(tx.Amount, tx.Currency)
 		}
 	}
 
@@ -706,10 +706,13 @@ func buildBillingKPIs(transactions []BillingTransaction, subscriptions []Billing
 		arpu = mrr / float64(activeCount)
 	}
 
+	baseSymbol := strings.ToUpper(config.Get("CURRENCY_SYMBOL", "USD"))
+	conversionRate := config.GetFloat("FX_RATE_USD_TO_KES", 130)
+
 	return BillingKPIs{
-		MRR:                 fmt.Sprintf("KES %s", compactMoney(convertToKES(mrr, "USD"))),
-		ARPU:                fmt.Sprintf("KES %s", commaInt(int(convertToKES(arpu, "USD")))),
-		FailedPayments30d:   fmt.Sprintf("KES %s", compactMoney(failed30d)),
+		MRR:                 fmt.Sprintf("%s %s", baseSymbol, compactMoney(convertToBaseCurrency(mrr, "USD", conversionRate))),
+		ARPU:                fmt.Sprintf("%s %s", baseSymbol, commaInt(int(convertToBaseCurrency(arpu, "USD", conversionRate)))),
+		FailedPayments30d:   fmt.Sprintf("%s %s", baseSymbol, compactMoney(failed30d)),
 		ActiveSubscriptions: commaInt(activeCount),
 	}
 }
@@ -791,12 +794,17 @@ func nullableFloat(value *float64) interface{} {
 	return *value
 }
 
-func convertToKES(amount float64, currency string) float64 {
+func convertToBaseCurrency(amount float64, currency string, rates ...float64) float64 {
+	rate := config.GetFloat("FX_RATE_USD_TO_KES", 130)
+	if len(rates) > 0 {
+		rate = rates[0]
+	}
+
 	switch strings.ToUpper(currency) {
 	case "KES":
 		return amount
 	case "USD":
-		return amount * 130
+		return amount * rate
 	default:
 		return amount
 	}

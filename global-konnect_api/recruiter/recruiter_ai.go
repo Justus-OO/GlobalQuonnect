@@ -95,6 +95,7 @@ func ProcessApplicationWithAI(ctx context.Context, applicationID string) (*AIScr
 		"{{candidate_role}}", candidateRole,
 		"{{candidate_skills}}", candidateSkills,
 		"{{candidate_experience}}", candidateExperience,
+		"{{exchange_rate}}", fmt.Sprintf("%.2f", config.GetFloat("FX_RATE_USD_TO_KES", 130)),
 	)
 	compiledUserPrompt := replacer.Replace(userTemplate)
 
@@ -217,6 +218,7 @@ func AutoSourceCandidates(c *gin.Context) {
 		"{{job_title}}", title,
 		"{{job_description}}", desc,
 		"{{candidates_list}}", string(candJSON),
+		"{{exchange_rate}}", fmt.Sprintf("%.2f", config.GetFloat("FX_RATE_USD_TO_KES", 130)),
 	).Replace(userTmpl)
 
 	resp, err := CallLLMProvider(ctx, system, prompt)

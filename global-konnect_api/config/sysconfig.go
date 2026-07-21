@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"sync"
 )
 
@@ -51,6 +52,45 @@ func Get(key string, fallback string) string {
 		return val
 	}
 	return fallback
+}
+
+// GetInt fetches a configuration value as an integer, using the provided fallback when absent or invalid.
+func GetInt(key string, fallback int) int {
+	value := Get(key, "")
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+// GetBool fetches a configuration value as a boolean, using the provided fallback when absent or invalid.
+func GetBool(key string, fallback bool) bool {
+	value := Get(key, "")
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+// GetFloat fetches a configuration value as a float, using the provided fallback when absent or invalid.
+func GetFloat(key string, fallback float64) float64 {
+	value := Get(key, "")
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return fallback
+	}
+	return parsed
 }
 
 // Update saves a new value to the database and instantly updates the local cache.

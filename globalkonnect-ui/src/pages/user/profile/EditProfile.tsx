@@ -3,8 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Wand2, UploadCloud, Plus, Trash2,
   MapPin, Briefcase, Link2, Save,
-  CheckCircle2, Loader2, Sparkles, User, X, ArrowRight,
-  Globe, Mail, Phone, Users, Building2
+  Sparkles, User, X,
+  Globe, Mail, Building2
 } from 'lucide-react';
 import { profileService, type ProfileData, type SeekerProfileData, type RecruiterProfileData } from '../../../api/profile.service';
 import { notify } from '../../../utils/ui';
@@ -24,6 +24,8 @@ const DEFAULT_RECRUITER: RecruiterProfileData = {
   socialLinks: { linkedin: '', twitter: '', github: '' }
 };
 
+type ProfileTab = 'setup' | 'details';
+
 export default function EditProfile() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -37,9 +39,9 @@ export default function EditProfile() {
   const [isLoading, setIsLoading] = useState(true);
   const [isParsing, setIsParsing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
   const [newSkill, setNewSkill] = useState('');
   const [newOffice, setNewOffice] = useState('');
+  const [activeTab, setActiveTab] = useState<ProfileTab>(isOnboarding ? 'setup' : 'details');
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -63,13 +65,15 @@ export default function EditProfile() {
     try {
       const parsedData = await profileService.parseCV(file);
       const seekerProfile = profile as SeekerProfileData;
+      const parsedFields = parsedData as Partial<SeekerProfileData>;
       setProfile({
         ...seekerProfile,
-        about: parsedData.about || seekerProfile.about,
-        skills: parsedData.skills ? [...new Set([...seekerProfile.skills, ...parsedData.skills])] : seekerProfile.skills,
-        experience: parsedData.experience || seekerProfile.experience,
-        education: parsedData.education || seekerProfile.education
+        about: parsedFields.about || seekerProfile.about,
+        skills: parsedFields.skills ? [...new Set([...seekerProfile.skills, ...parsedFields.skills])] : seekerProfile.skills,
+        experience: parsedFields.experience || seekerProfile.experience,
+        education: parsedFields.education || seekerProfile.education
       });
+      setActiveTab('details');
       notify({ type: 'success', title: 'Parse Complete', message: 'Your profile has been auto-filled.' });
     } catch (error) {
       console.error("Failed to parse CV", error);
@@ -84,13 +88,12 @@ export default function EditProfile() {
     setIsSaving(true);
     try {
       await profileService.updateProfile(profile);
-      setShowSuccess(true);
 
       if (isOnboarding) {
         notify({ type: 'success', title: 'Profile Complete', message: 'Welcome to GlobalKonnect!' });
         setTimeout(() => navigate('/app/dashboard'), 1500);
       } else {
-        setTimeout(() => setShowSuccess(false), 3000);
+        notify({ type: 'success', title: 'Profile saved', message: 'Your changes have been saved.' });
       }
     } catch (error) {
       console.error("Failed to save profile", error);
@@ -100,11 +103,11 @@ export default function EditProfile() {
     }
   }
 
-  if (isLoading) {
-    return <div className="flex h-screen items-center justify-center bg-slate-50"><Loader2 className="w-10 h-10 animate-spin text-blue-600" /></div>;
-  }
+  if (isLoading) return null;
 
   const isSeekerProfile = profile.userType === 'seeker';
+  const seekerSetupComplete = Boolean((profile as SeekerProfileData).headline || (profile as SeekerProfileData).about || (profile as SeekerProfileData).skills.length || (profile as SeekerProfileData).experience.length || (profile as SeekerProfileData).education.length);
+  const recruiterSetupComplete = Boolean((profile as RecruiterProfileData).companyName || (profile as RecruiterProfileData).companyTagline || (profile as RecruiterProfileData).companyIndustry || (profile as RecruiterProfileData).companyAbout || (profile as RecruiterProfileData).supportEmail);
 
   return (
     <div className="w-full px-6 md:px-12 pt-12 pb-32 font-sans bg-slate-50 min-h-screen">
@@ -130,36 +133,117 @@ export default function EditProfile() {
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-2 mb-8">
+          <button
+            onClick={() => setActiveTab('setup')}
+            className={`px-4 py-2 rounded-full text-sm font-black uppercase tracking-widest transition-all ${activeTab === 'setup' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:border-blue-300 hover:text-blue-600'}`}
+          >
+            {isSeekerProfile ? 'Resume Setup' : 'Company Setup'}
+          </button>
+          <button
+            onClick={() => setActiveTab('details')}
+            className={`px-4 py-2 rounded-full text-sm font-black uppercase tracking-widest transition-all ${activeTab === 'details' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:border-blue-300 hover:text-blue-600'}`}
+          >
+            {isSeekerProfile ? 'Profile Details' : 'Company Details'}
+          </button>
+        </div>
+
         <div className="space-y-8">
-          
-          {/* AI PARSING FOR SEEKERS */}
-          {isSeekerProfile && (
-            <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-blue-900 rounded-3xl p-8 shadow-xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6 border border-slate-800">
-              <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/20 blur-3xl rounded-full pointer-events-none"></div>
-              <div className="relative z-10 w-full md:w-2/3">
-                <h2 className="text-xl font-black text-white flex items-center gap-2 tracking-wide">
-                  <Wand2 className="w-5 h-5 text-indigo-400" /> Auto-Fill with AI
-                </h2>
-                <p className="text-sm text-slate-300 font-medium mt-2 leading-relaxed">
-                  Upload your latest Resume/CV and our AI will extract your experience, skills, and education instantly.
-                </p>
+          {activeTab === 'setup' && isSeekerProfile && (
+            <div className="space-y-6">
+              <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-blue-900 rounded-3xl p-8 shadow-xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6 border border-slate-800">
+                <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/20 blur-3xl rounded-full pointer-events-none"></div>
+                <div className="relative z-10 w-full md:w-2/3">
+                  <h2 className="text-xl font-black text-white flex items-center gap-2 tracking-wide">
+                    <Wand2 className="w-5 h-5 text-indigo-400" /> Auto-Fill with AI
+                  </h2>
+                  <p className="text-sm text-slate-300 font-medium mt-2 leading-relaxed">
+                    Upload your latest Resume/CV and our AI will extract your experience, skills, and education instantly.
+                  </p>
+                </div>
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isParsing}
+                  className={`relative z-10 px-6 py-4 rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 shrink-0 w-full md:w-auto ${isParsing ? 'bg-indigo-800 text-indigo-200 cursor-wait' : 'bg-white text-slate-900 hover:bg-indigo-50 shadow-[0_0_20px_rgba(255,255,255,0.15)] active:scale-95'}`}
+                >
+                  {isParsing ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> Parsing Document...</>
+                  ) : (
+                    <><UploadCloud className="w-4 h-4 text-blue-600" /> Upload PDF CV</>
+                  )}
+                </button>
               </div>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isParsing}
-                className={`relative z-10 px-6 py-4 rounded-xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 shrink-0 w-full md:w-auto ${isParsing ? 'bg-indigo-800 text-indigo-200 cursor-wait' : 'bg-white text-slate-900 hover:bg-indigo-50 shadow-[0_0_20px_rgba(255,255,255,0.15)] active:scale-95'}`}
-              >
-                {isParsing ? (
-                  <><Loader2 className="w-4 h-4 animate-spin" /> Parsing Document...</>
-                ) : (
-                  <><UploadCloud className="w-4 h-4 text-blue-600" /> Upload PDF CV</>
-                )}
-              </button>
+
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+                <div className="flex items-center justify-between gap-4 mb-5">
+                  <div>
+                    <h3 className="text-lg font-black text-slate-900">Profile Completion Checklist</h3>
+                    <p className="text-sm text-slate-500 mt-1">Upload a CV to pre-fill your profile, then complete the rest below.</p>
+                  </div>
+                  <div className="rounded-full bg-blue-50 px-3 py-1 text-xs font-black uppercase tracking-widest text-blue-700">
+                    {seekerSetupComplete ? 'Nearly Ready' : 'In Progress'}
+                  </div>
+                </div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div className={`rounded-2xl border p-4 ${seekerSetupComplete ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>
+                    <p className="text-xs font-black uppercase tracking-widest text-slate-500">Step 1</p>
+                    <p className="mt-2 text-sm font-bold text-slate-900">Upload a CV</p>
+                  </div>
+                  <div className={`rounded-2xl border p-4 ${(profile as SeekerProfileData).headline || (profile as SeekerProfileData).about ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>
+                    <p className="text-xs font-black uppercase tracking-widest text-slate-500">Step 2</p>
+                    <p className="mt-2 text-sm font-bold text-slate-900">Add your summary</p>
+                  </div>
+                  <div className={`rounded-2xl border p-4 ${(profile as SeekerProfileData).skills.length || (profile as SeekerProfileData).experience.length ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>
+                    <p className="text-xs font-black uppercase tracking-widest text-slate-500">Step 3</p>
+                    <p className="mt-2 text-sm font-bold text-slate-900">Add experience and skills</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'setup' && !isSeekerProfile && (
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8 space-y-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="text-lg font-black text-slate-900">Quick company setup</h3>
+                  <p className="text-sm text-slate-500 mt-1">Answer a few guided prompts and we’ll build your recruiter profile in minutes.</p>
+                </div>
+                <div className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black uppercase tracking-widest text-emerald-700">
+                  {recruiterSetupComplete ? 'Ready' : 'In progress'}
+                </div>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">1. What is your company called?</label>
+                  <input type="text" value={(profile as RecruiterProfileData).companyName} onChange={e => setProfile({ ...profile, companyName: e.target.value } as ProfileData)} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-bold text-slate-900" />
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">2. Which industry are you in?</label>
+                  <input type="text" value={(profile as RecruiterProfileData).companyIndustry || ''} onChange={e => setProfile({ ...profile, companyIndustry: e.target.value } as ProfileData)} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-bold text-slate-900" />
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">3. How big is your team?</label>
+                  <input type="text" value={(profile as RecruiterProfileData).companySize || ''} onChange={e => setProfile({ ...profile, companySize: e.target.value } as ProfileData)} placeholder="e.g. 100-500 employees" className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-bold text-slate-900" />
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">4. Where are you based?</label>
+                  <input type="text" value={(profile as RecruiterProfileData).companyLocation || ''} onChange={e => setProfile({ ...profile, companyLocation: e.target.value } as ProfileData)} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-bold text-slate-900" />
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">5. In one line, what makes your company stand out?</label>
+                <input type="text" value={(profile as RecruiterProfileData).companyTagline || ''} onChange={e => setProfile({ ...profile, companyTagline: e.target.value } as ProfileData)} placeholder="e.g. Connecting global talent to borderless opportunities" className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-bold text-slate-900" />
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">6. Tell candidates what your team is about</label>
+                <textarea rows={4} value={(profile as RecruiterProfileData).companyAbout || ''} onChange={e => setProfile({ ...profile, companyAbout: e.target.value } as ProfileData)} className="w-full p-3 bg-white border border-slate-200 rounded-xl outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-medium text-slate-700 resize-none" />
+              </div>
             </div>
           )}
 
           {/* SEEKER PROFILE FORM */}
-          {isSeekerProfile && (
+          {activeTab === 'details' && isSeekerProfile && (
             <>
               {/* BASIC INFO */}
               <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
@@ -347,7 +431,7 @@ export default function EditProfile() {
                           <button
                             onClick={() => setProfile({
                               ...profile,
-                              skills: (profile as SeekerProfileData).skills.filter((s, i) => i !== index)
+                              skills: (profile as SeekerProfileData).skills.filter((_, i) => i !== index)
                             } as ProfileData)}
                             className="opacity-0 group-hover:opacity-100 transition-opacity"
                           >
@@ -390,7 +474,7 @@ export default function EditProfile() {
           )}
 
           {/* RECRUITER PROFILE FORM */}
-          {!isSeekerProfile && (
+          {activeTab === 'details' && !isSeekerProfile && (
             <>
               {/* COMPANY BASIC INFO */}
               <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">

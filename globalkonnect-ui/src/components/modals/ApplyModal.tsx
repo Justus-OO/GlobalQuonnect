@@ -205,7 +205,7 @@ export default function ApplyModal({ isOpen, onClose, job, userExistingCV }: App
       const payload = {
         ...formData,
         submittedFileName: file,
-        file: actualFile, // Main CV
+        resume: actualFile, // Main CV
         clFile: actualClFile // Cover Letter File (if any)
       };
       

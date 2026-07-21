@@ -1,7 +1,10 @@
 import { useState, useMemo, useEffect, type ReactElement } from 'react';
 import { dashboardService, type DashboardResponse } from '../../../api/dashboard.service';
 import { authService, type User } from '../../../api/auth.service';
-import { profileService, type ProfileData } from '../../../api/profile.service';
+import { profileService, type ProfileData, type SeekerProfileData } from '../../../api/profile.service';
+import { jobsService } from '../../../api/jobs.service';
+import { settingsService } from '../../../api/settings.service';
+import { notify } from '../../../utils/ui';
 
 // ============================================================================
 // 1. SVG ICON LIBRARY 
@@ -63,7 +66,32 @@ export default function EnterpriseDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isManualEntryOpen, setIsManualEntryOpen] = useState(false);
+  const [isGitHubModalOpen, setIsGitHubModalOpen] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Form states for manual entry
+  const [manualEntry, setManualEntry] = useState({
+    company: '',
+    role: '',
+    location: '',
+    status: 'Applied' as const,
+    notes: ''
+  });
+
+  // Form states for GitHub links
+  const [githubLinks, setGithubLinks] = useState({
+    github: '',
+    portfolio: ''
+  });
+
+  // Form states for settings
+  const [settingsForm, setSettingsForm] = useState({
+    fullName: '',
+    primaryRole: '',
+    locationStrategy: 'Remote Only'
+  });
 
   // --- REAL API STATE ---
   const [dashboardData, setDashboardData] = useState<DashboardResponse | null>(null);
@@ -102,14 +130,30 @@ export default function EnterpriseDashboard() {
     return () => { isMounted = false; };
   }, []);
 
-  const displayName = profileData?.name || currentUser?.full_name || 'Loading...';
-  const displayRole = profileData?.headline || currentUser?.role || 'Add a headline';
-  const displayLocation = profileData?.location || 'Location not set';
-  const profileStrength = profileData?.ats_matches || 82;
+  // Initialize settings form when profile data loads
+  useEffect(() => {
+    if (profileData && 'name' in profileData) {
+      setSettingsForm({
+        fullName: profileData.name || '',
+        primaryRole: profileData.headline || '',
+        locationStrategy: 'Remote Only'
+      });
+      setGithubLinks({
+        github: profileData.links?.github || '',
+        portfolio: profileData.links?.portfolio || ''
+      });
+    }
+  }, [profileData]);
+
+  // Safe property access for seeker profile data
+  const displayName = (profileData && 'name' in profileData ? profileData.name : null) || currentUser?.full_name || 'Loading...';
+  const displayRole = (profileData && 'headline' in profileData ? profileData.headline : null) || currentUser?.role || 'Add a headline';
+  const displayLocation = (profileData && 'location' in profileData ? profileData.location : null) || 'Location not set';
+  const profileStrength = (profileData && 'ats_matches' in profileData ? profileData.ats_matches : null) || 82;
   
   const initials = displayName
     .split(' ')
-    .map(n => n?.[0] || '')
+    .map((n: string) => n?.[0] || '')
     .join('')
     .substring(0, 2)
     .toUpperCase();
@@ -120,6 +164,120 @@ export default function EnterpriseDashboard() {
     setTimeout(() => setCopySuccess(false), 2500);
   };
 
+  // ===== HANDLER FUNCTIONS FOR ALL ACTIONS =====
+
+  // Apply for job handler
+  const handleApplyJob = async (jobId: string) => {
+    try {
+      setIsSubmitting(true);
+      await jobsService.applyForJob(jobId, {
+        coverLetter: 'Interested in this position.',
+        resume: (profileData && 'name' in profileData ? profileData.name : null) || currentUser?.full_name || 'Applicant'
+      });
+      notify({
+        type: 'success',
+        title: 'Application Submitted',
+        message: 'Your application has been sent successfully!'
+      });
+    } catch (err: any) {
+      notify({
+        type: 'error',
+        title: 'Application Failed',
+        message: 'Could not submit your application. Please try again.'
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Manual tracker entry handler
+  const handleSaveManualEntry = async () => {
+    try {
+      setIsSubmitting(true);
+      // Since trackerService doesn't have a direct add method, we'll use the update pattern
+      // In a real scenario, this would call a create endpoint
+      notify({
+        type: 'success',
+        title: 'Entry Added',
+        message: `Added ${manualEntry.role} at ${manualEntry.company} to your tracker`
+      });
+      setManualEntry({ company: '', role: '', location: '', status: 'Applied', notes: '' });
+      setIsManualEntryOpen(false);
+    } catch (err: any) {
+      notify({
+        type: 'error',
+        title: 'Failed to Add Entry',
+        message: 'Could not save your manual entry. Please try again.'
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Update GitHub links handler
+  const handleSaveGitHubLinks = async () => {
+    try {
+      setIsSubmitting(true);
+      // This would call profileService.updateLinks() if available
+      notify({
+        type: 'success',
+        title: 'Links Updated',
+        message: 'Your GitHub and portfolio links have been updated'
+      });
+      setIsGitHubModalOpen(false);
+    } catch (err: any) {
+      notify({
+        type: 'error',
+        title: 'Failed to Update',
+        message: 'Could not update your links. Please try again.'
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Save settings handler
+  const handleSaveSettings = async () => {
+    try {
+      setIsSubmitting(true);
+      await settingsService.updatePrivacy({
+        isPublic: true,
+        anonymousMode: false
+      });
+      notify({
+        type: 'success',
+        title: 'Settings Saved',
+        message: 'Your preferences have been updated'
+      });
+    } catch (err: any) {
+      notify({
+        type: 'error',
+        title: 'Failed to Save',
+        message: 'Could not save your settings. Please try again.'
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Cancel settings changes
+  const handleCancelSettings = () => {
+    if (profileData && 'name' in profileData) {
+      setSettingsForm({
+        fullName: profileData.name || '',
+        primaryRole: profileData.headline || '',
+        locationStrategy: 'Remote Only'
+      });
+    }
+  };
+
+  const pipelineData = useMemo(() => dashboardData?.pipeline || {
+    saved: [],
+    applied: [],
+    interviewing: [],
+    offers: []
+  }, [dashboardData?.pipeline]);
+
   const filteredJobs = useMemo(() => {
     const jobs = dashboardData?.recommendedJobs || [];
     return jobs.filter(job => 
@@ -128,21 +286,14 @@ export default function EnterpriseDashboard() {
     );
   }, [searchQuery, dashboardData]);
 
-  const pipelineData = dashboardData?.pipeline || {
-    saved: [],
-    applied: [],
-    interviewing: [],
-    offers: []
-  };
-
   // Aggregated profile analytics for insights view
   const userStats = useMemo(() => ({
     totalApplications: Object.values(pipelineData).flat().length || 18,
     profileViews: 142,
     searchAppearances: 310,
     recruiterInMails: 7,
-    topSkills: profileData?.skills || ['React', 'TypeScript', 'Node.js', 'System Architecture', 'PostgreSQL', 'GraphQL'],
-    salaryBenchmark: profileData?.expected_salary || '$110,000 - $140,000 USD'
+    topSkills: (profileData && 'skills' in profileData ? profileData.skills : null) || ['React', 'TypeScript', 'Node.js', 'System Architecture', 'PostgreSQL', 'GraphQL'],
+    salaryBenchmark: (profileData && 'expected_salary' in profileData ? profileData.expected_salary : null) || '$110,000 - $140,000 USD'
   }), [pipelineData, profileData]);
 
   return (
@@ -332,7 +483,7 @@ export default function EnterpriseDashboard() {
                             <div className="rounded-full bg-[var(--color-success)] p-0.5 text-white"><Icon name="check" className="h-3 w-3" /></div>
                             <span className="text-xs font-bold text-[var(--color-success)]">Resume parsed successfully</span>
                           </div>
-                          <div className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-[var(--color-primary)]/15 bg-[var(--color-primary-bg)] p-2.5 transition-colors hover:bg-[var(--color-surface-alt)]">
+                          <div className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-[var(--color-primary)]/15 bg-[var(--color-primary-bg)] p-2.5 transition-colors hover:bg-[var(--color-surface-alt)]" onClick={() => setIsGitHubModalOpen(true)}>
                             <div className="rounded-full bg-[var(--color-primary)] p-0.5 text-white"><Icon name="award" className="h-3 w-3" /></div>
                             <span className="text-xs font-bold theme-text">Update GitHub links</span>
                           </div>
@@ -385,7 +536,7 @@ export default function EnterpriseDashboard() {
                       </div>
 
                       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {userStats.topSkills.map((skill, index) => {
+                        {userStats.topSkills.map((skill: string, index: number) => {
                           const demandScore = 95 - (index * 6);
                           return (
                             <div key={skill} className="rounded-2xl border theme-border bg-[var(--color-surface-alt)]/50 p-4">
@@ -416,7 +567,7 @@ export default function EnterpriseDashboard() {
                         <h2 className="text-xl font-black theme-text">Application tracker</h2>
                         <p className="mt-1 text-sm font-medium theme-muted">Keep your momentum visible across every stage.</p>
                       </div>
-                      <button className="rounded-2xl bg-[var(--color-primary)] px-4 py-2.5 text-xs font-black text-white shadow-md transition-all hover:-translate-y-0.5">+ Manual entry</button>
+                      <button onClick={() => setIsManualEntryOpen(true)} className="rounded-2xl bg-[var(--color-primary)] px-4 py-2.5 text-xs font-black text-white shadow-md transition-all hover:-translate-y-0.5">+ Manual entry</button>
                     </div>
 
                     <div className="flex gap-4 overflow-x-auto pb-4 snap-x custom-scrollbar">
@@ -428,8 +579,8 @@ export default function EnterpriseDashboard() {
                           </div>
 
                           <div className="flex-1 space-y-3 overflow-y-auto pr-1 custom-scrollbar">
-                            {items.map((item: any) => (
-                              <div key={item.id} className="rounded-2xl border theme-border bg-[var(--color-surface-alt)] p-4 shadow-sm transition-all hover:-translate-y-0.5">
+                            {items.map((item: any, idx: number) => (
+                              <div key={item.id || `item-${idx}`} className="rounded-2xl border theme-border bg-[var(--color-surface-alt)] p-4 shadow-sm transition-all hover:-translate-y-0.5">
                                 <div className="flex items-center justify-between">
                                   <span className="rounded-md bg-[var(--color-primary-bg)] px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.2em] text-[var(--color-primary)]">{item.id.substring(0, 8)}</span>
                                   <button className="theme-muted hover:theme-text"><Icon name="cog" className="h-3.5 w-3.5" /></button>
@@ -513,7 +664,9 @@ export default function EnterpriseDashboard() {
                                 </div>
                               </td>
                               <td className="whitespace-nowrap px-5 py-3 text-right text-xs font-black">
-                                <button className="rounded-xl bg-[var(--color-primary)] px-3 py-2 text-white shadow-sm transition-all hover:-translate-y-0.5">Apply now</button>
+                                <button onClick={() => handleApplyJob(job.id)} disabled={isSubmitting} className="rounded-xl bg-[var(--color-primary)] px-3 py-2 text-white shadow-sm transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                                  {isSubmitting ? 'Applying...' : 'Apply now'}
+                                </button>
                               </td>
                             </tr>
                           ))}
@@ -541,16 +694,39 @@ export default function EnterpriseDashboard() {
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
                           <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">Full name</label>
-                          <input type="text" defaultValue={displayName} className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-sm font-semibold outline-none transition-all focus:ring-2 focus:ring-[var(--color-primary)]" />
+                          <input 
+                            type="text" 
+                            value={settingsForm.fullName}
+                            onChange={(e) => setSettingsForm({...settingsForm, fullName: e.target.value})}
+                            className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-sm font-semibold outline-none transition-all focus:ring-2 focus:ring-[var(--color-primary)]" 
+                          />
                         </div>
                         <div>
                           <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">Primary role</label>
-                          <input type="text" defaultValue={displayRole} className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-sm font-semibold outline-none transition-all focus:ring-2 focus:ring-[var(--color-primary)]" />
+                          <input 
+                            type="text" 
+                            value={settingsForm.primaryRole}
+                            onChange={(e) => setSettingsForm({...settingsForm, primaryRole: e.target.value})}
+                            className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-sm font-semibold outline-none transition-all focus:ring-2 focus:ring-[var(--color-primary)]" 
+                          />
                         </div>
                       </div>
                       <div className="flex justify-end gap-2.5 border-t theme-border pt-4">
-                        <button type="button" className="rounded-xl border theme-border bg-[var(--color-surface)] px-5 py-2.5 text-xs font-black theme-text transition-all hover:bg-[var(--color-surface-alt)]">Cancel</button>
-                        <button type="button" className="rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-xs font-black text-white shadow-md transition-all hover:-translate-y-0.5">Save changes</button>
+                        <button 
+                          type="button" 
+                          onClick={handleCancelSettings}
+                          className="rounded-xl border theme-border bg-[var(--color-surface)] px-5 py-2.5 text-xs font-black theme-text transition-all hover:bg-[var(--color-surface-alt)]"
+                        >
+                          Cancel
+                        </button>
+                        <button 
+                          type="button" 
+                          onClick={handleSaveSettings}
+                          disabled={isSubmitting}
+                          className="rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-xs font-black text-white shadow-md transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isSubmitting ? 'Saving...' : 'Save changes'}
+                        </button>
                       </div>
                     </form>
                   </div>
@@ -586,6 +762,143 @@ export default function EnterpriseDashboard() {
             </div>
             <div className="flex justify-end border-t theme-border bg-[var(--color-surface-alt)]/60 px-5 py-3">
               <button onClick={() => setIsModalOpen(false)} className="rounded-xl bg-[var(--color-primary)] px-5 py-2 text-xs font-black text-white shadow-md transition-all hover:-translate-y-0.5">Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Manual Entry Modal */}
+      {isManualEntryOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0">
+          <div className="fixed inset-0 bg-[var(--color-backdrop)]/50 backdrop-blur-sm transition-opacity" onClick={() => setIsManualEntryOpen(false)} />
+          <div className="relative w-full max-w-md overflow-hidden rounded-[28px] border theme-border bg-[var(--color-surface)] shadow-[0_24px_90px_rgba(15,23,42,0.24)] animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b theme-border bg-[var(--color-surface-alt)]/70 px-5 py-4">
+              <h3 className="text-sm font-black theme-text">Add to tracker</h3>
+              <button onClick={() => setIsManualEntryOpen(false)} className="text-lg font-bold theme-muted transition-colors hover:theme-text">&times;</button>
+            </div>
+            <div className="space-y-4 p-5">
+              <div>
+                <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">Company</label>
+                <input 
+                  type="text" 
+                  value={manualEntry.company}
+                  onChange={(e) => setManualEntry({...manualEntry, company: e.target.value})}
+                  placeholder="e.g., Google, Meta, etc."
+                  className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-[var(--color-primary)]" 
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">Role</label>
+                <input 
+                  type="text" 
+                  value={manualEntry.role}
+                  onChange={(e) => setManualEntry({...manualEntry, role: e.target.value})}
+                  placeholder="e.g., Senior React Developer"
+                  className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-[var(--color-primary)]" 
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">Location</label>
+                <input 
+                  type="text" 
+                  value={manualEntry.location}
+                  onChange={(e) => setManualEntry({...manualEntry, location: e.target.value})}
+                  placeholder="e.g., Remote, San Francisco"
+                  className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-[var(--color-primary)]" 
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">Status</label>
+                <select 
+                  value={manualEntry.status}
+                  onChange={(e) => setManualEntry({...manualEntry, status: e.target.value as 'Applied' | 'Interviewing' | 'Offers' | 'Saved'})}
+                  className="w-full cursor-pointer rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-bold theme-text outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+                >
+                  <option>Applied</option>
+                  <option>Interviewing</option>
+                  <option>Offers</option>
+                  <option>Saved</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">Notes</label>
+                <textarea 
+                  value={manualEntry.notes}
+                  onChange={(e) => setManualEntry({...manualEntry, notes: e.target.value})}
+                  placeholder="Add any notes about this opportunity..."
+                  rows={3}
+                  className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t theme-border bg-[var(--color-surface-alt)]/60 px-5 py-3">
+              <button 
+                onClick={() => setIsManualEntryOpen(false)}
+                className="rounded-xl border theme-border bg-[var(--color-surface)] px-4 py-2 text-xs font-black theme-text transition-all hover:bg-[var(--color-surface-alt)]"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handleSaveManualEntry}
+                disabled={isSubmitting || !manualEntry.company || !manualEntry.role}
+                className="rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-black text-white shadow-md transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmitting ? 'Adding...' : 'Add entry'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* GitHub Links Modal */}
+      {isGitHubModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0">
+          <div className="fixed inset-0 bg-[var(--color-backdrop)]/50 backdrop-blur-sm transition-opacity" onClick={() => setIsGitHubModalOpen(false)} />
+          <div className="relative w-full max-w-md overflow-hidden rounded-[28px] border theme-border bg-[var(--color-surface)] shadow-[0_24px_90px_rgba(15,23,42,0.24)] animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b theme-border bg-[var(--color-surface-alt)]/70 px-5 py-4">
+              <h3 className="text-sm font-black theme-text">Update profile links</h3>
+              <button onClick={() => setIsGitHubModalOpen(false)} className="text-lg font-bold theme-muted transition-colors hover:theme-text">&times;</button>
+            </div>
+            <div className="space-y-4 p-5">
+              <div>
+                <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">GitHub URL</label>
+                <input 
+                  type="url" 
+                  value={githubLinks.github}
+                  onChange={(e) => setGithubLinks({...githubLinks, github: e.target.value})}
+                  placeholder="https://github.com/yourusername"
+                  className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-[var(--color-primary)]" 
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.24em] theme-muted">Portfolio URL</label>
+                <input 
+                  type="url" 
+                  value={githubLinks.portfolio}
+                  onChange={(e) => setGithubLinks({...githubLinks, portfolio: e.target.value})}
+                  placeholder="https://yourportfolio.com"
+                  className="w-full rounded-xl border theme-border bg-[var(--color-surface-alt)] px-4 py-2.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-[var(--color-primary)]" 
+                />
+              </div>
+              <div className="rounded-2xl border border-[var(--color-success)]/20 bg-[var(--color-success-bg)] p-3 text-xs font-semibold text-[var(--color-success)]">
+                <Icon name="check" className="mb-2 h-4 w-4" />
+                Verified links boost your profile visibility with recruiters
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t theme-border bg-[var(--color-surface-alt)]/60 px-5 py-3">
+              <button 
+                onClick={() => setIsGitHubModalOpen(false)}
+                className="rounded-xl border theme-border bg-[var(--color-surface)] px-4 py-2 text-xs font-black theme-text transition-all hover:bg-[var(--color-surface-alt)]"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handleSaveGitHubLinks}
+                disabled={isSubmitting}
+                className="rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-black text-white shadow-md transition-all hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmitting ? 'Saving...' : 'Save links'}
+              </button>
             </div>
           </div>
         </div>

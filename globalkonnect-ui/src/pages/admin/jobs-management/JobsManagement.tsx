@@ -7,7 +7,7 @@ import {
   Settings2, Globe, Link as LinkIcon, FileText, ChevronRight, 
   Zap, Copy, Download, Layers, AlertTriangle, Database, X, Bot, 
   Server, ShieldCheck, Activity, History, Lock, RefreshCw,
-  Code2, Loader2
+  Code2
 } from 'lucide-react';
 
 // ============================================================================
@@ -313,14 +313,7 @@ export default function AdminJobsManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {isLoading ? (
-                    <tr>
-                      <td colSpan={6} className="py-16 text-center text-slate-400 font-bold text-sm">
-                        <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
-                        Loading system data...
-                      </td>
-                    </tr>
-                  ) : filteredJobs.length === 0 ? (
+                  {!isLoading && filteredJobs.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-16 text-center text-slate-400 font-bold text-sm">No system records match your query.</td>
                     </tr>

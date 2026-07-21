@@ -80,7 +80,12 @@ func GetUserSettings(c *gin.Context) {
 		// This string check covers BOTH database/sql and pgx drivers safely
 		if err == sql.ErrNoRows || strings.Contains(err.Error(), "no rows in result set") {
 			// Provide defaults if table row doesn't exist yet
-			aiPrefs = AIDiscoveryPrefs{MinMatchScore: 70, TaxBracket: 30, Currency: "USD ($)", AITone: "Professional"}
+			aiPrefs = AIDiscoveryPrefs{
+				MinMatchScore: config.GetInt("DEFAULT_MIN_MATCH_SCORE", 70),
+				TaxBracket:    config.GetInt("DEFAULT_TAX_BRACKET", 30),
+				Currency:      config.Get("DEFAULT_CURRENCY", "USD ($)"),
+				AITone:        config.Get("DEFAULT_AI_TONE", "Professional"),
+			}
 			privacyPrefs = PrivacyPrefs{IsPublic: true, AnonymousMode: false}
 		} else {
 			// PRINT THE ACTUAL ERROR to the terminal so you can fix it

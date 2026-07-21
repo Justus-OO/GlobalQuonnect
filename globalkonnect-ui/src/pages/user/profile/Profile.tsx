@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Briefcase, Sparkles, Plus, CheckCircle2, FileText, Grid,
   Check, Users, CreditCard, ChevronRight, MapPin, Settings,
   ExternalLink, Code, Link, Globe, UserCircle2, RefreshCcw,
-  Building2, Mail, Phone, X, Shield, Lock, Smartphone, AlertCircle, Loader2, ShieldCheck
+  Building2, Mail, Phone, X, Shield, Lock, Smartphone, AlertCircle, ShieldCheck, Loader2
 } from 'lucide-react';
 
 import {
@@ -13,7 +13,7 @@ import {
   type RecruiterProfileData,
   type NetworkUser,
 } from '../../../api/profile.service';
-import { recruiterBillingService } from '../../../api/recruiter.service';
+import { recruiterBillingService, type BillingPlan } from '../../../api/recruiter.service';
 import { notify } from '../../../utils/ui';
 import StripePaymentModal from '../../../components/modals/StripeModal';
 import PaystackPaymentModal from '../../../components/modals/PaystackModal';
@@ -35,9 +35,13 @@ export default function MasterProfileRoute() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Billing display state
+  const [creditsRemaining, setCreditsRemaining] = useState<number>(0);
+  const [creditsTotal, setCreditsTotal] = useState<number>(0);
+
   // 🚀 DYNAMIC CHECKOUT STATE
-  const [availablePlans, setAvailablePlans] = useState<any[]>([]);
-  const [selectedPlan, setSelectedPlan] = useState<any>(null);
+  const [availablePlans, setAvailablePlans] = useState<BillingPlan[]>([]);
+  const [selectedPlan, setSelectedPlan] = useState<BillingPlan | null>(null);
   const [showCheckoutDrawer, setShowCheckoutDrawer] = useState(false);
   
   // Payment Form States
@@ -61,11 +65,7 @@ export default function MasterProfileRoute() {
   // LOAD PROFILE, NETWORK & PRICING PLANS
   // ======================================================
 
-// ======================================================
-  // LOAD PROFILE, NETWORK & PRICING PLANS
-  // ======================================================
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setRefreshing(true);
       const [profileData, networkData, plansData] = await Promise.all([
@@ -75,6 +75,8 @@ export default function MasterProfileRoute() {
       ]);
 
       setProfile(profileData);
+      setCreditsRemaining(profileData.is_subscriber ? -1 : (profileData.creditsRemaining ?? profileData.credits ?? 0));
+      setCreditsTotal(profileData.creditsTotal ?? profileData.credits ?? 0);
       setConnections(Array.isArray(networkData) && networkData.length > 0 ? networkData : FALLBACK_NETWORK);
 
       // 🚀 FIX: Safely parse the dynamic plans and strip out '$' signs to prevent NaN filtering
@@ -90,8 +92,8 @@ export default function MasterProfileRoute() {
       setAvailablePlans(subs);
       
       // Auto-select the first valid plan for the checkout drawer
-      if (subs.length > 0 && !selectedPlan) {
-        setSelectedPlan(subs[0]);
+      if (subs.length > 0) {
+        setSelectedPlan((currentSelectedPlan) => currentSelectedPlan ?? subs[0]);
       }
 
     } catch (err) {
@@ -101,10 +103,11 @@ export default function MasterProfileRoute() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
-  useEffect(() => {
-    loadData();
   }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   // ======================================================
   // FOLLOW / UNFOLLOW
@@ -123,7 +126,7 @@ export default function MasterProfileRoute() {
   // 🚀 SECURE CHECKOUT HANDLERS
   // ======================================================
 
-  const openCheckoutDrawer = (plan?: any) => {
+  const openCheckoutDrawer = (plan?: BillingPlan | null) => {
     if (plan) setSelectedPlan(plan);
     else if (availablePlans.length > 0 && !selectedPlan) setSelectedPlan(availablePlans[0]);
     setShowCheckoutDrawer(true);
@@ -139,12 +142,12 @@ export default function MasterProfileRoute() {
 
     try {
       const idempotencyKey = uuidv4();
-const payload = {
-  planName: selectedPlan.name,
-  gateway: paymentType as 'STRIPE' | 'PAYSTACK' | 'MPESA',
-  idempotencyKey: idempotencyKey,
-  phone: phoneNumber || '' 
-};
+      const payload = {
+        planName: selectedPlan.name,
+        gateway: paymentType as 'STRIPE' | 'PAYSTACK' | 'MPESA',
+        idempotencyKey: idempotencyKey,
+        phone: phoneNumber || '' 
+      };
 
       // Route dynamically depending on user type
       const isSeeker = profile?.userType === 'seeker';
@@ -234,18 +237,13 @@ const payload = {
     if (!selectedPlan) return null;
     const rawPrice = selectedPlan.priceUSD || selectedPlan.amount || selectedPlan.price || 0;
     const amount = typeof rawPrice === 'string' ? parseFloat(rawPrice.replace(/[^0-9.-]+/g,"")) : rawPrice;
-    return { ...selectedPlan, amount, priceUSD: amount };
+    return { ...selectedPlan, amount, priceUSD: amount } as BillingPlan & { amount: number };
   };
 
-  const getPlanPrice = (plan: any) => {
+  const getPlanPrice = (plan: BillingPlan) => {
     const rawPrice = plan.priceUSD || plan.price || plan.amount || 0;
     const parsedAmount = typeof rawPrice === 'string' ? parseFloat(rawPrice.replace(/[^0-9.-]+/g,"")) : rawPrice;
     return typeof rawPrice === 'string' && rawPrice.includes('$') ? rawPrice : `$${parsedAmount.toFixed(2)}`;
-  };
-
-  const getPlanAmount = (plan: any) => {
-    const rawPrice = plan.priceUSD || plan.price || plan.amount || 0;
-    return typeof rawPrice === 'string' ? parseFloat(rawPrice.replace(/[^0-9.-]+/g,"")) : rawPrice;
   };
 
   // ======================================================
@@ -254,17 +252,14 @@ const payload = {
   const followingCount = useMemo(() => connections.filter((c) => c.isFollowing).length, [connections]);
 
   if (loading || !profile) {
-    return (
-      <div className="w-full min-h-[50vh] flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <Loader2 className="w-12 h-12 animate-spin text-blue-600 mx-auto" />
-          <p className="text-slate-500 font-semibold tracking-wider uppercase text-xs">Loading profile...</p>
-        </div>
-      </div>
-    );
+    return null;
   }
 
-  const emailValue = profile.userType === 'seeker' ? (profile as any).email : (profile as RecruiterProfileData).supportEmail;
+  const emailValue = profile.email || (profile.userType === 'recruiter' ? (profile as RecruiterProfileData).supportEmail : undefined);
+  const displayCredits = profile.is_subscriber ? 'Unlimited' : creditsRemaining;
+  const displayCreditsTotal = profile.is_subscriber ? '∞' : creditsTotal;
+  const isPremium = profile.is_subscriber;
+  const planLabel = profile.plan || 'Free Tier';
 
   return (
     <div className="w-full pb-16 space-y-8 animate-in fade-in duration-500 relative">
@@ -297,8 +292,8 @@ const payload = {
           SLIDING DRAWER 1: MAIN CHECKOUT CONFIGURATION
       ====================================================================== */}
       {showCheckoutDrawer && selectedPlan && (
-        <div className="fixed inset-0 z-[60] flex justify-end bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l theme-border flex flex-col animate-in slide-in-from-right duration-300">
+        <div className="fixed inset-0 z-60 flex justify-end bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300">
+          <div className="w-full max-w-full lg:max-w-md bg-white dark:bg-slate-900 min-h-full shadow-2xl border-l theme-border flex flex-col animate-in slide-in-from-right duration-300">
             
             {/* Modal Header */}
             <div className="p-6 border-b theme-border flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
@@ -390,8 +385,8 @@ const payload = {
           SLIDING DRAWER 2: M-PESA PROCESSING STATE
       ====================================================================== */}
       {processingModal.isOpen && processingModal.type === 'MPESA' && (
-        <div className="fixed inset-0 z-[70] flex justify-end bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
-          <div className="w-full max-w-sm bg-indigo-50 dark:bg-indigo-950 h-full shadow-2xl border-l border-indigo-200 flex flex-col animate-in slide-in-from-right duration-300">
+        <div className="fixed inset-0 z-70 flex justify-end bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
+          <div className="w-full max-w-full sm:max-w-sm bg-indigo-50 dark:bg-indigo-950 min-h-full shadow-2xl border-l border-indigo-200 flex flex-col animate-in slide-in-from-right duration-300">
             
             <div className="p-6 border-b border-indigo-200 flex items-center justify-between">
               <div>
@@ -467,7 +462,7 @@ const payload = {
                 </span>
                 
                 {/* Visual indicator of premium status based on backend flag */}
-                {(profile as any).is_subscriber && (
+                {profile.is_subscriber && (
                   <span className="px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-700 border border-amber-200 flex items-center gap-1">
                     <Sparkles className="w-3 h-3" /> Premium
                   </span>
@@ -481,12 +476,22 @@ const payload = {
                 }
               </p>
 
-              <div className="flex items-center gap-2 text-slate-400 text-sm font-semibold">
-                <MapPin className="w-4 h-4" />
-                {profile.userType === 'seeker'
-                  ? (profile as SeekerProfileData).location
-                  : (profile as RecruiterProfileData).companyLocation
-                }
+              <div className="grid gap-3 sm:grid-cols-2 mt-4 text-sm">
+                <div className="flex items-center gap-2 text-slate-400 font-semibold">
+                  <MapPin className="w-4 h-4" />
+                  {profile.userType === 'seeker'
+                    ? (profile as SeekerProfileData).location
+                    : (profile as RecruiterProfileData).companyLocation
+                  }
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
+                  <span className="px-3 py-2 rounded-2xl bg-slate-100 text-slate-700 text-xs font-black uppercase tracking-wider">
+                    Plan: {planLabel}
+                  </span>
+                  <span className="px-3 py-2 rounded-2xl bg-slate-100 text-slate-700 text-xs font-black uppercase tracking-wider">
+                    Credits: {isPremium ? 'Unlimited' : `${displayCredits} / ${displayCreditsTotal}`}
+                  </span>
+                </div>
               </div>
 
               {/* LINKS */}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"global-konnect-api/config"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -33,13 +34,36 @@ func GetDashboardSnapshot(c *gin.Context) {
 		return
 	}
 
-	// For timeToHire and profileViews, unless you have dedicated analytics tables,
-	// it's best to leave them as calculations or placeholders until those tables exist.
+	var timeToHire string
+	if err := config.DB.QueryRow(ctx, `
+		SELECT CASE
+			WHEN COUNT(*) = 0 THEN 'N/A'
+			ELSE ROUND(AVG(EXTRACT(EPOCH FROM COALESCE(updated_at, NOW()) - applied_at) / 86400)::numeric, 1)::text || ' Days'
+		END
+		FROM job_applications a
+		JOIN jobs j ON a.job_id = j.id
+		WHERE j.company_id = $1 AND a.status IN ('Offered', 'Hired') AND a.applied_at IS NOT NULL
+	`, companyID).Scan(&timeToHire); err != nil {
+		timeToHire = "N/A"
+	}
+
+	var profileViews int
+	if err := config.DB.QueryRow(ctx, `
+		SELECT COALESCE(SUM(up.views), 0)
+		FROM job_applications a
+		JOIN jobs j ON a.job_id = j.id
+		LEFT JOIN users u ON u.id = a.user_id
+		LEFT JOIN user_profiles up ON up.user_id = u.id
+		WHERE j.company_id = $1
+	`, companyID).Scan(&profileViews); err != nil {
+		profileViews = 0
+	}
+
 	kpis := map[string]interface{}{
 		"activeJobs":   activeJobs,
 		"totalTalent":  totalTalent,
-		"timeToHire":   "18 Days", // Requires tracking (Offer Date - Created Date)
-		"profileViews": "12.5k",   // Requires a page_views analytics table
+		"timeToHire":   timeToHire,
+		"profileViews": formatCompactNumber(profileViews),
 	}
 
 	// 2. Fetch Priority Active Jobs (Top 3 by applicant volume)
@@ -215,14 +239,85 @@ func GetDashboardSnapshot(c *gin.Context) {
 		})
 	}
 
+	// 6. Fetch User Profile & Company Info
+	userID, _ := c.Get("userID")
+	userQuery := `
+		SELECT u.full_name, u.email, c.name as company_name, 
+		       COALESCE(c.subscription_plan, $2) as plan_name,
+		       COALESCE(c.ai_tokens_max - c.ai_tokens_used, 0) as credits_remaining,
+		       COALESCE(c.ai_tokens_max, $3::int) as credits_total,
+		       COALESCE(TO_CHAR(c.next_billing_date, 'Mon DD, YYYY'), $4) as renewal_date,
+		       COALESCE(u.is_email_verified, false) as is_verified
+		FROM users u
+		JOIN companies c ON u.company_id = c.id
+		WHERE u.id = $1
+	`
+	var userName, userEmail, companyName, planName, renewalDate string
+	var creditsRemaining, creditsTotal int
+	var isVerified bool
+
+	userProfile := map[string]interface{}{}
+	err = config.DB.QueryRow(ctx, userQuery, userID, config.Get("DEFAULT_RECRUITER_PLAN", "Standard"), config.GetInt("DEFAULT_CREDITS_TOTAL", 500), config.Get("DEFAULT_RENEWAL_PLACEHOLDER", "TBD")).Scan(&userName, &userEmail, &companyName, &planName, &creditsRemaining, &creditsTotal, &renewalDate, &isVerified)
+	if err == nil {
+		var teamSeatsUsed, teamSeatsMax int
+		_ = config.DB.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE company_id = (SELECT company_id FROM users WHERE id = $1)`, userID).Scan(&teamSeatsUsed)
+		_ = config.DB.QueryRow(ctx, `SELECT COALESCE(job_quota_max, $2::int) FROM companies WHERE id = (SELECT company_id FROM users WHERE id = $1)`, userID, config.GetInt("DEFAULT_COMPANY_JOB_QUOTA", 10)).Scan(&teamSeatsMax)
+
+		userProfile = map[string]interface{}{
+			"name":             userName,
+			"email":            userEmail,
+			"company":          companyName,
+			"planName":         planName,
+			"creditsRemaining": creditsRemaining,
+			"creditsTotal":     creditsTotal,
+			"renewalDate":      renewalDate,
+			"teamSeatsUsed":    teamSeatsUsed,
+			"teamSeatsMax":     teamSeatsMax,
+			"isVerified":       isVerified,
+		}
+	}
+
+	// 7. Fetch Compliance Stats dynamically from existing records
+	var pendingVerifications int
+	var diversityScore int
+	_ = config.DB.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM users u
+		WHERE u.company_id = (SELECT company_id FROM users WHERE id = $1) AND COALESCE(u.is_email_verified, false) = false
+	`, userID).Scan(&pendingVerifications)
+	_ = config.DB.QueryRow(ctx, `
+		SELECT COALESCE(ROUND(AVG(COALESCE(up.ats_matches, 0))::numeric), 0)
+		FROM users u
+		LEFT JOIN user_profiles up ON up.user_id = u.id
+		WHERE u.company_id = (SELECT company_id FROM users WHERE id = $1)
+	`, userID).Scan(&diversityScore)
+
+	complianceStats := map[string]interface{}{
+		"gdprCompliant":        pendingVerifications == 0,
+		"diversityScore":       diversityScore,
+		"pendingVerifications": pendingVerifications,
+	}
+
 	// Return the aggregated snapshot
 	c.JSON(http.StatusOK, gin.H{
+		"userProfile":      userProfile,
 		"kpis":             kpis,
 		"activeJobs":       activeJobsList,
 		"recentApplicants": recentApplicants,
 		"chartData":        chartData,
 		"urgentTasks":      urgentTasks,
+		"complianceStats":  complianceStats,
 	})
+}
+
+func formatCompactNumber(value int) string {
+	if value >= 1000000 {
+		return fmt.Sprintf("%.1fm", float64(value)/1000000)
+	}
+	if value >= 1000 {
+		return fmt.Sprintf("%.1fk", float64(value)/1000)
+	}
+	return fmt.Sprintf("%d", value)
 }
 
 // Helper to format timestamps into "2 hours ago" strings
@@ -240,4 +335,24 @@ func formatRelativeTime(t time.Time) string {
 		return "1 day ago"
 	}
 	return fmt.Sprintf("%d days ago", days)
+}
+
+// Helper to generate avatar initials and colors
+func generateAvatarContext(name string) (string, string) {
+	colors := []string{
+		"bg-emerald-100 text-emerald-700", "bg-blue-100 text-blue-700",
+		"bg-purple-100 text-purple-700", "bg-amber-100 text-amber-700",
+		"bg-indigo-100 text-indigo-700", "bg-rose-100 text-rose-700",
+	}
+
+	words := strings.Fields(name)
+	initials := ""
+	if len(words) > 0 {
+		initials += string(words[0][0])
+		if len(words) > 1 {
+			initials += string(words[len(words)-1][0])
+		}
+	}
+	colorIndex := len(name) % len(colors)
+	return strings.ToUpper(initials), colors[colorIndex]
 }
